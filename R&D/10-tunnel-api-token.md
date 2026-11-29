@@ -289,3 +289,29 @@ Trigger: in a real user test the owner did not know which token permissions to c
   PLAN 09 lab TL0 settles it by opening the candidate links (scratch file `cf-token-links.html`, not committed).
 - **Self-managed OAuth clients** (PKCE, since 2026-06-03) could replace tokens entirely but need a project-owned client
   registration and a redirect story on a phone. Out of scope for 0.7.0; separate R&D item (PLAN 09 Q11).
+
+## 8. Addendum 2026-11-29: tunnel permission key for the prefilled link
+
+Settles the open tunnel key of §7 (PLAN 09 lab TL0, resolved here).
+
+- **Key: `{"key":"argotunnel","type":"edit"}`**, dashboard label "Cloudflare Tunnel · Edit" (`argotunnel_write`
+  internally). Not in Cloudflare's docs. Evidence, all third party:
+  - Coolify `app/Models/IntegrationToken.php` uses this entry in its prefilled user-token link
+    (https://github.com/coollabsio/coolify/blob/main/app/Models/IntegrationToken.php).
+  - STRRL/cloudflare-tunnel-ingress-controller README (token permissions for tunnels).
+  - sciguy14/Remote-Wake-Sleep-On-LAN-Server `wizard.py`: "dashboard accepted it" (November 2026).
+  - Melvynx/code-os: reports that `cloudflare_tunnel` is "silently dropped", so that candidate is wrong and §7's
+    silent-drop behaviour applies.
+  - KanterLabs/helm: account form.
+  - Key derivation: Cloudflare-Mining/Cloudflare-Datamining `data/account/token_permission_groups_dash.json`.
+  - Cloudflare's own `cloudflare/mcp` `src/auth/derived-oauth-scopes.json` maps `argotunnel.write` to
+    "Cloudflare Tunnel Write".
+- **Permission group ID `c07321b023e944ff818fec44d8203567`** = Cloudflare Tunnel Write, from several independent
+  sources (none Cloudflare-owned). Kept as a fallback only; the key form is the one the link uses.
+- **Chosen link** (user-token form, as Coolify):
+  `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=panel-termux`
+  It becomes `CF_TOKEN_CREATE_URL` (PLAN 09 N15).
+- **Guard:** a dropped key is silent, so the panel must verify the token's real permissions after paste and name the
+  missing one (PLAN 09 N16). That is what protects users if Cloudflare changes the key.
+- **Still to confirm:** the real dashboard form must show three rows (Cloudflare Tunnel Edit, DNS Edit, Zone Read).
+  This happens in PLAN 09 lab TL1, not here.
