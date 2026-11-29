@@ -123,7 +123,7 @@ Written in English (Rule 24). Where `PLAN/08-i18n.md` disagrees with this sectio
 
 ## F. Owner decisions on the tunnel API token plan (2026-11-29)
 
-Basis: `PLAN/09-tunnel-api-token.md` §14 (Q1–Q9). The owner accepted every recommendation as written on 2026-11-29. Where `PLAN/09-tunnel-api-token.md` disagrees with this section, this section wins.
+Basis: `PLAN/09-tunnel-api-token.md` §14 (Q1–Q11). The owner accepted every recommendation as written on 2026-11-29. Where `PLAN/09-tunnel-api-token.md` disagrees with this section, this section wins.
 
 | #   | Decision |
 | --- | --- |
@@ -136,3 +136,6 @@ Basis: `PLAN/09-tunnel-api-token.md` §14 (Q1–Q9). The owner accepted every re
 | F7  | The docs recommend an account API token (`cfat_`); user tokens also work. PLAN/09 Q7. |
 | F8  | One token is used, with Tunnel Edit, DNS Edit and Zone Read. PLAN/09 Q8. |
 | F9  | The owner creates the lab tokens and places them on POCO as files for TL1–TL7; TL1 runs first, before W2. PLAN/09 Q9. |
+| F10 | No QR code of the login/token link in the terminal in 0.7.0. The init hint "the link can be opened on any device" is enough. Revisit only if testers ask. PLAN/09 Q10. |
+| F11 | Cloudflare OAuth (self-managed OAuth client, PKCE) is a separate R&D item after 0.7.0, not part of 0.7.0. PLAN/09 Q11. |
+| F12 | One Cloudflare token per phone. The prefilled create-token link gets its `name` filled with the phone's tunnel name (sanitized to `[a-z0-9-]`, fallback `panel-termux`), so `CF_TOKEN_CREATE_BASE_URL` is a base URL plus a builder. `panel docs cloudflare` and the README recommend one token per phone, so a lost phone's token is revoked alone. Owner screenshot 2026-11-29 confirms the link's rows (Account policy: Cloudflare Tunnel Write; Zone policy: DNS Write, Zone Read); user-facing text uses the dashboard labels ("Policies", "Write"). The guide adds optional expiration and the pencil icon to restrict the zone policy. PLAN/09 N15, TL0, §3.3, §5, §8. |
