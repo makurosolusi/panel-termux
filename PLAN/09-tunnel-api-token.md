@@ -7,6 +7,9 @@ browser login, unattended also with `--yes`, browser login stays as fallback, re
 needs a TTY), C26 (`--ssh-key -`), C27 (YAGNI flags), and the global rules (Rule 7 secrets, Rule 15 no hardcoded
 values, Rule 24 English).
 
+**Revision 2, 2026-11-29** (this file): owner feedback from a real user test changes how the token is obtained (§0.1,
+N15–N18, §3.3, §8, lab TL0, Q10–Q11). Everything not mentioned there is unchanged from revision 1.
+
 Status: **plan, not built.** Nothing in this document changes code. The owner answered Q1–Q9 on 2026-11-29 (all recommendations accepted; see §14 and `PLAN/DECISIONS.md` §F).
 
 ## 0. Summary
@@ -23,6 +26,22 @@ Cloudflare API with the token instead:
 After the panel is up, init saves the token into the panel's existing encrypted setting `cloudflare.api_token` (+
 `cloudflare.account_id`). Site DNS then keeps working without `cert.pem`. Without a token, everything stays as it is
 today (browser login on a TTY, exit 3 without one).
+
+### 0.1 Revision 2: the token path is one prefilled link
+
+Owner feedback (real case): a user who had to choose Cloudflare token permissions by hand did not know which ones to
+pick. Choosing permissions manually is a dead end for users, so nowhere in the panel, the CLI or the docs is a user
+asked to pick permissions. Cloudflare supports prefilled create-token links (docs "account-owned-token-template",
+R&D §10) that open the create form with the permissions already selected.
+
+- **Default path (unchanged): browser login.** Improved: the printed login link can be opened on any device (laptop or
+  another phone, it only has to be signed in to the right Cloudflare account); the init output says so. Init is
+  resumable after an interruption (already shipped in 0.6.1). No QR code in 0.7.0 (Q10).
+- **Token path: ONE prefilled link.** `panel init` (TTY prompt) and Settings → Cloudflare show one link. The user opens
+  it, presses Create, pastes the token. The panel then checks the token (verify endpoint + a permission probe, N16)
+  and names exactly the missing permission with a fix link (the same link, so the user never picks anything).
+- **OAuth** (Cloudflare self-managed OAuth clients with PKCE, available since 2026-06-03) is a separate future R&D
+  item, not part of 0.7.0 (R&D §10 notes).
 
 ## 1. Goals and non-goals
 
@@ -62,6 +81,10 @@ Non-goals
 | N12 | "Unattended" = `~/panel/.env` written before init (init only fills empty variables, PLAN/07 §4.3) + `--cf-token -` + `--yes` + `--hostname`/`--admin-email`. The docs show this recipe. No new OAuth flags.                                                                      |
 | N13 | Doctor: `cf_cert` (error) is removed; new `cf_credentials` (error) = the `credentials-file` named by `config.yml` exists. "No way to make DNS records" is already reported by the site group (`cloudflare_token` check + `dnsMode`).                                                     |
 | N14 | `--dry-run` may make read-only API calls (`GET` zones, tunnels, DNS records) so the plan lines are exact; never `POST/PATCH/DELETE`, never writes the credentials file or the setting.                                                                                           |
+| N15 | The panel never asks the user to choose permissions. One constant `CF_TOKEN_CREATE_URL` (new `src/server/cloudflare/cloudflare.token-link.ts`, builder + test, Rule 15) holds the prefilled link: account-token form `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=<urlencoded JSON>&name=panel-termux`, with `dns:edit`, `zone:read` and the tunnel entry whose key/ID lab TL0 confirms. Until TL0 passes this decision is open and no code is written. |
+| N16 | After the token is read (init, Settings), the panel runs a **verify + probe** before using it: `GET /accounts/{acct}/tokens/verify` (or the user form), then read-only probes: `GET /zones` (Zone · Read), `GET /accounts/{acct}/cfd_tunnel?per_page=1` (Tunnel), and a DNS list on the zone (DNS). A 403 on one probe names that permission only (`Missing: Account · Cloudflare Tunnel · Edit`) plus the prefilled link. Probes never write. |
+| N17 | No manual permission picking in any doc, prompt or error text: they say "open this link and press Create". The permission names appear only as the one-line explanation of what the link grants. `panel docs cloudflare` gets screenshots of the prefilled form later (docs worker, not code). |
+| N18 | Browser login stays the default for a user who does not want a token; the init text says the login link works on any device. QR code: not in 0.7.0 (Q10). |
 
 ## 3. UX
 
@@ -89,16 +112,17 @@ chmod 600 ~/cf-token
 ### 3.3 TTY prompt (no token given, no `cert.pem`)
 
 ```text
-Cloudflare: the tunnel can be set up with an API token (no browser needed).
-  Create one at dash.cloudflare.com → My Profile → API Tokens (or Manage account → Account API tokens) with:
-    Account · Cloudflare Tunnel · Edit
-    Zone · Zone · Read
-    Zone · DNS · Edit      (zone: example.com)
-  Guide: panel docs cloudflare
-Paste the token, or press Enter to log in with the browser instead:
-Cloudflare API token: 
-(token read, 53 characters)
+Cloudflare: the tunnel can be set up with an API token (no browser login needed).
+  Open this link (any device), press "Create Token", then paste the token here:
+    https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=…&name=panel-termux
+  The link already selects what the panel needs. Guide: panel docs cloudflare
+Paste the token, or press Enter to log in with the browser instead (that link also works on any device):
+Cloudflare API token:
+(token read, 53 characters; checked: Zone · Read ok, DNS · Edit ok, Cloudflare Tunnel · Edit ok)
 ```
+
+A token that fails the N16 probe is not used and not saved. The message names the one missing permission and repeats
+the link, e.g. `Missing: Account · Cloudflare Tunnel · Edit. Open this link, press Create, paste the new token: <link>`.
 
 The question comes in step 8's apply before its first write, like the login today. A rejected token
 (401/403/inactive) is asked again on the TTY (max 3 tries), then exit 1.
@@ -215,8 +239,9 @@ out.
 
 ## 8. Web UI touchpoints
 
-- Settings → Cloudflare → token help (`en.settings.ts` / `id.settings.ts`): "A token with Zone:Read and DNS:Edit for
-  your sites' zones. `panel init` also uses Cloudflare Tunnel:Edit to create the tunnel." No new controls.
+- Settings → Cloudflare → token help (`en.settings.ts` / `id.settings.ts`): one button/link "Create the token in
+  Cloudflare" (the N15 prefilled link, opens in a new tab) and, after saving, the N16 check result: ok, or the one
+  missing permission with the fix link. No list of permissions to pick, no other new controls.
 - Audit list: `settings.update` with a system actor already renders. Check the label ("System") in a test.
 - Nothing else. The Setup `cloudflare_token` check already turns ok once init saved the token.
 
@@ -270,13 +295,14 @@ All with `bun test`, no Docker (C16), no real Cloudflare.
 
 ## 11. Lab on POCO (experimental phone, owner 2026-11-27: safe to test/wipe)
 
-The owner creates the lab tokens in the dashboard and puts each in a file on the phone (`~/lab/cf-token-*`, chmod
+The owner creates the lab tokens in the dashboard (TL1's from the TL0 link, the permission-matrix tokens of TL2 by hand because they are deliberately wrong) and puts each in a file on the phone (`~/lab/cf-token-*`, chmod
 600). Workers never see the values. Lab tunnels are named `lab-tl*`. Hostnames are `lab-tl*.<zone>`. Never touch the
 tunnels `poco`, `makuro-studio`, `wibudev`.
 
 | Lab | What                                                                                                                                                                                                  | Pass                                                                 |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| TL1 | Before any code: in an empty `HOME=~/lab/tl1` (no `cert.pem`), create a local tunnel with `curl` (secret from `head -c 32 /dev/urandom \| base64`), write `<id>.json`, `config.yml` with `hostname: lab-tl1.<zone>` → `service: hello_world`, CNAME via API, `cloudflared tunnel --config … run <uuid>` | `curl https://lab-tl1.<zone>` 200; cloudflared log has no origin-cert error |
+| TL0 | Confirm the tunnel key: the owner opens the candidate links of `cf-token-links.html` (L0–L7), does **not** press Create, and notes which link shows Cloudflare Tunnel · Edit, DNS · Edit and Zone · Read preselected. The winning format becomes the N15 constant. | at least one link preselects all three; if none does, fall back to the permission group ID or to a docs-only list and re-open N15 |
+| TL1 | Before any code, **with a token created from the TL0 link** (this also tests the user experience: no manual choice needed). In an empty `HOME=~/lab/tl1` (no `cert.pem`), create a local tunnel with `curl` (secret from `head -c 32 /dev/urandom \| base64`), write `<id>.json`, `config.yml` with `hostname: lab-tl1.<zone>` → `service: hello_world`, CNAME via API, `cloudflared tunnel --config … run <uuid>` | `curl https://lab-tl1.<zone>` 200; cloudflared log has no origin-cert error |
 | TL2 | Permission matrix with `--dry-run` + a real run: full token; no Tunnel Edit; no DNS Edit; no Zone Read; account token (`cfat_`); expired token                                                       | each case gives the §5 message, nothing written on failure            |
 | TL3 | Wiped POCO, unattended recipe §3.2 over `ssh poco` without `-t`                                                                                                                                         | exit 0, doctor all ok, `panel_public` ok, Settings shows the token set |
 | TL4 | Airplane mode toggled right after the create call (or kill init during it), then rerun                                                                                                                 | one tunnel in the account, credentials match, rerun exit 0            |
@@ -297,10 +323,11 @@ the lab tokens at the end.
     `childEnv`, token tests); `wkr-cf-doctor-03` (doctor files + tests).
   - **W2:** `wkr-cf-init-04` (`init.tunnel.ts`, `init.tunnel.api.ts`, `init.cftoken.save.ts`, `init.types.ts`,
     `settings.service.ts`, fake host scenario, init tests, `cli.test.sh`).
-  - **W3:** lab TL1 **before W2 starts** (it gates N1). TL2–TL7 after W2 on a dev build (`rsync --partial` + `ssh poco`,
+  - **W3:** lab TL0 then TL1 **before W2 starts** (TL1 gates N1, TL0 gates N15; `cloudflare.token-link.ts` is added to `wkr-cf-api-01` after TL0). TL2–TL7 after W2 on a dev build (`rsync --partial` + `ssh poco`,
     C28). Then `wkr-cf-docs-05`: `docs/cli/cloudflare.md` + `docs/cli/id/cloudflare.md` (token route first,
     browser second, permission list, unattended recipe, secrets), README install section (limited update, Rule 16),
     settings help copy en/id, CHANGELOG 0.7.0, version bump.
+- W-token-check (in W2, `wkr-cf-init-04`): the N16 verify + probe in `src/server/cloudflare/token.check.ts` (~100 lines) with tests against the fake API (one 403 per probe names the right permission).
 - Gates: tests, typecheck, lint, build, `bundle:check`; TL1–TL7 pass; pre-deploy checklist (Rule 6) before the tag.
 
 ## 13. Risks
@@ -326,3 +353,5 @@ See R&D §5. The main ones for this plan:
 | Q7  | Which token type should the docs recommend: account API token (`cfat_`, survives a member leaving) or user token?                                | **Account API token**; user tokens also work.                                                                                        | **Yes**, account API token recommended in the docs; user tokens also work. |
 | Q8  | Accept that the saved token keeps Tunnel Edit (the panel itself only needs Zone Read + DNS Edit), or ask for two tokens?                           | **Accept one token**: it is narrower than the `cert.pem` we keep today. Two tokens double the setup for little gain.                 | **Yes**, one token with Tunnel Edit + DNS Edit + Zone Read. |
 | Q9  | Lab tokens: will you create them (full, no Tunnel, no DNS, no Zone Read, account token) and put them on POCO as files for TL1–TL7?                | Needed before W2; TL1 runs first.                                                                                                    | **Yes**, the owner creates the lab tokens and places them on POCO as files for TL1–TL7; TL1 first. |
+| Q10 | QR code of the login/token link in the terminal? Needs a QR encoder. `package.json` has none. The links are long (~400 characters), so the QR is large (version 14+, 73 modules) and hard to scan from a terminal; writing our own encoder is far over 20 lines (Rule 10). | **Not in 0.7.0.** Keep "the link works on any device, copy it to your laptop". Revisit if testers ask. If you want it: add a small maintained package (needs a licence and maintenance check first), not a hand-written encoder. | **Open** |
+| Q11 | OAuth (Cloudflare self-managed OAuth client, PKCE) as a third way to get a token: separate R&D item after 0.7.0? | **Yes, separate item**: needs an OAuth client registration owned by the project and a localhost/redirect story on a phone; not needed once the prefilled link works. | **Open** |

@@ -260,3 +260,32 @@ own. All of that is outside "init without a browser".
   https://github.com/cloudflare/cloudflared
 - Termux package: `packages/cloudflared/build.sh`, `TERMUX_PKG_VERSION="2026.11.2"`.
   https://github.com/termux/termux-packages/blob/master/packages/cloudflared/build.sh
+
+## 7. Addendum 2026-11-29: prefilled token link and OAuth
+
+Trigger: in a real user test the owner did not know which token permissions to choose; other users will not either.
+
+- **Prefilled create-token links exist** (Cloudflare docs "account-owned-token-template", modified 2026-09-21,
+  https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/). User token:
+  `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=<urlencoded JSON [{"key":..,"type":..}]>&accountId=*&zoneId=all&name=<name>`.
+  Account token: `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=<...>&name=<name>`; there
+  `accountId`/`zoneId` are not used, and a permission group **ID** may replace the key (`{"key":"<id>","type":"edit"}`,
+  `type` ignored; IDs work only in the account form). No TTL parameter. Unmatched keys are silently dropped, so a wrong
+  key shows as a missing permission, not as an error.
+- **Verified keys** (documented): `dns` (`edit`), `zone` (`read`), also `account_settings`, `workers_scripts`,
+  `access`, and others. No tunnel key is listed on that page.
+- **Tunnel key: not documented.** The permissions reference
+  (https://developers.cloudflare.com/fundamentals/api/reference/permissions/) lists "Cloudflare Tunnel Read" and
+  "Cloudflare Tunnel Write" (dashboard: "Edit", scope account) without IDs; it points to the List permission groups
+  endpoint for IDs. Candidate keys `argotunnel`, `cloudflare_tunnel`, `tunnel` are **guesses** (the group was formerly
+  "Argo Tunnel Write"). Candidate ID: `c07321b023e944ff818fec44d8203567` = "Cloudflare Tunnel Write", reported by a
+  third-party repo that checked it against a datamine of the permission-group listing and notes 20+ public projects use
+  it (https://github.com/monoventech/coresmith/pull/149); it also says the group "has no short key". Not confirmed by
+  Cloudflare docs. Another repo reports the narrower "Cloudflare One Connector: cloudflared Write" replacing it (ID
+  starts `037b9e34`, full ID not published there; https://github.com/fjcloudaiconsulting/cloud-infra/pull/164). The
+  tunnel-token docs accept any of "Cloudflare One Connectors Write", "Cloudflare One Connector: cloudflared Write" or
+  "Cloudflare Tunnel Write" (https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/). A live-account check
+  (https://github.com/kid/home-ops/pull/421) found only the Tunnel Read/Write groups matching "tunnel" among 407.
+  PLAN 09 lab TL0 settles it by opening the candidate links (scratch file `cf-token-links.html`, not committed).
+- **Self-managed OAuth clients** (PKCE, since 2026-06-03) could replace tokens entirely but need a project-owned client
+  registration and a redirect story on a phone. Out of scope for 0.7.0; separate R&D item (PLAN 09 Q11).
