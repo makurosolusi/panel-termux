@@ -192,8 +192,9 @@ export function bootstrapChecks(p: DoctorProbe): DoctorCheck[] {
         "panel docs android",
       ],
     ),
-    // Android killed runit after it started (or left orphans): the setting is no longer a reminder but the cause.
-    p.daemonKilled || p.unsupervised.length > 0
+    // Android killed runit (a runsv or an orphan outlived runsvdir): the setting is no longer a reminder but the cause.
+    // Stale `stat` files alone (runit not started yet, or stopped) never escalate it.
+    p.daemonKilled || p.unsupervised.some((u) => u.orphan)
       ? make(
           "manual",
           "android_settings",

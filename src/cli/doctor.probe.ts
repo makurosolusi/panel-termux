@@ -1,10 +1,9 @@
 // Doctor facts (PLAN/07 §3.1, §3.3): everything doctor and (0.5.1) init need to know about the phone, gathered
 // read-only through CliHost + SystemAdapters. No file is created or written here (K12); `.env` values stay in memory.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { uptime } from "node:os";
 import { join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
-import type { SuperviseState } from "../server/system/system.types";
+import { type SuperviseState, SystemError } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
 import { type CliExecOptions, type CliHost, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
@@ -48,8 +47,8 @@ export type DoctorProbe = {
   pgBinMajor: string | null;
   daemonAlive: boolean;
   /**
-   * runsvdir is dead although it started after this boot (its pidfile is newer than the boot, or orphans prove no
-   * reboot): Android killed it (phantom process killer, POCO 2026-11-29).
+   * runsvdir is dead but a runsv or a service process it started outlived it: only a SIGKILL does that (a stopped
+   * runsvdir takes its runsv down with it), so Android killed it (phantom process killer, POCO 2026-11-29).
    */
   daemonKilled: boolean;
   /** Service folders whose runsv is gone; `orphan` = the service process still runs without it. */
@@ -148,16 +147,26 @@ export async function unsupervisedServices(host: CliHost): Promise<UnsupervisedS
   const runit = host.system().runit;
   const out: UnsupervisedService[] = [];
   for (const name of names) {
-    const s = await runit.supervise(name);
+    let s: SuperviseState | null;
+    try {
+      s = await runit.supervise(name);
+    } catch (e) {
+      // a folder this user cannot read (EACCES) is no runsv of ours: skip it rather than fail the whole probe
+      if (e instanceof SystemError) continue;
+      throw e;
+    }
     if (s?.state === "unsupervised") out.push({ name, orphan: s.pid !== null });
   }
   return out;
 }
 
-/** runsvdir's pidfile names a dead pid written after this boot (start-stop-daemon -m rewrites it on every start). */
-function daemonKilled(pidFile: string, alive: boolean, orphans: boolean): boolean {
-  if (alive || !existsSync(pidFile)) return false;
-  return orphans || statSync(pidFile).mtimeMs > Date.now() - uptime() * 1000;
+/**
+ * runsvdir is dead while an orphan or a live runsv (a supervised state) outlived it. The pidfile's age proves
+ * nothing: it stays after `service-daemon stop` and a reboot without Termux:Boot, where every `stat` is stale too.
+ */
+function daemonKilled(alive: boolean, orphans: boolean, services: (SuperviseState | null)[]): boolean {
+  if (alive) return false;
+  return orphans || services.some((s) => s !== null && s.state !== "unsupervised" && s.state !== "unknown");
 }
 
 /** Hostname of an https APP_BASE_URL (not localhost), else null. */
@@ -226,9 +235,9 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     pgBinMajor: binMajor,
     daemonAlive: alive,
     daemonKilled: daemonKilled(
-      p.daemonPid,
       alive,
       unsupervised.some((u) => u.orphan),
+      [...services.map(([, s]) => s), sshd],
     ),
     unsupervised,
     services: Object.fromEntries(services) as DoctorProbe["services"],

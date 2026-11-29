@@ -14,7 +14,8 @@ export const idPanel: Messages<typeof tPanel> = {
     protected: "Layanan inti ini tidak bisa dihentikan dari panel, supaya panel tetap bisa dibuka.",
     confirm_required: "Ketik nama layanan untuk mengonfirmasi, lalu coba lagi.",
     job_running: "Perubahan situs, cadangan, atau pemulihan sedang berjalan. Tunggu sampai selesai, lalu coba lagi.",
-    not_supervised: "Panel tidak berjalan di bawah runit, jadi tidak bisa memulai ulang dirinya sendiri.",
+    not_supervised:
+      "runit sedang tidak mengawasi layanan ini, jadi panel tidak bisa mengendalikannya. Buka Ringkasan untuk perbaikannya.",
     pm2_unavailable:
       "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Jalankan pm2 dari Ringkasan, lalu coba lagi.",
     postgres_down:

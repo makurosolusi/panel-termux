@@ -13,7 +13,8 @@ export const tPanel = msg("panel", {
     protected: "This core service can't be stopped from the panel, so the panel stays reachable.",
     confirm_required: "Type the service name to confirm, then try again.",
     job_running: "A site change, backup or restore is running. Wait until it finishes, then try again.",
-    not_supervised: "The panel isn't running under runit, so it can't restart itself.",
+    not_supervised:
+      "runit isn't supervising this service right now, so the panel can't control it. Open Overview for the fix.",
     pm2_unavailable:
       "The pm2 service isn't running, so every site is down. Start pm2 from the Overview, then try again.",
     postgres_down: "The postgres service isn't running. Sites that use a database are down until postgres runs again.",

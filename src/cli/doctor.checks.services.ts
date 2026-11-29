@@ -66,6 +66,7 @@ function daemonCheck(p: DoctorProbe): DoctorCheck {
       // with orphans the services_unsupervised row carries the whole safe fix
       p.unsupervised.some((u) => u.orphan) ? null : childRestrictionsFix(),
     );
+  // stopped on purpose, or a reboot without Termux:Boot: every `stat` is stale then, nothing outlived runsvdir
   return make(
     "layanan",
     "service_daemon",
@@ -78,9 +79,18 @@ function daemonCheck(p: DoctorProbe): DoctorCheck {
   );
 }
 
+/**
+ * Whether the missing runsv are Android's doing (services_unsupervised row): an orphan outlived its runsv, or runsvdir
+ * runs and still lacks one. With runsvdir simply not running every `supervise/stat` is stale (it survives a reboot
+ * and `service-daemon stop`), so that is the runit row's business, not this one.
+ */
+export const runsvKilled = (p: DoctorProbe): boolean => p.daemonAlive || p.unsupervised.some((u) => u.orphan);
+
 /** Checks of the `layanan` group: one row per runit service in the probe. */
 export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
   const l = group("layanan");
+  const daemon = daemonCheck(p);
+  const killed = runsvKilled(p);
   const svc = (key: DoctorBootstrapKey, name: keyof DoctorProbe["services"]) => {
     const s = p.services[name];
     const [state, hint] = SVC_DOWN[name];
@@ -92,6 +102,9 @@ export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
         tr(`The ${name} service is not set up in runit`, `Layanan ${name} belum dipasang di runit`),
         reinstall(),
       );
+    // runit not running and nothing orphaned: a plain "not running", the runit row's hint starts it again
+    if (s.state === "unsupervised" && !killed)
+      return make("layanan", key, state, tr(`${name} is not running`, `${name} tidak berjalan`), daemon.hint);
     // runsv gone: `stat` still says "run" (the 0.6.2 false green); the services_unsupervised row has the fix
     if (s.state === "unsupervised")
       return make(
@@ -109,8 +122,8 @@ export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
     ]);
   };
   const out = [
-    daemonCheck(p),
-    ...(p.unsupervised.length > 0
+    daemon,
+    ...(killed && p.unsupervised.length > 0
       ? [make("layanan", "services_unsupervised", "error", unsupervisedLabel(p.unsupervised), orphanFix())]
       : []),
     svc("svc_panel", "panel"),

@@ -232,12 +232,12 @@ export function createPanelService(deps: PanelDeps) {
         throw new ApiError(409, "confirm_required", `type the service name to stop ${name}`);
       if (jobs.isLocked({ kind: "service", name }))
         throw new ApiError(409, "job_running", `a site job is using ${name}; try again when it finished`);
+      // runsv is gone: no `sv` action can work, and a new runsvdir now would fight an orphan (0.6.3).
+      const sup = await system.runit.supervise(name);
+      if (sup?.state === "unsupervised")
+        throw new ApiError(409, "not_supervised", `runit does not supervise ${name} (its runsv is gone)`);
       if (action === "restart" && (name === "panel" || name === "cloudflared")) {
-        const sup = await system.runit.supervise(name);
         if (!sup) throw new ApiError(404, "not_found", `unknown service ${name}`);
-        // runsv is gone: `sv restart` cannot work, and a new runsvdir now would fight the orphan (0.6.3).
-        if (sup.state === "unsupervised")
-          throw new ApiError(409, "not_supervised", `runit does not supervise ${name} (its runsv is gone)`);
         if (name === "panel" && sup.pid !== process.pid)
           throw new ApiError(409, "not_supervised", "this panel process is not the one runit supervises");
         if (name === "panel" && (jobs.active() || backup.busy()))

@@ -243,9 +243,11 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
           `untuk mengaktifkannya: ${ctx.resumeCommand()} --ssh-key <file kunci, URL https atau ->`,
         ),
       );
-    if (args.dryRun) return INIT_EXIT.ok;
-    // A blocking error (services without runsv) makes every step unsafe: stop before any change (0.6.3).
-    if (planned.some((p) => p.lines.some((l) => l.blocks))) {
+    // A blocking error (services without runsv) makes every step unsafe: stop before any change (0.6.3). A dry run
+    // exits with the same code so scripts see it too.
+    const blocked = planned.some((p) => p.lines.some((l) => l.blocks));
+    if (args.dryRun) return blocked ? INIT_EXIT.needsUser : INIT_EXIT.ok;
+    if (blocked) {
       out.line(tr("Stopped before any change; nothing was changed.", "Berhenti sebelum mengubah apa pun."));
       return INIT_EXIT.needsUser;
     }
