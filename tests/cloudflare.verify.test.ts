@@ -22,8 +22,19 @@ const EXPIRED = "cfTok_expired_abcdefghijklmnopqrstuvwxy";
 const DRAFT = "cfTok_draftxx_abcdefghijklmnopqrstuvwxy";
 const SLOW = "cfTok_slowxxx_abcdefghijklmnopqrstuvwxy";
 const ECHO = "cfTok_echoxxx_abcdefghijklmnopqrstuvwxy";
+const USER_TOK = "cfTok_usertok_abcdefghijklmnopqrstuvwxy"; // verifies on /user/tokens/verify only
+const ACCT_TOK = "cfat_accttok_abcdefghijklmnopqrstuvwxyz"; // verifies on /accounts/acc1/tokens/verify only
+const LEGACY_ACCT = "cfTok_legacyac_abcdefghijklmnopqrstuvwxy"; // account token without the cfat_ prefix
+const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
 
-const ZONES: Record<string, string[]> = { [TOKEN]: ["a.com", "b.com", "c.com"], [DRAFT]: ["d.com"], [NOZONE]: [] };
+const ZONES: Record<string, string[]> = {
+  [TOKEN]: ["a.com", "b.com", "c.com"],
+  [DRAFT]: ["d.com"],
+  [NOZONE]: [],
+  [USER_TOK]: ["u.com"],
+  [ACCT_TOK]: ["x.com"],
+  [LEGACY_ACCT]: ["l.com"],
+};
 let failNext: { status: number; times: number } = { status: 200, times: 0 };
 const calls: string[] = [];
 
@@ -44,6 +55,10 @@ const server = Bun.serve({
     if (token === SLOW) await Bun.sleep(200);
     if (token === ECHO) return fail(403, 9109, `Unauthorized token ${token}`); // a hostile proxy echoing the token
     if (path.endsWith("/tokens/verify")) {
+      const onAccount = path.startsWith("/accounts/");
+      if (onAccount && path !== `/accounts/${ACCOUNT_ID}/tokens/verify`) return fail(404, 7003, "wrong account");
+      if ((token === USER_TOK && onAccount) || ([ACCT_TOK, LEGACY_ACCT].includes(token) && !onAccount))
+        return fail(401, 1000, "Invalid API Token");
       if (token === EXPIRED) return ok({ id: "t", status: "expired" });
       if (!(token in ZONES)) return fail(400, 1000, "Invalid API Token");
       return ok({ id: "t", status: "active" });
@@ -51,7 +66,7 @@ const server = Bun.serve({
     if (path === "/zones") {
       const z = ZONES[token] ?? [];
       return ok(
-        z.map((name, i) => ({ id: `z${i}`, name })),
+        z.map((name, i) => ({ id: `z${i}`, name, account: { id: ACCOUNT_ID } })),
         { result_info: { page: 1, total_pages: 1 } },
       );
     }
@@ -126,6 +141,40 @@ describe("POST /cloudflare/verify (saved token)", () => {
     const other = createDnsProvider({ db, secret: OTHER_SECRET, ...deps() });
     expect((await post(undefined, other)).json).toMatchObject({ ok: false, code: "key_mismatch", zones: null });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("verify endpoint follows the token type", () => {
+  const verifyCalls = () => calls.filter((c) => c.endsWith("/tokens/verify"));
+  const saveAccount = (v: string | null) => setSetting({ db, secret: SECRET }, "cloudflare.account_id", v, "u1");
+  afterAll(() => saveAccount(null));
+
+  test("user token with account ID set → /user/tokens/verify, ok", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: USER_TOK })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify"]);
+  });
+  test("cfat_ token with account ID set → account endpoint only", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: ACCT_TOK })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual([`/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("cfat_ token without account ID → account found from /zones", async () => {
+    saveAccount(null);
+    expect((await post({ token: ACCT_TOK })).json).toMatchObject({ ok: true, code: "ok" });
+    expect(verifyCalls()).toEqual([`/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("unprefixed account token falls back to the account endpoint after one refusal", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: LEGACY_ACCT })).json).toMatchObject({ ok: true, code: "ok" });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify", `/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("invalid token tries both endpoints once, then api_error without blaming the account ID", async () => {
+    saveAccount(ACCOUNT_ID);
+    const r = await post({ token: "wrongToken_abcdefghijklmnop" });
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(verifyCalls()).toHaveLength(2);
+    expect(r.json.detail).not.toContain("wrongToken");
   });
 });
 

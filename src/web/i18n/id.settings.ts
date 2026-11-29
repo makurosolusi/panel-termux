@@ -44,7 +44,7 @@ export const idSettings: Messages<typeof tSettings> = {
     },
     "cloudflare.account_id": {
       label: "ID akun Cloudflare",
-      help: "Ada di dashboard Cloudflare, kolom kanan halaman ringkasan akun.",
+      help: "Opsional. Hanya untuk token akun (cfat_…); kosongkan untuk token lain. Ada di kolom kanan halaman ringkasan akun.",
       placeholder: "mis. 0123456789abcdef0123456789abcdef",
       invalid: "ID akun berisi 32 karakter heksadesimal.",
     },
@@ -225,7 +225,7 @@ export const idSettings: Messages<typeof tSettings> = {
       not_set: "Token belum diisi.",
       inactive: "Token tidak aktif. Buat token baru di dashboard Cloudflare.",
       no_zones: "Token aktif, tapi tidak bisa melihat zona apa pun. Tambahkan izin Zone:Read.",
-      api_error: "Cloudflare menolak permintaan. Periksa token dan ID akun.",
+      api_error: "Cloudflare menolak permintaan. Pastikan token valid dan punya izin Zone:Read dan DNS:Edit.",
       key_mismatch: "Nilai tersimpan tidak bisa dibaca karena kunci data berubah. Isi ulang.",
     } satisfies Record<CloudflareVerifyCode, string>,
     cloudflareZones: (n: number) => `Token aktif dan bisa mengakses ${n} zona.`,

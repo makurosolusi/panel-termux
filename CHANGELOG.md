@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2] - 2026-11-29
+
+### Fixed
+
+- Settings → Cloudflare → **Test token** no longer rejects a valid token created under My Profile → API Tokens when the account ID is filled in. The check now follows the token type (account tokens starting with `cfat_` and user tokens use different Cloudflare endpoints) and retries the other one when the first refuses it.
+- The Cloudflare account ID is optional: it is only used for account tokens, and the panel finds it from your zones when left empty. The error message no longer blames the account ID.
+
 ## [0.6.1] - 2026-11-28
 
 ### Fixed
