@@ -15,7 +15,8 @@ export type RunitService = Omit<Service, "protected" | "lockout">;
 
 /**
  * One service's runsv state read from `supervise/stat` + `supervise/pid` (no `sv` spawn). `uptimeSec` (from
- * `supervise/status`) is present only while the service runs and the status file is readable.
+ * `supervise/status`) is present only while the service runs and the status file is readable. For `unsupervised`
+ * (runsv gone), `pid` is the one in `supervise/pid` while that process is still alive: an orphan without runsv.
  */
 export type SuperviseState = { state: ServiceState; pid: number | null; uptimeSec?: number };
 

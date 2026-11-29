@@ -1,6 +1,7 @@
 // Doctor facts (PLAN/07 §3.1, §3.3): everything doctor and (0.5.1) init need to know about the phone, gathered
 // read-only through CliHost + SystemAdapters. No file is created or written here (K12); `.env` values stay in memory.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { uptime } from "node:os";
 import { join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import type { SuperviseState } from "../server/system/system.types";
@@ -46,6 +47,13 @@ export type DoctorProbe = {
   pgDataMajor: string | null;
   pgBinMajor: string | null;
   daemonAlive: boolean;
+  /**
+   * runsvdir is dead although it started after this boot (its pidfile is newer than the boot, or orphans prove no
+   * reboot): Android killed it (phantom process killer, POCO 2026-11-29).
+   */
+  daemonKilled: boolean;
+  /** Service folders whose runsv is gone; `orphan` = the service process still runs without it. */
+  unsupervised: UnsupervisedService[];
   services: Record<(typeof SERVICES)[number], SuperviseState | null>;
   cfDownFile: boolean;
   /** sshd: runit runs it (`supervised`), the package's `down` file is there, or the user runs one by hand. */
@@ -123,6 +131,35 @@ function daemonAlive(host: CliHost, pidFile: string): boolean {
   return Number.isInteger(pid) && pid > 0 && host.proc.alive(pid);
 }
 
+/** A runit service whose runsv is gone; `orphan` = its process still runs without runsv. */
+export type UnsupervisedService = { name: string; orphan: boolean };
+
+/**
+ * Every service folder under SVDIR whose runsv is gone (runit adapter state `unsupervised`). Starting runsvdir then
+ * makes the new runsv of an orphan crash-loop (port 8022, postmaster.pid, agent socket in use): init must not.
+ */
+export async function unsupervisedServices(host: CliHost): Promise<UnsupervisedService[]> {
+  const dir = host.paths.svdir;
+  if (!existsSync(dir)) return [];
+  const names = readdirSync(dir, { withFileTypes: true })
+    .filter((d) => !d.name.startsWith(".") && (d.isDirectory() || d.isSymbolicLink()))
+    .map((d) => d.name)
+    .sort();
+  const runit = host.system().runit;
+  const out: UnsupervisedService[] = [];
+  for (const name of names) {
+    const s = await runit.supervise(name);
+    if (s?.state === "unsupervised") out.push({ name, orphan: s.pid !== null });
+  }
+  return out;
+}
+
+/** runsvdir's pidfile names a dead pid written after this boot (start-stop-daemon -m rewrites it on every start). */
+function daemonKilled(pidFile: string, alive: boolean, orphans: boolean): boolean {
+  if (alive || !existsSync(pidFile)) return false;
+  return orphans || statSync(pidFile).mtimeMs > Date.now() - uptime() * 1000;
+}
+
 /** Hostname of an https APP_BASE_URL (not localhost), else null. */
 function publicHostOf(url: string | undefined): string | null {
   if (!url || !URL.canParse(url)) return null;
@@ -160,6 +197,8 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     system.runit.supervise("sshd"),
   ]);
   const dataDir = resolve(paths.panelDir, env?.PANEL_DATA_DIR?.trim() || DEFAULT_DATA_DIR);
+  const alive = daemonAlive(host, p.daemonPid);
+  const unsupervised = await unsupervisedServices(host);
   return {
     mode: host.mode,
     arch: host.arch,
@@ -185,7 +224,13 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     apps: { boot, api },
     pgDataMajor: readOrNull(p.pgVersion)?.trim().split(".")[0] || null,
     pgBinMajor: binMajor,
-    daemonAlive: daemonAlive(host, p.daemonPid),
+    daemonAlive: alive,
+    daemonKilled: daemonKilled(
+      p.daemonPid,
+      alive,
+      unsupervised.some((u) => u.orphan),
+    ),
+    unsupervised,
     services: Object.fromEntries(services) as DoctorProbe["services"],
     cfDownFile: existsSync(join(svc("cloudflared"), "down")),
     sshd: {

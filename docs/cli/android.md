@@ -48,4 +48,23 @@ adb shell "/system/bin/device_config set_sync_disabled_for_tests persistent"
 adb shell "/system/bin/device_config put activity_manager max_phantom_processes 2147483647"
 ```
 
+## 7. Services running without runit
+
+When this limit is on, Android can kill runit's own processes (runsvdir and a service's runsv)
+while the services they started keep running. `panel doctor` then shows
+"Services run without runit" and the panel shows "Service … runs without runit".
+
+Do not start runit by hand in this state: a new runsvdir starts a second copy of each service,
+which fails right away (port 8022, `postmaster.pid` or the agent socket is still in use) and
+restarts forever. Every new Termux session or interactive ssh login does that too, because
+`$PREFIX/etc/profile.d/start-services.sh` runs `service-daemon start`. `panel init` refuses to
+run until this is fixed.
+
+The safe fix:
+
+1. Turn on "Disable child process restrictions" (above), and set Termux, Termux:Boot and
+   Termux:API to Unrestricted battery with Autostart on (section 4).
+2. Until the reboot, do not open new Termux sessions or interactive ssh logins.
+3. Reboot the phone. The Termux:Boot script starts every service under runit again.
+
 Check everything at once: `panel doctor`.

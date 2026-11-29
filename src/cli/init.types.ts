@@ -47,8 +47,11 @@ export type ModeDecision = {
   staleProcess: boolean;
 };
 
-/** One plan line: `action` = numbered "What will be done" line; ok/warning/error/info = a checked fact (+ → hint). */
-export type PlanLine = { kind: "action" | DoctorState; text: string; hint?: string };
+/**
+ * One plan line: `action` = numbered "What will be done" line; ok/warning/error/info = a checked fact (+ → hint).
+ * `blocks` (error only) = no step may run while it holds: init stops after the plan with exit 3 (0.6.3 orphans).
+ */
+export type PlanLine = { kind: "action" | DoctorState; text: string; hint?: string; blocks?: true };
 
 /**
  * Actions that need their own confirmation (§4.1, K9, C19, C22, K19). ctx.confirmRisky applies the one rule:

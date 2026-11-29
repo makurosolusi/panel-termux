@@ -3,7 +3,7 @@ import { CodeText } from "@/web/components/code-text";
 import { CopyButton } from "@/web/components/copy-button";
 import { InlineCode } from "@/web/components/inline-code";
 import { tSite } from "@/web/i18n/en.site";
-import { editCommand, manualOpen, snippetNeeded } from "./site.adopt";
+import { editCommand, isPm2Unsupervised, manualOpen, snippetNeeded } from "./site.adopt";
 
 const t = tSite.setup.manual;
 /** Termux's runit service dir for pm2 (fixed by the Termux layout, `$PREFIX` expands in the user's shell). */
@@ -44,7 +44,9 @@ export function SetupManual({ integration }: { integration: Integration }) {
   // a missing file needs `module.exports.apps` before the block can add to it (QA fix-04 MAJOR-4)
   const code = missing ? `${NEW_ECOSYSTEM}\n${integration.snippet ?? ""}` : integration.snippet;
   const runScript = stateOf(integration, "pm2_auto_exit") === "warning";
-  const pm2Down = stateOf(integration, "pm2_runtime") === "error";
+  const pm2Check = integration.checks?.find((c) => c.key === "pm2_runtime");
+  // runsv of pm2 gone (0.6.3): `sv up pm2` cannot work and must not be suggested
+  const pm2Down = pm2Check?.state === "error" && !isPm2Unsupervised(pm2Check);
   if (!block && !runScript && !pm2Down) return null;
   return (
     <details open={manualOpen(integration)} className="rounded-md border p-3 text-sm">

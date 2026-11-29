@@ -21,6 +21,8 @@ export type ProblemSeverity = "info" | "warning" | "danger";
 export type ProblemCode =
   | "service_down"
   | "service_crash_loop"
+  // 0.6.3: runsv of the service is gone (Android killed it); params.orphan = its process still runs without it
+  | "service_unsupervised"
   | "pm2_unavailable"
   | "app_errored"
   | "app_crash_loop"

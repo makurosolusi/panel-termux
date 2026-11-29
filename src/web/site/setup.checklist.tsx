@@ -11,7 +11,7 @@ import { tSite } from "@/web/i18n/en.site";
 import { TOUCH_BOX } from "@/web/panel/panel.touch";
 import { useMe } from "@/web/session/use-me";
 import { ServiceStartButton } from "@/web/shared/service-start";
-import { checkText, rowBlocked, rowFix, visibleChecks } from "./site.adopt";
+import { checkText, isPm2Unsupervised, rowBlocked, rowFix, visibleChecks } from "./site.adopt";
 
 const t = tSite.setup;
 const CHECK_STATE: Record<IntegrationCheck["state"], StatusKey> = { ok: "done", warning: "attention", error: "failed" };
@@ -30,6 +30,7 @@ function RowAction({
 }) {
   const fix = rowFix(integration, check);
   const blocked = rowBlocked(integration, check);
+  if (isPm2Unsupervised(check)) return null; // the row text says what to do; starting pm2 now cannot work
   if (check.key === "pm2_runtime" && check.state === "error")
     return <ServiceStartButton service="pm2" onStarted={onVerified} />;
   if (fix)

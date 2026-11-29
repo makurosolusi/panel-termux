@@ -4,7 +4,7 @@ import type { DoctorBootstrapKey, DoctorCheck, DoctorState } from "../shared/doc
 import { tr } from "./cli.locale";
 import { group, make } from "./doctor.checks.base";
 import { panelChecks, tunnelChecks } from "./doctor.checks.panel";
-import { serviceChecks } from "./doctor.checks.services";
+import { childRestrictionsFix, serviceChecks } from "./doctor.checks.services";
 import { type DoctorProbe, HELD_PACKAGES, type PackageState } from "./doctor.probe";
 
 const MB = 1024 * 1024;
@@ -192,15 +192,27 @@ export function bootstrapChecks(p: DoctorProbe): DoctorCheck[] {
         "panel docs android",
       ],
     ),
-    make(
-      "manual",
-      "android_settings",
-      "info",
-      tr(
-        "Android settings: child process limit, unrestricted battery, autostart (panel docs android)",
-        "Pengaturan Android: pembatas proses anak, baterai tanpa batasan, autostart (panel docs android)",
-      ),
-    ),
+    // Android killed runit after it started (or left orphans): the setting is no longer a reminder but the cause.
+    p.daemonKilled || p.unsupervised.length > 0
+      ? make(
+          "manual",
+          "android_settings",
+          "error",
+          tr(
+            'Android stops runit\'s processes: "Disable child process restrictions" is off',
+            'Android menghentikan proses runit: "Disable child process restrictions" belum menyala',
+          ),
+          childRestrictionsFix(),
+        )
+      : make(
+          "manual",
+          "android_settings",
+          "info",
+          tr(
+            "Android settings: child process limit, unrestricted battery, autostart (panel docs android)",
+            "Pengaturan Android: pembatas proses anak, baterai tanpa batasan, autostart (panel docs android)",
+          ),
+        ),
     make(
       "manual",
       "cloudflare_access",

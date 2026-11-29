@@ -32,6 +32,7 @@ export type DoctorBootstrapKey =
   | "pkg_held"
   | "postgres_major"
   | "service_daemon"
+  | "services_unsupervised"
   | "svc_panel"
   | "svc_pm2"
   | "svc_cloudflared"

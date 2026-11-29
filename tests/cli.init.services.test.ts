@@ -173,7 +173,9 @@ describe("runit (step 3)", () => {
     const err = await run(runit, ctxOf({ ...host("fresh"), run: async () => 0 }, "fresh")).catch((e) => e);
     expect(err).toBeInstanceOf(CliExit);
     expect(err.code).toBe(3);
-    expect(err.hint).toBe("close and reopen Termux, then run: panel init");
+    expect(err.hint).toBe(
+      "close and reopen Termux, then run: panel init (if runit keeps stopping: Developer options → Disable child process restrictions, see panel docs android)",
+    );
   });
 });
 

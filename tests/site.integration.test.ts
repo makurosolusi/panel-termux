@@ -101,6 +101,22 @@ describe.skipIf(!node)("integration checks (real node probe)", () => {
     expect((await verify()).ready).toBe(true);
   });
 
+  test("runsv of pm2 gone (0.6.3) → pm2_runtime error reason unsupervised, even while the orphan pm2 answers", async () => {
+    const original = system.runit.supervise;
+    system.runit.supervise = async (name) => (name === "pm2" ? { state: "unsupervised", pid: 4242 } : original(name));
+    try {
+      const i = await verify();
+      expect(checkOf(i, "pm2_runtime")).toMatchObject({
+        state: "error",
+        params: { reason: "unsupervised", orphan: true },
+      });
+      expect(i.ready).toBe(false);
+    } finally {
+      system.runit.supervise = original;
+    }
+    expect((await verify()).ready).toBe(true);
+  });
+
   test("probe child sees only PATH/HOME/PREFIX/PM2_HOME/LANG; envKeys are names only", async () => {
     const out = join(h.dir, "probe-env.json");
     writeFileSync(

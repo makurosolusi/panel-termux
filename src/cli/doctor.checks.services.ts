@@ -18,35 +18,101 @@ const SVC_DOWN: Record<keyof DoctorProbe["services"], [DoctorState, () => string
   ],
 };
 
+/**
+ * The safe way out when services run without their runsv (POCO 2026-11-29): a new runsvdir would make their new
+ * runsv crash-loop (port, postmaster.pid, agent socket in use), so reboot instead; never kill sshd (the way in).
+ * Shared by doctor and init.
+ */
+export const orphanFix = (): string =>
+  tr(
+    "reboot the phone: the Termux:Boot script starts every service under runit again. Before that, turn on Developer options → Disable child process restrictions and set Termux, Termux:Boot and Termux:API battery to Unrestricted with Autostart on. Until the reboot, do not open new Termux sessions or interactive ssh logins (each login shell runs service-daemon start from $PREFIX/etc/profile.d/start-services.sh) and do not run service-daemon or sv by hand",
+    "nyalakan ulang HP: skrip Termux:Boot menyalakan lagi semua layanan lewat runit. Sebelumnya, nyalakan Opsi pengembang → Disable child process restrictions dan atur baterai Termux, Termux:Boot, dan Termux:API ke Tanpa batasan dengan Autostart menyala. Sampai HP dinyalakan ulang, jangan buka sesi Termux baru atau login ssh interaktif (tiap login shell menjalankan service-daemon start dari $PREFIX/etc/profile.d/start-services.sh) dan jangan jalankan service-daemon atau sv secara manual",
+  );
+
+/** Next step when Android killed runit's processes (doctor's runit and Android rows). */
+export const childRestrictionsFix = (): string =>
+  tr(
+    "turn on Developer options → Disable child process restrictions, then reboot the phone (panel docs android)",
+    "nyalakan Opsi pengembang → Disable child process restrictions, lalu nyalakan ulang HP (panel docs android)",
+  );
+
+/** Label of the orphan row (doctor) and of init's refusal: which services run or sit without runsv. */
+export function unsupervisedLabel(list: DoctorProbe["unsupervised"]): string {
+  const orphans = list.filter((u) => u.orphan).map((u) => u.name);
+  const names = list.map((u) => u.name).join(", ");
+  return orphans.length > 0
+    ? tr(
+        `Services run without runit (Android stopped their runsv): ${orphans.join(", ")}`,
+        `Layanan berjalan tanpa runit (Android menghentikan runsv-nya): ${orphans.join(", ")}`,
+      )
+    : tr(
+        `runit no longer supervises: ${names} (Android stopped their runsv)`,
+        `runit tidak lagi mengawasi: ${names} (Android menghentikan runsv-nya)`,
+      );
+}
+
+/** runit row: a runsvdir killed after it started (or orphans) names the Android setting, never "reopen Termux". */
+function daemonCheck(p: DoctorProbe): DoctorCheck {
+  if (p.daemonAlive) return make("layanan", "service_daemon", "ok", tr("runit is running", "runit berjalan"));
+  if (p.daemonKilled)
+    return make(
+      "layanan",
+      "service_daemon",
+      "error",
+      tr(
+        "runit (service-daemon) was stopped by Android after it started",
+        "runit (service-daemon) dihentikan Android setelah menyala",
+      ),
+      // with orphans the services_unsupervised row carries the whole safe fix
+      p.unsupervised.some((u) => u.orphan) ? null : childRestrictionsFix(),
+    );
+  return make(
+    "layanan",
+    "service_daemon",
+    "error",
+    tr("runit (service-daemon) is not running", "runit (service-daemon) tidak berjalan"),
+    tr(
+      "reopen Termux; if it stays down, see panel docs android",
+      "buka ulang Termux; bila tetap mati, lihat panel docs android",
+    ),
+  );
+}
+
 /** Checks of the `layanan` group: one row per runit service in the probe. */
 export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
   const l = group("layanan");
   const svc = (key: DoctorBootstrapKey, name: keyof DoctorProbe["services"]) => {
     const s = p.services[name];
     const [state, hint] = SVC_DOWN[name];
-    return s === null
-      ? make(
-          "layanan",
-          key,
-          state,
-          tr(`The ${name} service is not set up in runit`, `Layanan ${name} belum dipasang di runit`),
-          reinstall(),
-        )
-      : l(key, s.state === "run", tr(`${name} is running`, `${name} berjalan`), [
-          state,
-          tr(`${name} is not running`, `${name} tidak berjalan`),
-          hint(),
-        ]);
+    if (s === null)
+      return make(
+        "layanan",
+        key,
+        state,
+        tr(`The ${name} service is not set up in runit`, `Layanan ${name} belum dipasang di runit`),
+        reinstall(),
+      );
+    // runsv gone: `stat` still says "run" (the 0.6.2 false green); the services_unsupervised row has the fix
+    if (s.state === "unsupervised")
+      return make(
+        "layanan",
+        key,
+        "error",
+        s.pid !== null
+          ? tr(`${name} runs without runit (no runsv)`, `${name} berjalan tanpa runit (tanpa runsv)`)
+          : tr(`${name} is not supervised by runit (no runsv)`, `${name} tidak diawasi runit (tanpa runsv)`),
+      );
+    return l(key, s.state === "run", tr(`${name} is running`, `${name} berjalan`), [
+      state,
+      tr(`${name} is not running`, `${name} tidak berjalan`),
+      hint(),
+    ]);
   };
   const out = [
-    l("service_daemon", p.daemonAlive, tr("runit is running", "runit berjalan"), [
-      "error",
-      tr("runit (service-daemon) is not running", "runit (service-daemon) tidak berjalan"),
-      tr(
-        "reopen Termux; if it stays down, see panel docs android",
-        "buka ulang Termux; bila tetap mati, lihat panel docs android",
-      ),
-    ]),
+    daemonCheck(p),
+    ...(p.unsupervised.length > 0
+      ? [make("layanan", "services_unsupervised", "error", unsupervisedLabel(p.unsupervised), orphanFix())]
+      : []),
     svc("svc_panel", "panel"),
     svc("svc_pm2", "pm2"),
     svc("svc_cloudflared", "cloudflared"),
@@ -92,7 +158,8 @@ export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
   // SSH is optional: only checked when sshd is in use (runit runs it, or the user started one by hand), else the
   // package's default `down` file would warn on every phone that never used SSH. A warning, not an error: the panel
   // keeps running, but after a reboot the user loses their way in.
-  if (p.sshd.supervised || p.sshd.manual)
+  // An orphaned sshd (runsv gone) is the services_unsupervised row's business, not a boot setting.
+  if ((p.sshd.supervised || p.sshd.manual) && !p.unsupervised.some((u) => u.name === "sshd"))
     out.push(
       l(
         "sshd_boot",

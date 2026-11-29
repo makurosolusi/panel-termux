@@ -49,4 +49,23 @@ adb shell "/system/bin/device_config set_sync_disabled_for_tests persistent"
 adb shell "/system/bin/device_config put activity_manager max_phantom_processes 2147483647"
 ```
 
+## 7. Layanan berjalan tanpa runit
+
+Selama pembatas ini aktif, Android bisa mematikan proses runit sendiri (runsvdir dan runsv
+sebuah layanan) sementara layanan yang dinyalakannya tetap berjalan. `panel doctor` lalu
+menampilkan "Layanan berjalan tanpa runit" dan panel menampilkan "Layanan … berjalan tanpa runit".
+
+Jangan nyalakan runit secara manual dalam keadaan ini: runsvdir baru menyalakan salinan kedua
+tiap layanan, yang langsung gagal (port 8022, `postmaster.pid`, atau socket agent masih dipakai)
+dan restart terus. Tiap sesi Termux baru atau login ssh interaktif juga melakukannya, karena
+`$PREFIX/etc/profile.d/start-services.sh` menjalankan `service-daemon start`. `panel init`
+menolak berjalan sampai ini beres.
+
+Cara aman:
+
+1. Nyalakan "Disable child process restrictions" (di atas), dan atur baterai Termux,
+   Termux:Boot, dan Termux:API ke Tanpa batasan dengan Autostart menyala (bagian 4).
+2. Sampai HP dinyalakan ulang, jangan buka sesi Termux baru atau login ssh interaktif.
+3. Nyalakan ulang HP. Skrip Termux:Boot menyalakan lagi semua layanan lewat runit.
+
 Periksa semuanya sekaligus: `panel doctor`.

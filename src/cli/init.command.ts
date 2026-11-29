@@ -244,6 +244,11 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
         ),
       );
     if (args.dryRun) return INIT_EXIT.ok;
+    // A blocking error (services without runsv) makes every step unsafe: stop before any change (0.6.3).
+    if (planned.some((p) => p.lines.some((l) => l.blocks))) {
+      out.line(tr("Stopped before any change; nothing was changed.", "Berhenti sebelum mengubah apa pun."));
+      return INIT_EXIT.needsUser;
+    }
     const todo = planned.filter((p) => allowed(p.policy, tty) && hasAction(p.lines));
     /** Error lines still true after the run (M1: a plan with only errors has no action, so nothing fixed it). */
     const leftErrors = async (): Promise<PlanLine[]> => {

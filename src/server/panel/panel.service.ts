@@ -235,6 +235,9 @@ export function createPanelService(deps: PanelDeps) {
       if (action === "restart" && (name === "panel" || name === "cloudflared")) {
         const sup = await system.runit.supervise(name);
         if (!sup) throw new ApiError(404, "not_found", `unknown service ${name}`);
+        // runsv is gone: `sv restart` cannot work, and a new runsvdir now would fight the orphan (0.6.3).
+        if (sup.state === "unsupervised")
+          throw new ApiError(409, "not_supervised", `runit does not supervise ${name} (its runsv is gone)`);
         if (name === "panel" && sup.pid !== process.pid)
           throw new ApiError(409, "not_supervised", "this panel process is not the one runit supervises");
         if (name === "panel" && (jobs.active() || backup.busy()))
