@@ -49,7 +49,7 @@ export const tSettings = msg("settings", {
     },
     "cloudflare.account_id": {
       label: "Cloudflare account ID",
-      help: "Optional. Only needed for account tokens (cfat_…); leave empty otherwise. Shown in the right column of the account overview page.",
+      help: 'Optional. Only needed for tokens created under "Account API tokens" (they start with cfat_); leave empty otherwise. Shown in the right column of the account overview page.',
       placeholder: "e.g. 0123456789abcdef0123456789abcdef",
       invalid: "An account ID is 32 hexadecimal characters.",
     },
@@ -230,7 +230,8 @@ export const tSettings = msg("settings", {
       not_set: "No token yet.",
       inactive: "The token isn't active. Create a new token in the Cloudflare dashboard.",
       no_zones: "The token is active but can't see any zones. Add the Zone:Read permission.",
-      api_error: "Cloudflare rejected the request. Check that the token is valid and has Zone:Read and DNS:Edit.",
+      api_error:
+        "Cloudflare rejected the request. Check that the token is valid and has Zone:Read and DNS:Edit, or try again later.",
       key_mismatch: "The stored value can't be read because the data key changed. Enter it again.",
     } satisfies Record<CloudflareVerifyCode, string>,
     cloudflareZones: (n: number) => `The token is active and can access ${n} ${n === 1 ? "zone" : "zones"}.`,

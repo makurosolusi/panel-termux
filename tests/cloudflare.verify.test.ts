@@ -25,6 +25,7 @@ const ECHO = "cfTok_echoxxx_abcdefghijklmnopqrstuvwxy";
 const USER_TOK = "cfTok_usertok_abcdefghijklmnopqrstuvwxy"; // verifies on /user/tokens/verify only
 const ACCT_TOK = "cfat_accttok_abcdefghijklmnopqrstuvwxyz"; // verifies on /accounts/acc1/tokens/verify only
 const LEGACY_ACCT = "cfTok_legacyac_abcdefghijklmnopqrstuvwxy"; // account token without the cfat_ prefix
+const EMPTY_ACCT = "cfat_emptyacc_abcdefghijklmnopqrstuvwxy"; // valid account token that sees no zones
 const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
 
 const ZONES: Record<string, string[]> = {
@@ -34,6 +35,7 @@ const ZONES: Record<string, string[]> = {
   [USER_TOK]: ["u.com"],
   [ACCT_TOK]: ["x.com"],
   [LEGACY_ACCT]: ["l.com"],
+  [EMPTY_ACCT]: [],
 };
 let failNext: { status: number; times: number } = { status: 200, times: 0 };
 const calls: string[] = [];
@@ -168,6 +170,34 @@ describe("verify endpoint follows the token type", () => {
     saveAccount(ACCOUNT_ID);
     expect((await post({ token: LEGACY_ACCT })).json).toMatchObject({ ok: true, code: "ok" });
     expect(verifyCalls()).toEqual(["/user/tokens/verify", `/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("cfat_ token that sees no zones → no_zones, not an account ID complaint", async () => {
+    saveAccount(null);
+    const r = await post({ token: EMPTY_ACCT });
+    expect(r.json).toMatchObject({ ok: false, code: "no_zones", zones: 0 });
+    expect(verifyCalls()).toHaveLength(0);
+  });
+  test("unprefixed account token without stored account ID → fallback finds the account via /zones", async () => {
+    saveAccount(null);
+    expect((await post({ token: LEGACY_ACCT })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify", `/accounts/${ACCOUNT_ID}/tokens/verify`]);
+    expect(calls).toContain("/zones");
+  });
+  test("5xx on the first endpoint does not fall back and is not masked", async () => {
+    saveAccount(ACCOUNT_ID);
+    failNext = { status: 503, times: 2 };
+    const r = await post({ token: LEGACY_ACCT });
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(r.json.detail).toContain("503");
+    expect(verifyCalls()).toHaveLength(2); // one request plus its transport retry, no second endpoint
+    expect(verifyCalls().every((c) => c === "/user/tokens/verify")).toBe(true);
+  });
+  test("network error on the first endpoint does not fall back and is not masked", async () => {
+    saveAccount(ACCOUNT_ID);
+    const r = await post({ token: SLOW }); // times out on every attempt
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(r.json.detail).toContain("request failed");
+    expect(new Set(verifyCalls())).toEqual(new Set(["/user/tokens/verify"]));
   });
   test("invalid token tries both endpoints once, then api_error without blaming the account ID", async () => {
     saveAccount(ACCOUNT_ID);
