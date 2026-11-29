@@ -10,7 +10,7 @@ values, Rule 24 English).
 **Revision 2, 2026-11-29** (this file): owner feedback from a real user test changes how the token is obtained (§0.1,
 N15–N18, §3.3, §8, lab TL0, Q10–Q11). Everything not mentioned there is unchanged from revision 1.
 
-Status: **plan, not built.** Nothing in this document changes code. The owner answered Q1–Q11 on 2026-11-29 (all recommendations accepted; see §14 and `PLAN/DECISIONS.md` §F).
+Status: **plan, not built.** Nothing in this document changes code. The owner answered Q1–Q11 on 2026-11-29 (all recommendations accepted; see §14 and `PLAN/DECISIONS.md` §F; F12 adds one token per phone and the dashboard labels).
 
 ## 0. Summary
 
@@ -81,8 +81,8 @@ Non-goals
 | N12 | "Unattended" = `~/panel/.env` written before init (init only fills empty variables, PLAN/07 §4.3) + `--cf-token -` + `--yes` + `--hostname`/`--admin-email`. The docs show this recipe. No new OAuth flags.                                                                      |
 | N13 | Doctor: `cf_cert` (error) is removed; new `cf_credentials` (error) = the `credentials-file` named by `config.yml` exists. "No way to make DNS records" is already reported by the site group (`cloudflare_token` check + `dnsMode`).                                                     |
 | N14 | `--dry-run` may make read-only API calls (`GET` zones, tunnels, DNS records) so the plan lines are exact; never `POST/PATCH/DELETE`, never writes the credentials file or the setting.                                                                                           |
-| N15 | The panel never asks the user to choose permissions. One constant `CF_TOKEN_CREATE_URL` (new `src/server/cloudflare/cloudflare.token-link.ts`, builder + test, Rule 15) holds the prefilled user-token link (same form as Coolify, R&D §8): `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=panel-termux`, i.e. `[{"key":"argotunnel","type":"edit"},{"key":"dns","type":"edit"},{"key":"zone","type":"read"}]`. The tunnel key `argotunnel` (dashboard "Cloudflare Tunnel · Edit") is not in Cloudflare's docs; it comes from third-party evidence and lab TL1 confirms it on the real form. A dropped key is silent, so N16 is the guard: if Cloudflare changes the key, the probe names the missing permission. |
-| N16 | After the token is read (init, Settings), the panel runs a **verify + probe** before using it: `GET /accounts/{acct}/tokens/verify` (or the user form), then read-only probes: `GET /zones` (Zone · Read), `GET /accounts/{acct}/cfd_tunnel?per_page=1` (Tunnel), and a DNS list on the zone (DNS). A 403 on one probe names that permission only (`Missing: Account · Cloudflare Tunnel · Edit`) plus the prefilled link. Probes never write. |
+| N15 | The panel never asks the user to choose permissions. `src/server/cloudflare/cloudflare.token-link.ts` (new, builder + test, Rule 15) has one constant `CF_TOKEN_CREATE_BASE_URL`, the prefilled user-token link without a name (same form as Coolify, R&D §8): `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all`, i.e. `[{"key":"argotunnel","type":"edit"},{"key":"dns","type":"edit"},{"key":"zone","type":"read"}]`. A builder `cfTokenCreateUrl(tunnelName)` appends `&name=<encodeURIComponent(tokenName)>`. `tokenName` = the tunnel name (N7 default or the TTY answer), lowercased, each run of characters outside `[a-z0-9]` → `-`, trimmed of `-`; empty → `panel-termux`. Examples: tunnel `panel-termux-poco` → `panel-termux-poco`; default tunnel `panel-example-com` → `panel-example-com`. **One token per phone (F12):** each phone has its own tunnel and token, so a lost phone's token is revoked alone. The three rows are shown on screen as Cloudflare Tunnel Write (account policy), DNS Write and Zone Read (zone policy). The tunnel key `argotunnel` is not in Cloudflare's docs; the owner's real-dashboard screenshot (TL0, 2026-11-29) confirmed the rows. A dropped key is silent, so N16 is the guard: if Cloudflare changes the key, the probe names the missing permission. |
+| N16 | After the token is read (init, Settings), the panel runs a **verify + probe** before using it: `GET /accounts/{acct}/tokens/verify` (or the user form), then read-only probes: `GET /zones` (Zone Read), `GET /accounts/{acct}/cfd_tunnel?per_page=1` (Tunnel), and a DNS list on the zone (DNS). A 403 on one probe names that permission only (`Missing: Cloudflare Tunnel Write`) plus the prefilled link. Probes never write. |
 | N17 | No manual permission picking in any doc, prompt or error text: they say "open this link and press Create". The permission names appear only as the one-line explanation of what the link grants. `panel docs cloudflare` gets screenshots of the prefilled form later (docs worker, not code). |
 | N18 | Browser login stays the default for a user who does not want a token; the init text says the login link works on any device. QR code: not in 0.7.0 (Q10). |
 
@@ -114,15 +114,16 @@ chmod 600 ~/cf-token
 ```text
 Cloudflare: the tunnel can be set up with an API token (no browser login needed).
   Open this link (any device), press "Create Token", then paste the token here:
-    https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=…&accountId=*&zoneId=all&name=panel-termux
-  The link already selects what the panel needs. Guide: panel docs cloudflare
+    https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=…&accountId=*&zoneId=all&name=panel-termux-poco
+  The link already selects the three permissions and names the token after this phone's tunnel. Use one token per
+  phone; this token is for this phone only. Guide: panel docs cloudflare
 Paste the token, or press Enter to log in with the browser instead (that link also works on any device):
 Cloudflare API token:
-(token read, 53 characters; checked: Zone · Read ok, DNS · Edit ok, Cloudflare Tunnel · Edit ok)
+(token read, 53 characters; checked: Zone Read ok, DNS Write ok, Cloudflare Tunnel Write ok)
 ```
 
 A token that fails the N16 probe is not used and not saved. The message names the one missing permission and repeats
-the link, e.g. `Missing: Account · Cloudflare Tunnel · Edit. Open this link, press Create, paste the new token: <link>`.
+the link, e.g. `Missing: Cloudflare Tunnel Write. Open this link, press Create, paste the new token: <link>`.
 
 The question comes in step 8's apply before its first write, like the login today. A rejected token
 (401/403/inactive) is asked again on the TTY (max 3 tries), then exit 1.
@@ -206,9 +207,9 @@ uses it. `restartNeedsTerminal` and the "every question before the first write" 
 | file readable by others                                  | 2    | `<path> can be read by other users; run chmod 600 <path> first.`                                                                                                    |
 | `--cf-token -` with `--ssh-key -`                        | 2    | `--cf-token - and --ssh-key - both read stdin; give one of them as a file.`                                                                                        |
 | token rejected (401/403 on the first call, e.g. expired or revoked) | 1    | `Cloudflare rejected the token (<code>).` → `check the token and its permissions (panel docs cloudflare), then <resume> --cf-token -`                               |
-| no zone matches the host                                  | 1    | `The token cannot see a Cloudflare zone for panel.example.com (needs Zone · Zone · Read on that domain).` → same hint                                                 |
-| tunnel list/create forbidden                             | 1    | `The token may not manage tunnels (needs Account · Cloudflare Tunnel · Edit, or Cloudflare One Connector: cloudflared · Edit).` → same hint                          |
-| DNS write forbidden                                      | 1    | `The token may not change DNS of example.com (needs Zone · DNS · Edit).` → same hint; the tunnel and credentials stay, so the rerun continues at DNS                    |
+| no zone matches the host                                  | 1    | `The token cannot see a Cloudflare zone for panel.example.com (needs Zone Read on that domain).` → same hint                                                 |
+| tunnel list/create forbidden                             | 1    | `The token may not manage tunnels (needs Cloudflare Tunnel Write, or Cloudflare One Connector: cloudflared Write).` → same hint                          |
+| DNS write forbidden                                      | 1    | `The token may not change DNS of example.com (needs DNS Write).` → same hint; the tunnel and credentials stay, so the rerun continues at DNS                    |
 | network / timeout / 5xx after the retry                  | 1    | `Could not reach the Cloudflare API (<operation>).` → `check the internet, then <resume>`                                                                           |
 | credentials file cannot be written                       | 1    | `Could not write <path> (<errno>); the new tunnel was deleted again.`                                                                                                |
 | tunnel exists, no credentials, no TTY                    | 3    | `Tunnel <name> already exists in the Cloudflare account, but its credentials are not on this phone.` → `choose another name or recover it: run <resume> in a terminal` |
@@ -240,8 +241,15 @@ out.
 ## 8. Web UI touchpoints
 
 - Settings → Cloudflare → token help (`en.settings.ts` / `id.settings.ts`): one button/link "Create the token in
-  Cloudflare" (the N15 prefilled link, opens in a new tab) and, after saving, the N16 check result: ok, or the one
+  Cloudflare" (the N15 prefilled link, name filled with this phone's tunnel, opens in a new tab) and, after saving, the N16 check result: ok, or the one
   missing permission with the fix link. No list of permissions to pick, no other new controls.
+- **Guide (`panel docs cloudflare`, README, `docs/cli/cloudflare.md`):** one token per phone, created from the N15 link.
+  Use the labels the dashboard shows: open the link; check that **Account policy** is `Cloudflare Tunnel Write` and
+  **Zone policy** is `DNS Write` and `Zone Read` (all preselected; do not change them). Optional hardening: set an
+  expiration (7 days for a lab, otherwise the user's choice; after expiry the panel cannot change DNS until a new
+  token is saved, and the tunnel keeps running), and click the pencil icon on the Zone policy to restrict it to the
+  panel's zone. Press Create, paste the token. To revoke: delete that one token; other phones keep theirs.
+  The guide text is English (Rule 24) and ships with the docs change, not with this plan.
 - Audit list: `settings.update` with a system actor already renders. Check the label ("System") in a test.
 - Nothing else. The Setup `cloudflare_token` check already turns ok once init saved the token.
 
@@ -301,9 +309,9 @@ tunnels `poco`, `makuro-studio`, `wibudev`.
 
 | Lab | What                                                                                                                                                                                                  | Pass                                                                 |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| TL0 | **Resolved by research (2026-11-29, R&D §8):** tunnel key `argotunnel` (`edit`), so the N15 link is fixed. No candidate-link scratch file. Real-dashboard check moves to TL1. | research done; N15 constant pinned |
-| TL1 | Before any code, **with a token created from the N15 link** (this also tests the user experience: no manual choice needed). Owner first checks the real form: it must show exactly three rows, Cloudflare Tunnel · Edit, DNS · Edit and Zone · Read, all preselected. In an empty `HOME=~/lab/tl1` (no `cert.pem`), create a local tunnel with `curl` (secret from `head -c 32 /dev/urandom \| base64`), write `<id>.json`, `config.yml` with `hostname: lab-tl1.<zone>` → `service: hello_world`, CNAME via API, `cloudflared tunnel --config … run <uuid>` | form shows the three preselected rows; `curl https://lab-tl1.<zone>` 200; cloudflared log has no origin-cert error |
-| TL2 | Permission matrix with `--dry-run` + a real run: full token; no Tunnel Edit; no DNS Edit; no Zone Read; account token (`cfat_`); expired token                                                       | each case gives the §5 message, nothing written on failure            |
+| TL0 | **Confirmed in the real dashboard, 2026-11-29 (owner screenshot).** The N15 link pre-fills Account policy: Include All accounts, Cloudflare Tunnel Write; Zone policy: Include All zones, DNS Write and Zone Read. The dashboard uses "Policies" and "Write" (not "Edit"); user-facing text uses these labels. Not in the screenshot, checked in TL1: the `name` pre-fill. | screenshot confirmed; N15 pinned (base URL + name builder); `name` pre-fill checked in TL1 |
+| TL1 | Before any code, **with a token created from the N15 link** (this also tests the user experience: no manual choice needed). Owner checks the real form: the three rows Cloudflare Tunnel Write, DNS Write and Zone Read preselected, and the name field filled with this phone's tunnel name (`lab-tl1` → `lab-tl1`). In an empty `HOME=~/lab/tl1` (no `cert.pem`), create a local tunnel with `curl` (secret from `head -c 32 /dev/urandom \| base64`), write `<id>.json`, `config.yml` with `hostname: lab-tl1.<zone>` → `service: hello_world`, CNAME via API, `cloudflared tunnel --config … run <uuid>` | form shows the three preselected rows and the name; `curl https://lab-tl1.<zone>` 200; cloudflared log has no origin-cert error |
+| TL2 | Permission matrix with `--dry-run` + a real run: full token; no Cloudflare Tunnel Write; no DNS Write; no Zone Read; account token (`cfat_`); expired token                                                       | each case gives the §5 message, nothing written on failure            |
 | TL3 | Wiped POCO, unattended recipe §3.2 over `ssh poco` without `-t`                                                                                                                                         | exit 0, doctor all ok, `panel_public` ok, Settings shows the token set |
 | TL4 | Airplane mode toggled right after the create call (or kill init during it), then rerun                                                                                                                 | one tunnel in the account, credentials match, rerun exit 0            |
 | TL5 | Delete `<id>.json` with cloudflared stopped → rerun on a TTY → recover; repeat with cloudflared running elsewhere (status healthy)                                                                      | recover offered only when inactive/down                              |
