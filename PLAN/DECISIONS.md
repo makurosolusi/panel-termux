@@ -120,3 +120,19 @@ Written in English (Rule 24). Where `PLAN/08-i18n.md` disagrees with this sectio
 | E16 | Glossary: many-to-one mappings are marked (Pulihkan → Restore / Recover / Restore previous version); job ids, API codes and CLI keep the word `job`; the CLI uses the same glossary.                                                                                                                                                                                                                                                                      | One term per concept per locale (debate 14).                                                                                                     |
 | E17 | Workers: `wkr-i18n-cli-18` and `wkr-i18n-cli-19` are split (mandatory); the base worker owns the boot, parity and guard-allow-list tests; server locale pieces are wave 0b.                                                                                                                                                                                                                                                                               | Size and ownership gaps (debate 4, 15).                                                                                                          |
 | E18 | Coordinator decision overriding the PLAN/08 note on `sites/ecosystem.patch.ts:24-27`: the ecosystem block comments are English and `BLOCK_VERSION` is 2. Code lines stay byte-identical to v1 (only the comments and the version marker change). A marked v1 block is reported as `snippet_current` **warning** ("older version", not "the old way") and replaced through the normal Fix flow (preview, backup, undo); `panel init`/doctor says the same. |
+
+## F. Owner decisions on the tunnel API token plan (2026-11-29)
+
+Basis: `PLAN/09-tunnel-api-token.md` §14 (Q1–Q9). The owner accepted every recommendation as written on 2026-11-29. Where `PLAN/09-tunnel-api-token.md` disagrees with this section, this section wins.
+
+| #   | Decision |
+| --- | --- |
+| F1  | After init, the token is saved in the panel setting `cloudflare.api_token` (with `cloudflare.account_id`), so new sites keep working without `cert.pem`. PLAN/09 Q1. |
+| F2  | `--cf-token` reads the secret from stdin (`-`) or a file only; the value on argv is refused. PLAN/09 Q2. |
+| F3  | The env variable `PANEL_CF_TOKEN` is supported; it is read once and then deleted. PLAN/09 Q3. |
+| F4  | When a token and `cert.pem` both exist, the token route is used. PLAN/09 Q4. |
+| F5  | On a TTY without a token, init asks for the token first; Enter falls back to the browser login. PLAN/09 Q5. |
+| F6  | "Recover credentials" of an existing tunnel is offered on a TTY only, only when the tunnel is not running, and never with `--yes`. PLAN/09 Q6. |
+| F7  | The docs recommend an account API token (`cfat_`); user tokens also work. PLAN/09 Q7. |
+| F8  | One token is used, with Tunnel Edit, DNS Edit and Zone Read. PLAN/09 Q8. |
+| F9  | The owner creates the lab tokens and places them on POCO as files for TL1–TL7; TL1 runs first, before W2. PLAN/09 Q9. |
