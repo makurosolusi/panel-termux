@@ -42,14 +42,14 @@ browser login stays as the fallback. Target 0.7.0. Plan: `PLAN/09-tunnel-api-tok
 
 `src/cli/init.tunnel.ts` (step 8), `init.tunnel.login.ts`, `init.tunnel.config.ts`, `init.tunnel.service.ts`:
 
-| Step                         | Today                                                                                     | Needs `cert.pem` |
-| ---------------------------- | ----------------------------------------------------------------------------------------- | ---------------- |
-| Login                        | `cloudflared tunnel login` (TTY only, else exit 3), opens the URL with `termux-open-url`  | creates it       |
-| Find tunnel by name          | `cloudflared tunnel list -n <name> -o json`                                               | yes              |
-| Create tunnel                | `cloudflared tunnel create <name>` (without `-o`: D4, `-o json` prints the tunnel token)  | yes              |
-| DNS for the panel host       | `system.cloudflared.routeDns(id, host[, overwrite])` → `cloudflared tunnel route dns`     | yes              |
-| `config.yml` + ingress       | `writeConfig` + `ingressStep` (`cloudflared tunnel --config … ingress validate`)          | no               |
-| Service                      | runit run script `exec cloudflared tunnel --no-autoupdate run <UUID>` ("run by UUID")     | no               |
+| Step                   | Today                                                                                    | Needs `cert.pem` |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ---------------- |
+| Login                  | `cloudflared tunnel login` (TTY only, else exit 3), opens the URL with `termux-open-url` | creates it       |
+| Find tunnel by name    | `cloudflared tunnel list -n <name> -o json`                                              | yes              |
+| Create tunnel          | `cloudflared tunnel create <name>` (without `-o`: D4, `-o json` prints the tunnel token) | yes              |
+| DNS for the panel host | `system.cloudflared.routeDns(id, host[, overwrite])` → `cloudflared tunnel route dns`    | yes              |
+| `config.yml` + ingress | `writeConfig` + `ingressStep` (`cloudflared tunnel --config … ingress validate`)         | no               |
+| Service                | runit run script `exec cloudflared tunnel --no-autoupdate run <UUID>` ("run by UUID")    | no               |
 
 Server side: `site.steps.ts` `routeWithCert` uses `cloudflared tunnel route dns` only when `cert.pem` is next to
 `config.yml` **and** no token is set. `integration.service.ts` sets `dnsMode` to `token` / `cloudflared` / `manual`
@@ -85,7 +85,12 @@ cloudflared does the same thing in `tunnel create` (`cmd/cloudflared/tunnel/subc
 accounts, set only for special regions). So our file is:
 
 ```json
-{"AccountTag":"<32 hex account id>","TunnelSecret":"<base64 of the 32 bytes>","TunnelID":"<uuid>","Endpoint":""}
+{
+  "AccountTag": "<32 hex account id>",
+  "TunnelSecret": "<base64 of the 32 bytes>",
+  "TunnelID": "<uuid>",
+  "Endpoint": ""
+}
 ```
 
 ### 2.3 Running without `cert.pem` (source check)
@@ -106,15 +111,15 @@ Lab T1 (plan §10) confirms this on the phone before any code depends on it.
 
 ### 2.4 Replacing each `cert.pem` command
 
-| Today (cloudflared + `cert.pem`)          | API (token)                                                                                                         | Permission accepted (docs)                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `tunnel login`                            | none: the token is the login                                                                                         | —                                                           |
-| (zone + account of the host)              | `GET /zones?per_page=50&page=n` (already in `dns.provider.ts`), longest suffix match; `zone.account.id` = account   | Zone Read                                                   |
-| `tunnel list -n <name> -o json`           | `GET /accounts/{acct}/cfd_tunnel?name=<name>&is_deleted=false`                                                       | Tunnel Read or Edit (or the Cloudflare One connector perms) |
-| `tunnel create <name>`                    | `POST /accounts/{acct}/cfd_tunnel` `{name, config_src:"local", tunnel_secret}` + write `<id>.json` (0400)            | Tunnel Edit                                                 |
-| `tunnel route dns [--overwrite-dns]`      | `GET /zones/{zone}/dns_records?name.exact=<host>` → `POST` CNAME `<id>.cfargotunnel.com` proxied, or `PATCH` on move | DNS Write (dashboard label: DNS Edit)                       |
-| `tunnel token` (not used today)           | `GET /accounts/{acct}/cfd_tunnel/{id}/token` → base64 JSON `{a, s, t, e?}`                                           | Tunnel Edit                                                 |
-| `tunnel delete` (not used by init)        | `DELETE /accounts/{acct}/cfd_tunnel/{id}`                                                                            | Tunnel Edit                                                 |
+| Today (cloudflared + `cert.pem`)     | API (token)                                                                                                          | Permission accepted (docs)                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `tunnel login`                       | none: the token is the login                                                                                         | —                                                           |
+| (zone + account of the host)         | `GET /zones?per_page=50&page=n` (already in `dns.provider.ts`), longest suffix match; `zone.account.id` = account    | Zone Read                                                   |
+| `tunnel list -n <name> -o json`      | `GET /accounts/{acct}/cfd_tunnel?name=<name>&is_deleted=false`                                                       | Tunnel Read or Edit (or the Cloudflare One connector perms) |
+| `tunnel create <name>`               | `POST /accounts/{acct}/cfd_tunnel` `{name, config_src:"local", tunnel_secret}` + write `<id>.json` (0400)            | Tunnel Edit                                                 |
+| `tunnel route dns [--overwrite-dns]` | `GET /zones/{zone}/dns_records?name.exact=<host>` → `POST` CNAME `<id>.cfargotunnel.com` proxied, or `PATCH` on move | DNS Write (dashboard label: DNS Edit)                       |
+| `tunnel token` (not used today)      | `GET /accounts/{acct}/cfd_tunnel/{id}/token` → base64 JSON `{a, s, t, e?}`                                           | Tunnel Edit                                                 |
+| `tunnel delete` (not used by init)   | `DELETE /accounts/{acct}/cfd_tunnel/{id}`                                                                            | Tunnel Edit                                                 |
 
 Notes:
 
@@ -174,11 +179,11 @@ Notes:
 
 ## 3. Minimal token permissions
 
-| Type    | Item                                                     | Level | Why                                                                     | Also used later by the panel |
-| ------- | -------------------------------------------------------- | ----- | ----------------------------------------------------------------------- | ---------------------------- |
-| Account | Cloudflare Tunnel (or Cloudflare One Connector: cloudflared) | Edit  | list/create the tunnel, recover credentials (repair)                    | no                           |
-| Zone    | Zone                                                     | Read  | find the zone + account of the host (`GET /zones`)                      | yes (site DNS)               |
-| Zone    | DNS                                                      | Edit  | panel host CNAME; later site CNAMEs                                     | yes (site DNS)               |
+| Type    | Item                                                         | Level | Why                                                  | Also used later by the panel |
+| ------- | ------------------------------------------------------------ | ----- | ---------------------------------------------------- | ---------------------------- |
+| Account | Cloudflare Tunnel (or Cloudflare One Connector: cloudflared) | Edit  | list/create the tunnel, recover credentials (repair) | no                           |
+| Zone    | Zone                                                         | Read  | find the zone + account of the host (`GET /zones`)   | yes (site DNS)               |
+| Zone    | DNS                                                          | Edit  | panel host CNAME; later site CNAMEs                  | yes (site DNS)               |
 
 Zone resources: "Specific zone → <the panel's domain>" (or all zones of the account if sites use several domains).
 Account resources: the one account. Optional: client IP filtering and a TTL. Neither fits a phone on mobile data well,
@@ -190,13 +195,13 @@ A second, narrower token is possible, but it would double the setup work for lit
 
 ## 4. Options compared
 
-| Option                                                                                   | Unattended | Panel config.yml ingress | Secrets on the phone                                                | Work        | Verdict                     |
-| ---------------------------------------------------------------------------------------- | ---------- | ------------------------ | ------------------------------------------------------------------- | ----------- | --------------------------- |
-| A. Token only for init, never stored                                                      | yes        | unchanged                | `<id>.json` only (no cert, no token)                                | small       | no: site DNS falls to manual (§2.1) |
-| **B. Token → API for tunnel + panel DNS, `<id>.json` written by us, token saved in panel settings** | **yes**    | **unchanged**            | `<id>.json` + encrypted token (narrower than `cert.pem`)            | medium      | **recommended**             |
-| C. Remotely managed tunnel (`config_src: "cloudflare"`, `cloudflared tunnel run --token-file`) | yes        | **replaced** by API `PUT …/configurations`; local ingress ignored | tunnel token + API token                                            | large       | no                          |
-| D. Keep browser login, only print a better hint                                            | no         | unchanged                | `cert.pem`                                                          | none        | no: does not meet the request |
-| E. Token "fakes" `cert.pem` (write a cert.pem with the API token inside)                  | yes        | unchanged                | as B                                                                | small       | no: undocumented format, breaks on cloudflared changes |
+| Option                                                                                              | Unattended | Panel config.yml ingress                                          | Secrets on the phone                                     | Work   | Verdict                                                |
+| --------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------- | -------------------------------------------------------- | ------ | ------------------------------------------------------ |
+| A. Token only for init, never stored                                                                | yes        | unchanged                                                         | `<id>.json` only (no cert, no token)                     | small  | no: site DNS falls to manual (§2.1)                    |
+| **B. Token → API for tunnel + panel DNS, `<id>.json` written by us, token saved in panel settings** | **yes**    | **unchanged**                                                     | `<id>.json` + encrypted token (narrower than `cert.pem`) | medium | **recommended**                                        |
+| C. Remotely managed tunnel (`config_src: "cloudflare"`, `cloudflared tunnel run --token-file`)      | yes        | **replaced** by API `PUT …/configurations`; local ingress ignored | tunnel token + API token                                 | large  | no                                                     |
+| D. Keep browser login, only print a better hint                                                     | no         | unchanged                                                         | `cert.pem`                                               | none   | no: does not meet the request                          |
+| E. Token "fakes" `cert.pem` (write a cert.pem with the API token inside)                            | yes        | unchanged                                                         | as B                                                     | small  | no: undocumented format, breaks on cloudflared changes |
 
 Why not C in more detail: `PLAN/03` and `PLAN/07` §4.4 built site creation on editing `config.yml` (insert rule,
 `ingress validate`, `.bak`, rollback, restart only when the text changed). L2 chose our run script with the
@@ -207,20 +212,20 @@ own. All of that is outside "init without a browser".
 
 ## 5. Risks
 
-| Risk                                                                                         | Mitigation (plan)                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Token scope too broad (user picks "Edit all zones" / a Global API Key)                         | Docs give the exact 3-line template. Init lists the zones it can see (a count only, no names in logs) and warns when the token sees more than the panel's zone. A Global API Key does not work: the client sends only `Authorization: Bearer`, so Cloudflare rejects it and init shows the "token rejected" message.                                    |
-| Token on the command line (`--cf-token abc…` → `/proc/<pid>/cmdline`, shell history)            | The flag only takes `-` (stdin) or a file path. A value that is neither is exit 2 with "never put the token on the command line". Inside Termux every app process shares one uid, so this is about history and other Termux processes, not other Android apps.                        |
-| Token in env (`PANEL_CF_TOKEN` inherited by children: cloudflared, pkg, npm)                   | Read once at CLI start, then `delete process.env.PANEL_CF_TOKEN` before any child runs (same idea as the K11b scrub). `childEnv` also strips it. Init never runs cloudflared management commands on the token path, so no child needs it.                                             |
-| Token echoed in output / logs / errors                                                         | `CloudflareApiError` never carries the token. Every message is passed through `replaceAll(token, "[redacted]")` as `verifyToken` already does. Only the length is printed (`(saved, 53 characters)`, Rule 7). Nothing token-related goes to the init log.                            |
-| Credentials file written with loose mode, or lost                                              | Written with `writeAtomic` at 0400 (cloudflared's own mode), parent `~/.cloudflared` 700. Backups already skip `<id>.json` (`backup.items.ts`). Doctor gains a `cf_credentials` check.                                                                                              |
-| POST lost on a slow network → duplicate or orphan tunnel                                       | Secret generated first; resume finds the tunnel by name and proves ownership through the token endpoint (§2.6). A local write failure deletes the just-created tunnel (like cloudflared).                                                                                            |
-| Offline / Cloudflare 5xx                                                                       | Existing client: per-attempt timeout, one retry on 429/5xx/network. Init raises the timeout to 30 s (`API_TIMEOUT_MS`, slow mobile). Exit 1 with "check the internet, then `<resume>`". Nothing local is written before the tunnel exists, so a rerun continues.                     |
-| Taking over a tunnel that runs elsewhere (repair path)                                         | TTY only, only `inactive`/`down`, explicit `[y/N]`, `--yes` never answers.                                                                                                                                                                                                           |
-| Token expires or is revoked later                                                              | The tunnel keeps running (credentials file). Site DNS reports the existing `api_error`, and Settings → Cloudflare → Test token shows `inactive`/`api_error`.                                                                                                                         |
-| Multi-level host (`a.b.example.com`) has no Universal SSL                                     | Unchanged from today. The guide notes it needs an Advanced Certificate. Init prints a warning line when the host is more than one label below the zone.                                                                                                                             |
-| Android: Bun `fetch` to `api.cloudflare.com` from Termux                                       | Already used in production by the panel's DNS provider on POCO. Lab T1 repeats it from the CLI binary.                                                                                                                                                                             |
-| Permission names keep moving (Tunnel vs Cloudflare One Connector)                              | Error copy names both. Lab T2 records the exact dashboard labels on the day of the lab.                                                                                                                                                                                             |
+| Risk                                                                                 | Mitigation (plan)                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Token scope too broad (user picks "Edit all zones" / a Global API Key)               | Docs give the exact 3-line template. Init lists the zones it can see (a count only, no names in logs) and warns when the token sees more than the panel's zone. A Global API Key does not work: the client sends only `Authorization: Bearer`, so Cloudflare rejects it and init shows the "token rejected" message. |
+| Token on the command line (`--cf-token abc…` → `/proc/<pid>/cmdline`, shell history) | The flag only takes `-` (stdin) or a file path. A value that is neither is exit 2 with "never put the token on the command line". Inside Termux every app process shares one uid, so this is about history and other Termux processes, not other Android apps.                                                       |
+| Token in env (`PANEL_CF_TOKEN` inherited by children: cloudflared, pkg, npm)         | Read once at CLI start, then `delete process.env.PANEL_CF_TOKEN` before any child runs (same idea as the K11b scrub). `childEnv` also strips it. Init never runs cloudflared management commands on the token path, so no child needs it.                                                                            |
+| Token echoed in output / logs / errors                                               | `CloudflareApiError` never carries the token. Every message is passed through `replaceAll(token, "[redacted]")` as `verifyToken` already does. Only the length is printed (`(saved, 53 characters)`, Rule 7). Nothing token-related goes to the init log.                                                            |
+| Credentials file written with loose mode, or lost                                    | Written with `writeAtomic` at 0400 (cloudflared's own mode), parent `~/.cloudflared` 700. Backups already skip `<id>.json` (`backup.items.ts`). Doctor gains a `cf_credentials` check.                                                                                                                               |
+| POST lost on a slow network → duplicate or orphan tunnel                             | Secret generated first; resume finds the tunnel by name and proves ownership through the token endpoint (§2.6). A local write failure deletes the just-created tunnel (like cloudflared).                                                                                                                            |
+| Offline / Cloudflare 5xx                                                             | Existing client: per-attempt timeout, one retry on 429/5xx/network. Init raises the timeout to 30 s (`API_TIMEOUT_MS`, slow mobile). Exit 1 with "check the internet, then `<resume>`". Nothing local is written before the tunnel exists, so a rerun continues.                                                     |
+| Taking over a tunnel that runs elsewhere (repair path)                               | TTY only, only `inactive`/`down`, explicit `[y/N]`, `--yes` never answers.                                                                                                                                                                                                                                           |
+| Token expires or is revoked later                                                    | The tunnel keeps running (credentials file). Site DNS reports the existing `api_error`, and Settings → Cloudflare → Test token shows `inactive`/`api_error`.                                                                                                                                                         |
+| Multi-level host (`a.b.example.com`) has no Universal SSL                            | Unchanged from today. The guide notes it needs an Advanced Certificate. Init prints a warning line when the host is more than one label below the zone.                                                                                                                                                              |
+| Android: Bun `fetch` to `api.cloudflare.com` from Termux                             | Already used in production by the panel's DNS provider on POCO. Lab T1 repeats it from the CLI binary.                                                                                                                                                                                                               |
+| Permission names keep moving (Tunnel vs Cloudflare One Connector)                    | Error copy names both. Lab T2 records the exact dashboard labels on the day of the lab.                                                                                                                                                                                                                              |
 
 ## 6. Sources (read 2026-11-29)
 
