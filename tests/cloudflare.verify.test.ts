@@ -22,8 +22,21 @@ const EXPIRED = "cfTok_expired_abcdefghijklmnopqrstuvwxy";
 const DRAFT = "cfTok_draftxx_abcdefghijklmnopqrstuvwxy";
 const SLOW = "cfTok_slowxxx_abcdefghijklmnopqrstuvwxy";
 const ECHO = "cfTok_echoxxx_abcdefghijklmnopqrstuvwxy";
+const USER_TOK = "cfTok_usertok_abcdefghijklmnopqrstuvwxy"; // verifies on /user/tokens/verify only
+const ACCT_TOK = "cfat_accttok_abcdefghijklmnopqrstuvwxyz"; // verifies on /accounts/acc1/tokens/verify only
+const LEGACY_ACCT = "cfTok_legacyac_abcdefghijklmnopqrstuvwxy"; // account token without the cfat_ prefix
+const EMPTY_ACCT = "cfat_emptyacc_abcdefghijklmnopqrstuvwxy"; // valid account token that sees no zones
+const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
 
-const ZONES: Record<string, string[]> = { [TOKEN]: ["a.com", "b.com", "c.com"], [DRAFT]: ["d.com"], [NOZONE]: [] };
+const ZONES: Record<string, string[]> = {
+  [TOKEN]: ["a.com", "b.com", "c.com"],
+  [DRAFT]: ["d.com"],
+  [NOZONE]: [],
+  [USER_TOK]: ["u.com"],
+  [ACCT_TOK]: ["x.com"],
+  [LEGACY_ACCT]: ["l.com"],
+  [EMPTY_ACCT]: [],
+};
 let failNext: { status: number; times: number } = { status: 200, times: 0 };
 const calls: string[] = [];
 
@@ -44,6 +57,10 @@ const server = Bun.serve({
     if (token === SLOW) await Bun.sleep(200);
     if (token === ECHO) return fail(403, 9109, `Unauthorized token ${token}`); // a hostile proxy echoing the token
     if (path.endsWith("/tokens/verify")) {
+      const onAccount = path.startsWith("/accounts/");
+      if (onAccount && path !== `/accounts/${ACCOUNT_ID}/tokens/verify`) return fail(404, 7003, "wrong account");
+      if ((token === USER_TOK && onAccount) || ([ACCT_TOK, LEGACY_ACCT].includes(token) && !onAccount))
+        return fail(401, 1000, "Invalid API Token");
       if (token === EXPIRED) return ok({ id: "t", status: "expired" });
       if (!(token in ZONES)) return fail(400, 1000, "Invalid API Token");
       return ok({ id: "t", status: "active" });
@@ -51,7 +68,7 @@ const server = Bun.serve({
     if (path === "/zones") {
       const z = ZONES[token] ?? [];
       return ok(
-        z.map((name, i) => ({ id: `z${i}`, name })),
+        z.map((name, i) => ({ id: `z${i}`, name, account: { id: ACCOUNT_ID } })),
         { result_info: { page: 1, total_pages: 1 } },
       );
     }
@@ -126,6 +143,68 @@ describe("POST /cloudflare/verify (saved token)", () => {
     const other = createDnsProvider({ db, secret: OTHER_SECRET, ...deps() });
     expect((await post(undefined, other)).json).toMatchObject({ ok: false, code: "key_mismatch", zones: null });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("verify endpoint follows the token type", () => {
+  const verifyCalls = () => calls.filter((c) => c.endsWith("/tokens/verify"));
+  const saveAccount = (v: string | null) => setSetting({ db, secret: SECRET }, "cloudflare.account_id", v, "u1");
+  afterAll(() => saveAccount(null));
+
+  test("user token with account ID set → /user/tokens/verify, ok", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: USER_TOK })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify"]);
+  });
+  test("cfat_ token with account ID set → account endpoint only", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: ACCT_TOK })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual([`/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("cfat_ token without account ID → account found from /zones", async () => {
+    saveAccount(null);
+    expect((await post({ token: ACCT_TOK })).json).toMatchObject({ ok: true, code: "ok" });
+    expect(verifyCalls()).toEqual([`/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("unprefixed account token falls back to the account endpoint after one refusal", async () => {
+    saveAccount(ACCOUNT_ID);
+    expect((await post({ token: LEGACY_ACCT })).json).toMatchObject({ ok: true, code: "ok" });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify", `/accounts/${ACCOUNT_ID}/tokens/verify`]);
+  });
+  test("cfat_ token that sees no zones → no_zones, not an account ID complaint", async () => {
+    saveAccount(null);
+    const r = await post({ token: EMPTY_ACCT });
+    expect(r.json).toMatchObject({ ok: false, code: "no_zones", zones: 0 });
+    expect(verifyCalls()).toHaveLength(0);
+  });
+  test("unprefixed account token without stored account ID → fallback finds the account via /zones", async () => {
+    saveAccount(null);
+    expect((await post({ token: LEGACY_ACCT })).json).toMatchObject({ ok: true, code: "ok", zones: 1 });
+    expect(verifyCalls()).toEqual(["/user/tokens/verify", `/accounts/${ACCOUNT_ID}/tokens/verify`]);
+    expect(calls).toContain("/zones");
+  });
+  test("5xx on the first endpoint does not fall back and is not masked", async () => {
+    saveAccount(ACCOUNT_ID);
+    failNext = { status: 503, times: 2 };
+    const r = await post({ token: LEGACY_ACCT });
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(r.json.detail).toContain("503");
+    expect(verifyCalls()).toHaveLength(2); // one request plus its transport retry, no second endpoint
+    expect(verifyCalls().every((c) => c === "/user/tokens/verify")).toBe(true);
+  });
+  test("network error on the first endpoint does not fall back and is not masked", async () => {
+    saveAccount(ACCOUNT_ID);
+    const r = await post({ token: SLOW }); // times out on every attempt
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(r.json.detail).toContain("request failed");
+    expect(new Set(verifyCalls())).toEqual(new Set(["/user/tokens/verify"]));
+  });
+  test("invalid token tries both endpoints once, then api_error without blaming the account ID", async () => {
+    saveAccount(ACCOUNT_ID);
+    const r = await post({ token: "wrongToken_abcdefghijklmnop" });
+    expect(r.json).toMatchObject({ ok: false, code: "api_error" });
+    expect(verifyCalls()).toHaveLength(2);
+    expect(r.json.detail).not.toContain("wrongToken");
   });
 });
 

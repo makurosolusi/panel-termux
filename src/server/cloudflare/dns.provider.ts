@@ -16,6 +16,13 @@ export const MANAGED_COMMENT = "managed by panel-termux";
 const ZONE_CACHE_MS = 60_000;
 const ZONES_PER_PAGE = 50; // API maximum for GET /zones
 const HTTP_NOT_FOUND = 404;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const CF_CODE_INVALID_TOKEN = 1000; // "Invalid API Token" / authentication error
+const ACCOUNT_TOKEN_PREFIX = "cfat_";
+
+/** Thrown by the account verify path when the token sees no zones (needs Zone:Read); mapped to `no_zones`. */
+class NoZonesError extends Error {}
 
 /** Thrown when none of the token's zones is a suffix of the hostname. */
 export class DnsZoneNotFoundError extends Error {}
@@ -78,6 +85,39 @@ export function createDnsProvider(deps: DnsProviderDeps): Required<SiteDnsProvid
   const sameTunnel = (existing: CfRecord[], target: string) =>
     existing.length === 1 && existing[0]?.type === "CNAME" && existing[0].content === target;
 
+  /** Account-owned tokens (cfat_) verify only on the account endpoint, user tokens only on /user/tokens/verify. */
+  async function verifyStatus({ cf, token }: Session): Promise<{ result: { status: string } }> {
+    const verify = (path: string) => cf.request<{ status: string }>("verify token", "GET", path);
+    const viaAccount = async () => {
+      let accountId = getSetting({ db, secret }, "cloudflare.account_id");
+      if (!accountId) {
+        // Optional setting: take the account from the first zone the token can read.
+        const z = await cf.request<{ account?: { id?: string } }[]>("find account", "GET", "/zones?per_page=1");
+        if (z.result.length === 0)
+          throw new NoZonesError("token is active but has access to no zones (needs Zone:Read)");
+        accountId = z.result[0]?.account?.id ?? null;
+      }
+      if (!accountId) throw new Error("account token needs the Cloudflare account ID (Settings > Cloudflare)");
+      return verify(`/accounts/${accountId}/tokens/verify`);
+    };
+    const viaUser = () => verify("/user/tokens/verify");
+    const [first, second] = token.startsWith(ACCOUNT_TOKEN_PREFIX) ? [viaAccount, viaUser] : [viaUser, viaAccount];
+    try {
+      return await first();
+    } catch (e) {
+      // Legacy tokens carry no prefix, so one auth failure on the guessed endpoint retries on the other.
+      const authFailure =
+        e instanceof CloudflareApiError &&
+        (e.status === HTTP_UNAUTHORIZED || e.status === HTTP_FORBIDDEN || e.cfCode === CF_CODE_INVALID_TOKEN);
+      if (!authFailure) throw e;
+      return await second().catch((e2: unknown) => {
+        // The first refusal names the real cause; the guessed fallback is only a second chance, kept as cause.
+        e.cause = e2;
+        throw e;
+      });
+    }
+  }
+
   async function verifyToken(draftToken?: string): Promise<CloudflareVerify> {
     const res = (ok: boolean, code: CloudflareVerifyCode, zones: number | null, detail: string) =>
       ({ ok, code, zones, detail }) satisfies CloudflareVerify;
@@ -91,16 +131,14 @@ export function createDnsProvider(deps: DnsProviderDeps): Required<SiteDnsProvid
     if (!token) return res(false, "not_set", null, "Cloudflare API token is not set (/dev settings)");
     const s = { cf: createCfClient(token, deps), token };
     try {
-      const accountId = getSetting({ db, secret }, "cloudflare.account_id");
-      // Account-owned tokens only verify on the account endpoint; user tokens on /user/tokens/verify.
-      const path = accountId ? `/accounts/${accountId}/tokens/verify` : "/user/tokens/verify";
-      const r = await s.cf.request<{ status: string }>("verify token", "GET", path);
+      const r = await verifyStatus(s);
       if (r.result.status !== "active") return res(false, "inactive", null, `token status is ${r.result.status}`);
       zoneCache = null; // the cache is keyed by token, so a draft only costs the saved token one refetch
       const n = (await zones(s)).length;
       if (n === 0) return res(false, "no_zones", 0, "token is active but has access to no zones (needs Zone:Read)");
       return res(true, "ok", n, `token is active; ${n} zone(s) accessible`);
     } catch (e) {
+      if (e instanceof NoZonesError) return res(false, "no_zones", 0, e.message);
       // Client errors carry operation + Cloudflare code, never the token; redact anyway in case a proxy echoes it.
       return res(false, "api_error", null, (e as Error).message.replaceAll(token, "[redacted]"));
     }
