@@ -29,6 +29,9 @@ export const isLockout = (s: Pick<Service, "name" | "lockout">): boolean =>
 
 /** Tier table: start never asks; restart confirms; stop confirms, typed for protected, locked for lockout. */
 export function controlPlan(t: ControlTarget): ControlPlan {
+  // runsv gone (0.6.3): no action can work and the server refuses them all (409 not_supervised)
+  if (t.kind === "services" && t.item.state === "unsupervised")
+    return { primary: "start", tiers: { start: "hidden", restart: "hidden", stop: "hidden" } };
   let stopTier: ControlTier = "confirm";
   if (t.kind === "services" && isLockout(t.item)) stopTier = "locked";
   else if (isStopped(t)) stopTier = "hidden";

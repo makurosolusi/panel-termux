@@ -16,6 +16,8 @@ export function serviceKey(s: Pick<Service, "state" | "wantUp">): StatusKey {
   if (s.state === "run") return "running";
   if (s.state === "finish") return "restarting";
   if (s.state === "down") return s.wantUp ? "down" : "stopped";
+  // runsv gone (0.6.3): the service_unsupervised problem explains it; never shown as plain "unknown"
+  if (s.state === "unsupervised") return "attention";
   return "unknown";
 }
 

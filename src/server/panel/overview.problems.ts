@@ -136,7 +136,10 @@ export function computeProblems(
 
   if (snap.services.ok) {
     for (const s of snap.services.value) {
-      if (s.wantUp && s.state !== "run")
+      // runsv gone (0.6.3): not "down" (its process may still run), and never something to start by hand.
+      if (s.state === "unsupervised")
+        out.push(problem("service_unsupervised", s.name, "danger", { orphan: s.pid !== null }));
+      else if (s.wantUp && s.state !== "run")
         out.push(problem("service_down", s.name, "danger", { state: s.state, downSec: s.downSec ?? null }));
       const ring = state.serviceRuns.get(s.name) ?? [];
       if (s.state === "run" && ring.length >= SERVICE_LOOP_TICKS)

@@ -22,8 +22,11 @@ export type ControlAction = "start" | "stop" | "restart";
 /** All control actions. */
 export const CONTROL_ACTIONS: readonly ControlAction[] = ["start", "stop", "restart"];
 
-/** runit service state as reported by `sv status`. */
-export type ServiceState = "run" | "down" | "finish" | "unknown";
+/**
+ * runit service state as reported by `sv status`. `unsupervised` (0.6.3) = the service's runsv is gone (`sv`: "runsv
+ * not running"); its process may still run as an orphan (then `pid` is set).
+ */
+export type ServiceState = "run" | "down" | "finish" | "unknown" | "unsupervised";
 
 /** Item of GET /services. `wantUp` = the supervisor's target state; `protected` = stop needs typed confirmation. */
 export type Service = {

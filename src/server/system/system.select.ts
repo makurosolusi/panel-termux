@@ -17,7 +17,8 @@ export function createTermuxSystem(): SystemAdapters {
   const runit = createTermuxRunit();
   const isSupervisorUp = async () => {
     const s = await runit.supervise("pm2");
-    return s === null ? null : s.state === "run";
+    // An orphaned pm2-runtime still serves its daemon; asking it spawns nothing (the unsupervised state is its own problem).
+    return s === null ? null : s.state === "run" || (s.state === "unsupervised" && s.pid !== null);
   };
   return {
     mode: "termux",

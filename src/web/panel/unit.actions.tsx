@@ -56,7 +56,7 @@ export function UnitActions({
   const codes = t.errorCodes;
 
   const primary =
-    plan.primary === "start" ? (
+    plan.tiers[plan.primary] === "hidden" ? null : plan.primary === "start" ? (
       <Button
         size="sm"
         variant="secondary"

@@ -182,6 +182,7 @@ test("every ProblemCode has a title and a detail", () => {
   const codes: Record<ProblemCode, true> = {
     service_down: true,
     service_crash_loop: true,
+    service_unsupervised: true,
     pm2_unavailable: true,
     app_errored: true,
     app_crash_loop: true,

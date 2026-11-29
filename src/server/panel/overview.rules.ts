@@ -16,6 +16,7 @@ const enc = encodeURIComponent;
 const RULES: Record<ProblemCode, Rule> = {
   service_down: rule("service", "/panel/services", 2 * MIN),
   service_crash_loop: rule("service", (t) => `/panel/services/${enc(t)}/log`, 0),
+  service_unsupervised: rule("service", "/panel/services", 2 * MIN),
   pm2_unavailable: rule("service", "/panel/services", 2 * MIN),
   app_errored: rule("app", (t) => `/panel/apps/${enc(t)}/log?stream=err`, MIN),
   app_crash_loop: rule("app", (t) => `/panel/apps/${enc(t)}/log?stream=err`, "tick"),

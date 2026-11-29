@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.3] - 2026-11-29
+
+### Fixed
+
+- A service whose runit supervisor (runsv) was killed no longer shows as running. Android's child process limit can kill runsvdir and a service's runsv while the service itself keeps running; its leftover status file still said "run", so `panel doctor` and the panel showed it green. The panel now checks that a runsv is really there, the way `sv` does.
+- `panel doctor` shows an error "Services run without runit" naming those services, with the safe fix: turn on Developer options → Disable child process restrictions, set Termux, Termux:Boot and Termux:API to Unrestricted battery with Autostart, avoid new Termux sessions and interactive ssh logins, then reboot the phone. It no longer suggests reopening Termux in that state, because every login shell starts a new runsvdir, which makes those services restart forever.
+- `panel init` stops before changing anything while services run without runit (exit 3), instead of starting runit over them, and tells you what to do and how to continue after the reboot. `panel init --dry-run` exits with code 3 in the same case.
+- The panel does not show those services as running. Start, Stop and Restart are hidden for them, and any action sent for them is refused with `not_supervised` (409).
+- A phone where runit has simply not started yet is no longer blamed on Android. `panel doctor` reports "<name> is not running" with the runit hint instead.
+- A process id reused by another process is no longer mistaken for a running service or an orphan after a stale runit `supervise` file is left behind.
+- `panel docs android` has a new section, "Services running without runit".
+
 ## [0.6.2] - 2026-11-29
 
 ### Fixed

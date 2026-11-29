@@ -1,4 +1,5 @@
 import type { FixBlockReason, FixKey, FixPreview } from "@/shared/fix.types";
+import { detail as problemDetail, title as problemTitle } from "@/shared/problem.copy.en";
 import type {
   AdoptCandidateApp,
   Discovered,
@@ -9,6 +10,10 @@ import type {
 } from "@/shared/site.types";
 import { tSite } from "@/web/i18n/en.site";
 import { renderCopy } from "./site.check";
+
+/** pm2_runtime failing because runsv of pm2 is gone (0.6.3): no Start button and no `sv up pm2`, they cannot work. */
+export const isPm2Unsupervised = (c: Pick<IntegrationCheck, "key" | "state" | "params">): boolean =>
+  c.key === "pm2_runtime" && c.state === "error" && c.params.reason === "unsupervised";
 
 const d = tSite.discovered;
 type CheckCopyEntry = Parameters<typeof renderCopy>[0];
@@ -103,6 +108,11 @@ export const failingChecks = (i: Integration): IntegrationCheck[] => checksOf(i)
 
 /** Text of one check for its state (ok text when a state has no own copy). */
 export function checkText(c: IntegrationCheck): string {
+  // runsv of pm2 is gone: the same words as the service_unsupervised problem (Ringkasan, System health, Telegram)
+  if (isPm2Unsupervised(c)) {
+    const p = { code: "service_unsupervised", target: "pm2", params: { orphan: Boolean(c.params.orphan) } } as const;
+    return `${problemTitle(p)}. ${problemDetail(p)}`;
+  }
   const copy: Partial<Record<IntegrationCheck["state"], CheckCopyEntry>> = tSite.setup.checks[c.key];
   const forState = copy[c.state] ?? copy.ok ?? c.key;
   return renderCopy(forState, c.params);

@@ -23,6 +23,7 @@ const params: ProblemParams = {
 const CODES = {
   service_down: 1,
   service_crash_loop: 1,
+  service_unsupervised: 1,
   pm2_unavailable: 1,
   app_errored: 1,
   app_crash_loop: 1,
@@ -62,6 +63,18 @@ describe("problem copy", () => {
     expect(title(p)).toBe("Service nginx is down");
     expect(detail(p)).toBe("It should be running. Down for 2 min 5 s.");
     expect(problemCopy("en").title(p)).toBe(title(p));
+  });
+
+  test("service_unsupervised: orphan title, and the safe fix (reboot, child process restrictions) in both languages", () => {
+    const p = (orphan: boolean) => ({ code: "service_unsupervised" as const, target: "sshd", params: { orphan } });
+    expect(problemCopy("en").title(p(true))).toBe("Service sshd runs without runit");
+    expect(problemCopy("en").title(p(false))).toBe("runit no longer supervises sshd");
+    expect(problemCopy("id").title(p(true))).toBe("Layanan sshd berjalan tanpa runit");
+    for (const locale of ["en", "id"] as const) {
+      const d = problemCopy(locale).detail(p(true));
+      expect(d).toContain("Disable child process restrictions");
+      expect(d).toContain(locale === "en" ? "reboot the phone" : "nyalakan ulang HP");
+    }
   });
 
   test("English wording", () => {

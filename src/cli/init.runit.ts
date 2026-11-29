@@ -6,6 +6,8 @@ import { writeFileSynced } from "../server/sites/site.files";
 import { type CliHost, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
+import { orphanFix, unsupervisedLabel } from "./doctor.checks.services";
+import { type UnsupervisedService, unsupervisedServices } from "./doctor.probe";
 import { defineStep, INIT_EXIT, type InitContext } from "./init.types";
 
 /** Waits of the service steps; tests pass small values. */
@@ -98,23 +100,37 @@ export function installServiceDir(ctx: InitContext, name: string, run: string, d
   ctx.state.changed.push(target);
 }
 
-/** What step 3 found. */
-export type RunitState = { alive: boolean };
+/** What step 3 found: runsvdir alive, and the services whose runsv is gone (orphans = their process still runs). */
+export type RunitState = { alive: boolean; unsupervised: UnsupervisedService[] };
 
 /** Step 3 with `timing` (tests shorten the waits). */
 export const createRunitStep = (timing: InitTiming = INIT_TIMING) =>
   defineStep<RunitState>({
     id: "runit",
-    detect: async (ctx) => ({ alive: daemonAlive(ctx.host) }),
-    plan: (_ctx, s) =>
-      s.alive
-        ? []
-        : [
+    detect: async (ctx) => ({ alive: daemonAlive(ctx.host), unsupervised: await unsupervisedServices(ctx.host) }),
+    plan: (ctx, s) =>
+      // Orphans (POCO 2026-11-29): a new runsvdir makes their new runsv crash-loop (port 8022, postmaster.pid, agent
+      // socket in use) and every later `sv` fights over supervise/lock, so nothing may run until the phone reboots.
+      s.unsupervised.some((u) => u.orphan)
+        ? [
             {
-              kind: "action",
-              text: tr("Starting runit (the Termux service manager)", "Menyalakan runit (pengelola layanan Termux)"),
+              kind: "error",
+              text: unsupervisedLabel(s.unsupervised),
+              hint: tr(
+                `${orphanFix()}. After the reboot run: ${ctx.resumeCommand()}`,
+                `${orphanFix()}. Setelah HP menyala lagi, jalankan: ${ctx.resumeCommand()}`,
+              ),
+              blocks: true,
             },
-          ],
+          ]
+        : s.alive
+          ? []
+          : [
+              {
+                kind: "action",
+                text: tr("Starting runit (the Termux service manager)", "Menyalakan runit (pengelola layanan Termux)"),
+              },
+            ],
     async apply(ctx) {
       // stdio ignore + CliHost's clean env (K11b): runsvdir and every service inherit no ENV_VARS key; SVDIR/LOGDIR
       // explicit because a non-login ssh session has neither (m4, lab A). Exit 1 with runsvdir alive = ok (m5).
@@ -126,9 +142,10 @@ export const createRunitStep = (timing: InitTiming = INIT_TIMING) =>
             `runit is not running yet (service-daemon start code ${rc}).`,
             `runit belum menyala (service-daemon start kode ${rc}).`,
           ),
+          // no orphans here (the plan refuses them), so a new login shell's service-daemon start is safe
           tr(
-            `close and reopen Termux, then run: ${ctx.resumeCommand()}`,
-            `tutup dan buka lagi Termux, lalu jalankan: ${ctx.resumeCommand()}`,
+            `close and reopen Termux, then run: ${ctx.resumeCommand()} (if runit keeps stopping: Developer options → Disable child process restrictions, see panel docs android)`,
+            `tutup dan buka lagi Termux, lalu jalankan: ${ctx.resumeCommand()} (bila runit terus berhenti: Opsi pengembang → Disable child process restrictions, lihat panel docs android)`,
           ),
         );
       ctx.out.check("ok", tr("runit is running", "runit berjalan"));

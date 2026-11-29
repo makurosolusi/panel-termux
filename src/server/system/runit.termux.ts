@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { uptime } from "node:os";
 import { join } from "node:path";
 import type { ControlAction, ServiceState } from "../../shared/panel.types";
 import { runTermux, termuxPrefix } from "../exec/termux.exec";
@@ -16,7 +17,8 @@ const SV_TIMEOUT_MS = 15_000;
 
 /**
  * Parses `sv status` output (one line per service, e.g. `run: sshd: (pid 12) 34s; run: log: ...`).
- * Only the main service part (before `;`) counts; `fail:`/`warning:` lines become state "unknown".
+ * Only the main service part (before `;`) counts; `fail: x: runsv not running` is "unsupervised", other
+ * `fail:`/`warning:` lines become state "unknown".
  */
 export function parseSvStatus(stdout: string): RunitService[] {
   const out: RunitService[] = [];
@@ -26,7 +28,8 @@ export function parseSvStatus(stdout: string): RunitService[] {
     const [, kind, path, rest] = m as unknown as [string, string, string, string];
     const name = path.split("/").pop() ?? path;
     if (kind === "fail" || kind === "warning") {
-      out.push({ name, state: "unknown", pid: null, uptimeSec: null, downSec: null, wantUp: false });
+      const state = rest.trim() === "runsv not running" ? "unsupervised" : "unknown";
+      out.push({ name, state, pid: null, uptimeSec: null, downSec: null, wantUp: false });
       continue;
     }
     const state = kind as ServiceState;
@@ -57,12 +60,85 @@ const STATUS_BYTES = 20;
 /** TAI64 label of unix time 0: 2^62 + 10 (libtai tai_unix, the 10 s TAI-UTC offset runit assumes). */
 const TAI64_UNIX_EPOCH = 2n ** 62n + 10n;
 
-/** Seconds since the start recorded in `supervise/status` bytes, or null when the file is short/implausible. */
-export function uptimeFromStatus(status: Buffer, nowMs = Date.now()): number | null {
+/** Unix seconds of the last start recorded in `supervise/status`, or null when the file is short. */
+export function startFromStatus(status: Buffer): number | null {
   if (status.length < STATUS_BYTES) return null;
   const startSec = Number(status.readBigUInt64BE(0) - TAI64_UNIX_EPOCH);
+  return Number.isSafeInteger(startSec) ? startSec : null;
+}
+
+/** Seconds since the start recorded in `supervise/status` bytes, or null when the file is short/implausible. */
+export function uptimeFromStatus(status: Buffer, nowMs = Date.now()): number | null {
+  const startSec = startFromStatus(status);
+  if (startSec === null) return null;
   const up = Math.floor(nowMs / 1000) - startSec;
   return Number.isSafeInteger(up) && up >= 0 ? up : null;
+}
+
+/**
+ * Whether a runsv serves `<supervise>/ok`, checked the way `sv` does: runsv holds the FIFO open for reading, so a
+ * write-only non-blocking open fails with ENXIO once runsv is gone (its `stat` file still says "run" then: POCO
+ * 2026-11-29, Android's phantom process killer). null = no `ok` file (no runsv ever ran there; fakes write `stat` only).
+ */
+export function runsvAlive(superviseDir: string): boolean | null {
+  const ok = join(superviseDir, "ok");
+  let fd: number;
+  try {
+    fd = openSync(ok, constants.O_WRONLY | constants.O_NONBLOCK);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENXIO") return false;
+    if (code === "ENOENT") return null;
+    throw new SystemError(`open ${ok}: ${(e as Error).message}`, { cause: e });
+  }
+  closeSync(fd);
+  return true;
+}
+
+/** A process of this user with that pid exists. */
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false; // ESRCH (gone) or EPERM (another user's): either way no service of ours runs as this pid
+  }
+}
+
+/** USER_HZ: unit of /proc/<pid>/stat starttime on Linux/Android (fixed at 100 for userspace). */
+const CLOCK_TICKS_PER_SEC = 100;
+/**
+ * Slack between runsv's recorded start, the boot time derived from uptime and the kernel's process start.
+ * ponytail: a wall clock that jumps more than this after the service started (late NTP) hides an orphan.
+ */
+const START_SLACK_MS = 10_000;
+
+/** Start of `pid` in epoch ms from /proc/<pid>/stat (field 22, ticks since boot); null when /proc is unreadable. */
+function procStartMs(procRoot: string, pid: number, bootMs: number): number | null {
+  let text: string;
+  try {
+    text = readFileSync(join(procRoot, String(pid), "stat"), "utf8");
+  } catch {
+    return null; // no /proc (macOS) or not readable here: the status-time check alone decides
+  }
+  // comm (field 2) may hold spaces and parens: the fields after the last ")" start at field 3
+  const ticks = Number(text.slice(text.lastIndexOf(")") + 2).split(" ")[19]);
+  return Number.isFinite(ticks) ? bootMs + (ticks * 1000) / CLOCK_TICKS_PER_SEC : null;
+}
+
+/**
+ * Whether `pid` from a runsv-less `supervise/pid` is still that service (an orphan) and not a stale pidfile whose pid
+ * another process reuses: the start runsv recorded in `supervise/status` lies in this boot and, where /proc is
+ * readable, the process started at that same time.
+ */
+function orphanPid(pid: number, status: Buffer | null, procRoot: string): boolean {
+  const startSec = status ? startFromStatus(status) : null;
+  if (startSec === null || !processAlive(pid)) return false;
+  const bootMs = Date.now() - uptime() * 1000;
+  const startMs = startSec * 1000;
+  if (startMs < bootMs - START_SLACK_MS) return false; // recorded in an earlier boot
+  const proc = procStartMs(procRoot, pid, bootMs);
+  return proc === null || Math.abs(proc - startMs) <= START_SLACK_MS;
 }
 
 async function readOptional(path: string): Promise<string | null>;
@@ -76,8 +152,11 @@ async function readOptional(path: string, binary?: true): Promise<string | Buffe
   }
 }
 
-/** Real runit adapter: `sv` with SVDIR=$PREFIX/var/service, logs from $PREFIX/var/log/sv/<name>/current. */
-export function createTermuxRunit(prefix = termuxPrefix()): RunitAdapter {
+/**
+ * Real runit adapter: `sv` with SVDIR=$PREFIX/var/service, logs from $PREFIX/var/log/sv/<name>/current; process
+ * start times come from `procRoot` (tests pass a fake one).
+ */
+export function createTermuxRunit(prefix = termuxPrefix(), procRoot = "/proc"): RunitAdapter {
   const svdir = join(prefix, "var", "service");
   const env = { ...process.env, SVDIR: svdir };
   const exists = (name: string) => existsSync(join(svdir, name));
@@ -91,9 +170,33 @@ export function createTermuxRunit(prefix = termuxPrefix()): RunitAdapter {
     return r.stdout;
   }
 
+  async function supervise(name: string): Promise<SuperviseState | null> {
+    if (!SERVICE_NAME_RE.test(name) || !exists(name)) return null;
+    const dir = join(svdir, name, "supervise");
+    const [stat, pid, bin] = await Promise.all([
+      readOptional(join(dir, "stat")),
+      readOptional(join(dir, "pid")),
+      readOptional(join(dir, "status"), true),
+    ]);
+    const n = Number(pid?.trim());
+    const pidOk = Number.isInteger(n) && n > 0;
+    // `stat` outlives runsv, so it only counts while a runsv still holds `ok` open.
+    if (stat !== null && runsvAlive(dir) === false)
+      return { state: "unsupervised", pid: pidOk && orphanPid(n, bin, procRoot) ? n : null };
+    // No stat file = runsv never supervised this directory, so nothing runs it.
+    const state = stat === null ? "unknown" : parseSuperviseStat(stat);
+    const out: SuperviseState = { state, pid: state === "run" && pidOk ? n : null };
+    const up = state === "run" && bin ? uptimeFromStatus(bin) : null;
+    if (up !== null) out.uptimeSec = up;
+    return out;
+  }
+
   async function status(names: string[]): Promise<RunitService[]> {
     if (names.length === 0) return [];
-    return parseSvStatus(await sv(["status", ...names]));
+    const list = parseSvStatus(await sv(["status", ...names]));
+    // `sv` cannot tell an orphan (process alive, runsv gone); supervise/pid can.
+    for (const s of list) if (s.state === "unsupervised") s.pid = (await supervise(s.name))?.pid ?? null;
+    return list;
   }
 
   return {
@@ -109,22 +212,7 @@ export function createTermuxRunit(prefix = termuxPrefix()): RunitAdapter {
       }
       return status(names);
     },
-    async supervise(name: string) {
-      if (!SERVICE_NAME_RE.test(name) || !exists(name)) return null;
-      const dir = join(svdir, name, "supervise");
-      const [stat, pid, bin] = await Promise.all([
-        readOptional(join(dir, "stat")),
-        readOptional(join(dir, "pid")),
-        readOptional(join(dir, "status"), true),
-      ]);
-      // No stat file = runsv is not supervising this directory, so nothing runs it.
-      const state = stat === null ? "unknown" : parseSuperviseStat(stat);
-      const n = Number(pid?.trim());
-      const out: SuperviseState = { state, pid: state === "run" && Number.isInteger(n) && n > 0 ? n : null };
-      const up = state === "run" && bin ? uptimeFromStatus(bin) : null;
-      if (up !== null) out.uptimeSec = up;
-      return out;
-    },
+    supervise,
     async control(name: string, action: ControlAction, opts = {}) {
       if (!exists(name)) return null;
       // A `down` file keeps the service down at boot; removing it alone does not start it (POCO), so sv runs after.

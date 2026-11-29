@@ -51,6 +51,12 @@ export const tProblem = msg("problem", {
       title: (target: string) => `Service ${target} keeps restarting`,
       detail: (target: string) => `runit starts it again but it stops right away. Check the ${target} log.`,
     },
+    service_unsupervised: {
+      title: (target: string, params: ProblemParams) =>
+        params.orphan ? `Service ${target} runs without runit` : `runit no longer supervises ${target}`,
+      detail: () =>
+        "Android stopped its supervisor (runsv). Don't start runit by hand now: reboot the phone. Before that, turn on Developer options → Disable child process restrictions and set Termux, Termux:Boot and Termux:API battery to Unrestricted with Autostart on.",
+    },
     pm2_unavailable: {
       title: () => "pm2 isn't running",
       detail: () => "The pm2 service isn't running, so every site is down.",

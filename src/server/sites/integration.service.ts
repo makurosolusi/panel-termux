@@ -80,6 +80,10 @@ async function compute(ctx: FixCtx, probe: EcosystemProbe): Promise<Integration>
   } catch (e) {
     pm2Reason = e instanceof Pm2UnavailableError ? e.reason : (e as Error).message;
   }
+  // runsv of pm2 is gone (0.6.3): an orphaned pm2 still answers, but nothing restarts it and `sv` cannot reach it.
+  const pm2Sup = await ctx.system.runit.supervise("pm2");
+  const unsupervised: JobParams | null =
+    pm2Sup?.state === "unsupervised" ? { reason: "unsupervised", orphan: pm2Sup.pid !== null } : null;
   // What pm2 loads on its next start; a file that does not load starts nothing.
   const appNames = probe.ok ? [...new Set([...probe.names, ...runnable])] : [];
   const online = pm2Reason === null ? await onlinePm2Apps(ctx) : [];
@@ -111,7 +115,9 @@ async function compute(ctx: FixCtx, probe: EcosystemProbe): Promise<Integration>
     check("apps_entries_runnable", runnable.length === (apps ?? []).length, snippet || outdated ? "warning" : "error", {
       count: (apps ?? []).length - runnable.length,
     }),
-    check("pm2_runtime", pm2Reason === null, "error", pm2Reason ? { reason: pm2Reason } : {}),
+    unsupervised
+      ? check("pm2_runtime", false, "error", unsupervised)
+      : check("pm2_runtime", pm2Reason === null, "error", pm2Reason ? { reason: pm2Reason } : {}),
     check("pm2_auto_exit", autoExitOff, "warning", autoExitOff ? await autoExitParams(ctx, runPath) : {}),
     check("pm2_guard", probe.ok && probe.names.some((n) => !panelNames.has(n)), "warning"),
     { ...check("tunnel", tunnelId !== null, "error"), detail: tunnelDetail },

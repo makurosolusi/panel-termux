@@ -45,6 +45,12 @@ export const idProblem: ProblemCopy = {
       title: (target: string) => `Layanan ${target} terus dimulai ulang`,
       detail: (target: string) => `runit menyalakannya lagi tapi langsung berhenti. Lihat log ${target}.`,
     },
+    service_unsupervised: {
+      title: (target: string, params: ProblemParams) =>
+        params.orphan ? `Layanan ${target} berjalan tanpa runit` : `runit tidak lagi mengawasi ${target}`,
+      detail: () =>
+        "Android menghentikan pengawasnya (runsv). Jangan nyalakan runit secara manual sekarang: nyalakan ulang HP. Sebelumnya, nyalakan Opsi pengembang → Disable child process restrictions dan atur baterai Termux, Termux:Boot, dan Termux:API ke Tanpa batasan dengan Autostart menyala.",
+    },
     pm2_unavailable: {
       title: () => "pm2 tidak berjalan",
       detail: () => "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti.",
