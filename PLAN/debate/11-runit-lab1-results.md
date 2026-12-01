@@ -1,6 +1,7 @@
 # runit lab, 2026-12-01: STOPPED, cutover not done
 
 ## Incident
+
 Wave 1 (before 07:50:33): real runsvdir 21738 and runsv postgres were already gone in my first listing.
 Wave 2 (pm2's last log line 07:56:28, first panel no_daemon 07:57:08): pm2-runtime vanished. By the 07:58:59 listing so had pm2-logrotate, runsv sshd/pm2/panel/cloudflared/ssh-agent and the sshd listener. Their exact times are unknown.
 Their logs show no shutdown lines and their children survived, consistent with SIGKILL (inference).
@@ -12,12 +13,14 @@ My lab load (fork-heavy old killown, parallel with ssh sessions) very plausibly 
 logcat readable only for our uid, no kill lines found. Phantom setting NOT readable (SecurityException).
 
 ## Commands before wave 1 was seen
+
 ssh master, mkdir ~/sites-lab/tools, scp base.sh look.sh, then base.sh (read-only), all around 07:50:30. look.sh ran after the listing. None signals a process.
 All kill -9 targets: 27992 27897 27896 29613 30187 28847 27890 3659 7210 16636, each logged with a sites-lab cmdline.
 killown signalled only 28249 29245 3323 16556 (lab apps). L5 group kills ran about 08:00, after wave 2.
 One careless overlap: new killown.sh was copied over while tests3c.sh was still running.
 
 ## Evidence caveats
+
 t1 "T3 recovered in 32 ms" is a false positive: the orphan answered. That run had `down` present, so nothing restarted the app.
 t3b T8 (old cwd+ppid killown): orphan still alive after 14 s, bound was not wall clock. Fixed, t3c passed.
 t6 (chpst -P, pid+starttime): every app start failed with "chpst: fatal: unable to run: ./app.sh: file does not exist". Cause not found.
@@ -28,6 +31,7 @@ Watchdog was used only as a runsvdir starter in t3b T9. tests4 and tests5 (watch
 Raw outputs are next to this file: baseline.txt look.txt t2.out t3.out t3b.out t3c.out t6.out clean.out final.txt (t1 is in the task output).
 
 ## Rollback
+
 No real service file was changed, so nothing to roll back. ~/sites-lab (files only) is left over.
 Recover supervision (needs a decision, not run): panel, cloudflared, postgres and pm2 apps are orphans; a plain runsvdir start gives
 port-conflict loops for panel and postgres, a second cloudflared connector, and pm2 would kill and restart both apps.
@@ -144,11 +148,11 @@ port-conflict loops for panel and postgres, a second cloudflared connector, and 
       done
       return 1
     }
-    
+
     # A missing Termux app must not stop the watchdog.
     timeout -k 2 10 termux-wake-lock </dev/null >/dev/null 2>&1 9>&-
     runsvdir_alive && exit 0
-    
+
     # A service whose runsv died can have left its main process running. A second copy would crash-loop.
     for s in "$SVDIR"/*/; do
       n=$(basename "$s")
@@ -171,7 +175,7 @@ port-conflict loops for panel and postgres, a second cloudflared connector, and 
       log "not starting runsvdir: orphan main process $p of $n would make it crash-loop"
       exit 1
     done
-    
+
     rm -f "$PIDFILE" # nothing of ours is running, so it is stale (or its pid was recycled)
     # same command as `service-daemon start`; setsid detaches it from any terminal or ssh session
     setsid start-stop-daemon -S -b -m -p "$PIDFILE" -x "$PREFIX/bin/runsvdir" -d "$PREFIX" -- "$SVDIR" </dev/null >/dev/null 2>&1 9>&-
