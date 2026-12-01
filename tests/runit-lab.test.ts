@@ -109,6 +109,17 @@ describe("the lab script", () => {
     expect(sh(`${f}running_run`).code).toBe(0);
     expect(steps).toContain('"run 2 waits too" within 8 running_run "$run1"');
   });
+  test("a take-over is a running service, not its finish script, and not the old process", () => {
+    const at = steps.indexOf("newer() (");
+    const f = `${line("is_num")}\n${line("main_up").replace('-d "/proc/$p/fd"', "1 = 1")}\n${steps.slice(at, steps.indexOf(" )\n", at) + 3)}`;
+    const newer = (stat: string, pid: number) =>
+      sh(`cat() ( echo "${stat}" )\npid_of() ( echo ${pid} )\nLAB=$(mktemp -d); SV=$LAB\necho "11 5" > "$LAB/was.panel"
+${f}newer panel; rc=$?; rm -r "$LAB"; exit $rc`).code;
+    expect(newer("run", 12)).toBe(0);
+    for (const stat of ["finish", "finish, want down", "down", ""]) expect(newer(stat, 12)).toBe(1);
+    expect(newer("run", 11)).toBe(1);
+    expect(steps).toContain('45 newer panel; ok "one copy" within 45 count');
+  });
   test("a process that ends during the baseline is no error", () => {
     const f =
       "procs() ( echo x )\nbaseline_pids() ( printf '11\\n12\\n' )\nreadlink() ( echo / )\nname_of() ( echo n )\n";

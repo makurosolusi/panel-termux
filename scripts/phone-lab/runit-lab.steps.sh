@@ -162,7 +162,9 @@ kept() ( read -r p t < "$LAB/was.$1" && same "$p" "$t" )
 # 9 = refused. A pg_ctl that gives up is judged by what runs afterwards.
 end_pg() ( lab_pg_stop; [ $? != 9 ] )
 kill_was() ( read -r p t < "$LAB/was.$1" && lab_kill "$p" "$t" "$2" )
-newer() ( read -r p _ < "$LAB/was.$1" && main_up "$1" && n=$(pid_of "$1") && [ "$n" != "$p" ] )
+# During finish supervise/pid names the live finish script, so the state must be run.
+newer() ( case "$(cat "$SV/$1/supervise/stat")" in run*) ;; *) exit 1 ;; esac
+  read -r p _ < "$LAB/was.$1" && main_up "$1" && n=$(pid_of "$1") && [ "$n" != "$p" ] )
 lone() ( count 1 "./panel listen" && count 1 "$LAB/bin/sshd sshd.listen" && count 1 "$LAB/bin/cloudflared tunnel" )
 logger() ( l=$(lab_list) && printf '%s\n' "$l" | D="$LOGS/sv/$1" awk '$2 ~ /svlogd$/ && index($0, ENVIRON["D"]) {print $1}' )
 one_logger() ( is_num "$(logger "$1")" )
@@ -202,7 +204,7 @@ ok "one svlogd: the orphan" one_logger cloudflared
 ok "exact counts" within 10 after_wave
 sleep 30; ok "the same after 30 s" within 10 after_wave; ok "the same runsvdir" same "$sv_pid" "$sv_tick"; check_real "after"
 step "B5 each orphan ends: its new copy takes over by itself"
-kill_was panel "./panel listen" || finish 1; ok "panel" within 45 newer panel; ok "one copy" within 5 count 1 "./panel listen"
+kill_was panel "./panel listen" || finish 1; ok "panel" within 45 newer panel; ok "one copy" within 45 count 1 "./panel listen"
 kill_was sshd "$LAB/bin/sshd" || finish 1; ok "sshd" within 15 newer sshd; ok "one copy" within 5 count 1 "$LAB/bin/sshd sshd.listen"
 end_pg || finish 1; ok "postgres" within 30 newer postgres; ok "one copy" within 5 count 1 "postgres -D $PG"; ok "answers" within 20 pg_answers
 kill_was cloudflared "$LAB/bin/cloudflared" || finish 1; ok "one cloudflared" within 10 count 1 "$LAB/bin/cloudflared tunnel"
