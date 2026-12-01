@@ -113,7 +113,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
           lockout: LOCKOUT_SERVICES.includes(s.name),
         }));
       },
-      apps: () => system.pm2.procs(),
+      apps: () => system.apps.procs(),
       ingress: () => system.cloudflared.listIngress(),
       backup: () => deps.backupStatus(),
       security: () => deps.securityStatus(),
@@ -230,7 +230,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
 
   return {
     snapshot: () => snapshot.get(),
-    pm2Procs: () => snapshot.pm2Procs(),
+    appProcs: () => snapshot.appProcs(),
     patch: (section, item) => snapshot.patch(section, item),
     problems: () => latest,
     noteIntentionalRestart({ kind, name }) {
@@ -250,7 +250,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       const health = { ...res, checkedAt: new Date(t).toISOString(), local };
       recordProbe(state, hostname, health);
       history.insertCheck(db, { hostname, at: t, status: res.status, ms: res.ms, localStatus: local });
-      const procs = await snapshot.pm2Procs().catch(() => []); // pm2 down: the domain still reports its own health
+      const procs = await snapshot.appProcs().catch(() => []); // pm2 down: the domain still reports its own health
       // Same join as GET /domains: a panel site's pm2 entry has no PORT, so match it through its site's port.
       const sites = db.select({ name: site.name, app: site.app, port: site.port }).from(site).all();
       const app = rule.port === null ? undefined : siteApps(procs, sites).find((a) => a.port === rule.port);

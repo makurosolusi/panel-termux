@@ -2,7 +2,7 @@ import type { JobKind, JobStatus } from "../../shared/site.types";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import type { SiteService } from "../sites/site.service";
-import { Pm2UnavailableError } from "../system/system.types";
+import { AppsUnavailableError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 import { panelOnError } from "./panel.routes";
 
@@ -33,7 +33,7 @@ type ErrorCtx = Parameters<typeof panelOnError>[0];
 /** Like panelOnError, but keeps ApiError `extra` (409 busy carries `job`) and maps pm2-down to 503. */
 function sitesOnError(c: ErrorCtx) {
   if (c.error instanceof ApiError) return c.status(c.error.status, c.error.body);
-  if (c.error instanceof Pm2UnavailableError)
+  if (c.error instanceof AppsUnavailableError)
     return c.status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: c.error.message, reason: c.error.reason });
   return panelOnError(c);
 }

@@ -13,7 +13,7 @@ import { appName } from "../deploy/deploy.steps";
 import { scriptRuntimeOf } from "../deploy/run.script";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
-import { type Pm2Proc, Pm2UnavailableError } from "../system/system.types";
+import { type AppProc, AppsUnavailableError } from "../system/system.types";
 import { discover } from "./adopt.candidates";
 import { ensureAppsJson } from "./apps.file";
 import { envKeys } from "./env.file";
@@ -90,9 +90,9 @@ export function createSiteService(deps: SiteDeps) {
   };
   const hostsOf = (name: string) => db.select().from(siteHostname).where(eq(siteHostname.siteName, name)).all();
   /** pm2 processes, or null when pm2 is not running (statuses then read "unknown"). */
-  const procsOrNull = async (): Promise<Pm2Proc[] | null> =>
-    system.pm2.procs().catch((e: unknown) => {
-      if (!(e instanceof Pm2UnavailableError)) throw e;
+  const procsOrNull = async (): Promise<AppProc[] | null> =>
+    system.apps.procs().catch((e: unknown) => {
+      if (!(e instanceof AppsUnavailableError)) throw e;
       return null;
     });
   const assertPm2 = async () => {
@@ -144,7 +144,7 @@ export function createSiteService(deps: SiteDeps) {
         (a, b) => Number(troubled(b)) - Number(troubled(a)),
       ),
 
-    /** Unclaimed ingress + pm2 apps; Pm2UnavailableError → 503 `pm2_unavailable` in the routes. */
+    /** Unclaimed ingress + pm2 apps; AppsUnavailableError → 503 `pm2_unavailable` in the routes. */
     discovered: () => discover(ctx),
 
     async suggestPort(): Promise<{ port: number }> {

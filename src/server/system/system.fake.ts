@@ -160,7 +160,7 @@ export function createFakeSystem({
   const svc = (name: string) => svcs.find((x) => x.name === name);
   const pm2Svc = svc("pm2") as FakeSvc;
   const lost = [...(behaviour.pm2LostOnRestart ?? []), ...(scenario.pm2LostOnRestart ?? [])];
-  const { pm2, appCount, listens, runtimeStarted } = createFakePm2({
+  const { apps, appCount, listens, runtimeStarted } = createFakePm2({
     home,
     delayMs,
     nextPid,
@@ -219,7 +219,7 @@ export function createFakeSystem({
       },
       readLog: async (name, n) => (svc(name) ? logLines(name, n) : null),
     },
-    pm2,
+    apps,
     cloudflared: {
       configPath: cloudflared.configPath,
       listIngress: cloudflared.listIngress,

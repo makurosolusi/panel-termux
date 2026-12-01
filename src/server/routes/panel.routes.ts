@@ -5,7 +5,7 @@ import { roleGuard } from "../auth/role.guard";
 import { log } from "../log.service";
 import { historyPage, metricSeries } from "../monitor/monitor.history";
 import { createPanelService, type PanelDeps } from "../panel/panel.service";
-import { Pm2UnavailableError, SystemError } from "../system/system.types";
+import { AppsUnavailableError, SystemError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 
 const DEFAULT_LOG_LINES = 500;
@@ -69,7 +69,7 @@ type ErrorCtx = { error: unknown; code: unknown; status: (code: number, body: un
 /** onError of the /panel and /dev groups: ApiError → status + body (incl. `extra`), pm2 down → 503, SystemError → 502. */
 export function panelOnError({ error, code, status }: ErrorCtx) {
   if (error instanceof ApiError) return status(error.status, error.body);
-  if (error instanceof Pm2UnavailableError)
+  if (error instanceof AppsUnavailableError)
     return status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: error.message, reason: error.reason });
   if (error instanceof SystemError) {
     log.error(`[panel] system command failed: ${error.message}`);

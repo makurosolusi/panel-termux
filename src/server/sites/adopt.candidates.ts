@@ -12,7 +12,7 @@ import { site, siteHostname } from "../db/schema";
 import { BinaryError, detectRuntime } from "../deploy/elf.runtime";
 import { scriptRuntimeOf } from "../deploy/run.script";
 import { portFromArgs } from "../system/pm2.termux";
-import type { IngressRule, Pm2Proc } from "../system/system.types";
+import type { AppProc, IngressRule } from "../system/system.types";
 import { envPort } from "./env.file";
 import { SITE_NAME_RE, type SiteCtx, sitePaths } from "./site.checks";
 import { readTextOrNull } from "./site.files";
@@ -26,7 +26,7 @@ const real = (p: string): string | null => {
 };
 
 /** Adopt view of one pm2 app; `sitesReal` = realpath of sites.dir. Ports: pm2 env → args → .env PORT (D7/D8). */
-export function candidateOf(p: Pm2Proc, sitesReal: string | null, ingressPorts: Set<number>): AdoptCandidateApp {
+export function candidateOf(p: AppProc, sitesReal: string | null, ingressPorts: Set<number>): AdoptCandidateApp {
   const blockers: AdoptCandidateApp["blockers"] = [];
   const warnings: AdoptCandidateApp["warnings"] = [];
   const cwd = p.cwd ? real(p.cwd) : null;
@@ -69,9 +69,9 @@ export function ingressOf(ctx: SiteCtx, r: IngressRule, apps: AdoptCandidateApp[
   return { hostname: r.hostname, port: r.port, app: match, self, match, blockers };
 }
 
-/** Unclaimed ingress rules + pm2 apps (modules and `pm2-guard` hidden, B24). Throws Pm2UnavailableError. */
+/** Unclaimed ingress rules + pm2 apps (modules and `pm2-guard` hidden, B24). Throws AppsUnavailableError. */
 export async function discover(ctx: SiteCtx): Promise<Discovered> {
-  const [ingress, procs] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.pm2.procs()]);
+  const [ingress, procs] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.apps.procs()]);
   const known = new Set(
     ctx.db
       .select({ h: siteHostname.hostname })

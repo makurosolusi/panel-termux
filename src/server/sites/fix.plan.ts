@@ -7,7 +7,7 @@ import type { FixBackup, FixBlockReason, FixChange, FixEffects, FixFile, FixKey 
 import { PM2_GUARD_NAME } from "../../shared/site.types";
 import { runTermux, termuxPrefix } from "../exec/termux.exec";
 import { redactLines } from "../system/log.redact";
-import { Pm2UnavailableError } from "../system/system.types";
+import { AppsUnavailableError } from "../system/system.types";
 import { entryBinary, parseApps } from "./apps.file";
 import { BLOCK_VERSION, ECOSYSTEM_CANDIDATE } from "./ecosystem.patch";
 import { type EcosystemProbe, probeEcosystem } from "./ecosystem.probe";
@@ -103,10 +103,10 @@ export function runnablePanelApps(ctx: SiteCtx): string[] {
 /** Online pm2 apps with a pid (B18), modules left out; [] while pm2 is down. */
 export async function onlinePm2Apps(ctx: SiteCtx): Promise<string[]> {
   try {
-    const apps = await ctx.system.pm2.list();
+    const apps = await ctx.system.apps.list();
     return apps.filter((a) => a.status === "online" && (a.pid ?? 0) > 0 && !a.module).map((a) => a.name);
   } catch (e) {
-    if (e instanceof Pm2UnavailableError) return [];
+    if (e instanceof AppsUnavailableError) return [];
     throw e;
   }
 }

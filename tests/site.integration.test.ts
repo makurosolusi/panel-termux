@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ecosystemBlock } from "@/server/sites/ecosystem.patch";
 import { PROBE_ENV_KEYS } from "@/server/sites/ecosystem.probe";
 import { siteSecretsFor } from "@/server/sites/site.secrets";
+import { createTermuxPm2 } from "@/server/system/pm2.termux";
 import { fakeEcosystem } from "@/server/system/system.fake";
 import type { Integration, IntegrationCheck, SiteDetail } from "@/shared/site.types";
+import { isPm2Unsupervised } from "@/web/site/site.adopt";
 import { fakeElf, GLIBC_LINKER } from "./deploy.fixture";
 import { siteHarness } from "./site.harness";
 
@@ -113,6 +116,21 @@ describe.skipIf(!node)("integration checks (real node probe)", () => {
       expect(i.ready).toBe(false);
     } finally {
       system.runit.supervise = original;
+    }
+    expect((await verify()).ready).toBe(true);
+  });
+
+  test("pm2 runsv alive but daemon dead → pm2_runtime reason no_daemon, never the unsupervised (restart the phone) copy", async () => {
+    const original = system.apps;
+    const sockless = mkdtempSync(join(tmpdir(), "pm2-nosock-"));
+    system.apps = createTermuxPm2({ pm2Home: sockless, isSupervisorUp: async () => true });
+    try {
+      const c = checkOf(await verify(), "pm2_runtime") as IntegrationCheck;
+      expect(c).toMatchObject({ state: "error", params: { reason: "no_daemon" } });
+      expect(isPm2Unsupervised(c)).toBe(false);
+    } finally {
+      system.apps = original;
+      rmSync(sockless, { recursive: true, force: true });
     }
     expect((await verify()).ready).toBe(true);
   });

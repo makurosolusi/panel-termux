@@ -185,7 +185,7 @@ describe("deploy + rollback jobs", () => {
 
   test("health failure → rolled back byte-identical, restart reverted (monitor told), stderr tail redacted", async () => {
     writeFileSync(join(shop.dir, ".env"), "PORT=3100\nAPI_TOKEN=supersecretvalue\n");
-    h.system.pm2.readLog = async () => ["boot failed: supersecretvalue rejected"];
+    h.system.apps.readLog = async () => ["boot failed: supersecretvalue rejected"];
     const before = {
       app: app(),
       prev: prev(),
@@ -238,15 +238,15 @@ describe("deploy + rollback jobs", () => {
     const data = bin(5);
     const { uploadId } = await startUpload("shop", data);
     for (const [i, c] of chunks(data).entries()) await put(uploadId, i, c);
-    const list = h.system.pm2.procs;
-    const { Pm2UnavailableError } = await import("@/server/system/system.types");
-    h.system.pm2.procs = async () => {
-      throw new Pm2UnavailableError("service_down");
+    const list = h.system.apps.procs;
+    const { AppsUnavailableError } = await import("@/server/system/system.types");
+    h.system.apps.procs = async () => {
+      throw new AppsUnavailableError("service_down");
     };
     expect(await json(await call("POST", `/uploads/${uploadId}/complete`), 409)).toMatchObject({
       error: "pm2_not_running",
     });
-    h.system.pm2.procs = list;
+    h.system.apps.procs = list;
     expect(await json<UploadState>(await call("GET", `/uploads/${uploadId}`))).toMatchObject({ uploadId });
     await call("DELETE", `/uploads/${uploadId}`);
   });
@@ -267,7 +267,7 @@ describe("deploy + rollback jobs", () => {
     // blog's port never answers: its first deploy is undone, pm2 app removed, no binary or entry left.
     expect(j).toMatchObject({ target: "blog", status: "rolled_back" });
     expect(existsSync(join(h.home, "sites", "blog", "app"))).toBe(false);
-    expect((await h.system.pm2.list()).some((a) => a.name === "blog")).toBe(false);
+    expect((await h.system.apps.list()).some((a) => a.name === "blog")).toBe(false);
     expect(JSON.parse(readFileSync(appsJson(), "utf8")).some((a: { name: string }) => a.name === "blog")).toBe(false);
   });
 

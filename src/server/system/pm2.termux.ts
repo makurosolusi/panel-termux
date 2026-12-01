@@ -5,9 +5,9 @@ import { PM2_GUARD_NAME } from "../../shared/site.types";
 import { runTermux } from "../exec/termux.exec";
 import { tailFile } from "./file.tail";
 import { unixSocketAlive } from "./net.termux";
-import { type Pm2Adapter, type Pm2Proc, Pm2UnavailableError, SystemError } from "./system.types";
+import { type AppProc, type AppsAdapter, AppsUnavailableError, SystemError } from "./system.types";
 
-export type { Pm2Proc } from "./system.types";
+export type { AppProc } from "./system.types";
 
 const BYTES_PER_MB = 1024 * 1024;
 const MS_PER_SEC = 1000;
@@ -52,7 +52,7 @@ export function portFromArgs(args: readonly string[]): number | null {
  * i.e. secrets). pm2 may print warning lines before the JSON, so the last line starting with `[` is used.
  * Parse errors never include the raw text.
  */
-export function parsePm2Jlist(stdout: string, nowMs = Date.now()): Pm2Proc[] {
+export function parsePm2Jlist(stdout: string, nowMs = Date.now()): AppProc[] {
   const line = stdout
     .split("\n")
     .reverse()
@@ -65,7 +65,7 @@ export function parsePm2Jlist(stdout: string, nowMs = Date.now()): Pm2Proc[] {
     throw new SystemError(`pm2 jlist: invalid JSON (${(e as Error).name})`);
   }
   if (!Array.isArray(data)) throw new SystemError("pm2 jlist: output is not an array");
-  return data.map((raw): Pm2Proc => {
+  return data.map((raw): AppProc => {
     const p = obj(raw);
     const env = obj(p.pm2_env);
     const monit = obj(p.monit);
@@ -107,29 +107,29 @@ export const toApp = ({
   args: _a,
   startedAtMs: _s,
   ...app
-}: Pm2Proc): App => app;
+}: AppProc): App => app;
 
 /** Options of createTermuxPm2. `isSupervisorUp`: runit `pm2` is `run` (true/false), or null when no such service. */
 export type TermuxPm2Options = { pm2Home?: string; isSupervisorUp?: () => Promise<boolean | null> };
 
 /**
  * Real pm2 adapter. It never starts a pm2 daemon: any pm2 CLI call without a reachable daemon spawns one outside
- * runit, so before each call it throws Pm2UnavailableError when runit `pm2` is not `run` ("service_down") or
+ * runit, so before each call it throws AppsUnavailableError when runit `pm2` is not `run` ("service_down") or
  * `$PM2_HOME/rpc.sock` does not accept connections (missing or stale after a crash: "no_daemon").
  */
 export function createTermuxPm2({
   pm2Home = process.env.PM2_HOME || join(homedir(), ".pm2"),
   isSupervisorUp = async () => null,
-}: TermuxPm2Options = {}): Pm2Adapter {
+}: TermuxPm2Options = {}): AppsAdapter {
   async function pm2(args: string[]): Promise<string> {
-    if ((await isSupervisorUp()) === false) throw new Pm2UnavailableError("service_down");
-    if (!(await unixSocketAlive(join(pm2Home, "rpc.sock")))) throw new Pm2UnavailableError("no_daemon");
+    if ((await isSupervisorUp()) === false) throw new AppsUnavailableError("service_down");
+    if (!(await unixSocketAlive(join(pm2Home, "rpc.sock")))) throw new AppsUnavailableError("no_daemon");
     const r = await runTermux("pm2", args, { timeoutMs: PM2_TIMEOUT_MS });
     if (r.code !== 0) throw new SystemError(`pm2 ${args[0]} exited ${r.code}`);
     return r.stdout;
   }
 
-  const procs = async (): Promise<Pm2Proc[]> => parsePm2Jlist(await pm2(["jlist"]));
+  const procs = async (): Promise<AppProc[]> => parsePm2Jlist(await pm2(["jlist"]));
 
   const find = async (name: string) => (await procs()).find((p) => p.name === name) ?? null;
 
@@ -156,7 +156,7 @@ export function createTermuxPm2({
       await pm2(["delete", name]);
       return true;
     },
-    async startFromEcosystem(ecosystem: string, name: string) {
+    async load(ecosystem: string, name: string) {
       await pm2(["start", ecosystem, "--only", name]);
       const p = await find(name);
       return p ? toApp(p) : null;

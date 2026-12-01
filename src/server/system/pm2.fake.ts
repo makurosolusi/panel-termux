@@ -4,12 +4,12 @@ import type { App, ControlAction } from "../../shared/panel.types";
 import { PM2_GUARD_NAME } from "../../shared/site.types";
 import { termuxPrefix } from "../exec/termux.exec";
 import { toApp } from "./pm2.termux";
-import { type Pm2Adapter, type Pm2Proc, Pm2UnavailableError, SystemError } from "./system.types";
+import { type AppProc, type AppsAdapter, AppsUnavailableError, SystemError } from "./system.types";
 
 /**
  * pm2 behaviours seen in the POCO lab that tests need to reproduce (PLAN/03 C18):
  * `onlineWithoutPid` — (re)started apps report `online` with no pid (E3);
- * `runtimeExitsOnMissingNativeScript` — `startFromEcosystem` loads the real ecosystem file and, when any entry's
+ * `runtimeExitsOnMissingNativeScript` — `load` loads the real ecosystem file and, when any entry's
  * script is missing, the pm2 runtime dies: every app stops and the supervisor goes down (E1);
  * `pm2LostOnRestart` — apps the runtime does not bring back when runit `pm2` (re)starts (checked restart, PLAN/06 F10).
  */
@@ -23,7 +23,7 @@ export type FakePm2Behaviour = {
 export type FakeSupervisor = { isUp(): boolean; crash(): void };
 
 /** `listen` = the port the app's process would accept TCP on while online (fake net, D-W9 health checks). */
-type FakeApp = Omit<Pm2Proc, "uptimeSec"> & { since: number; listen: number | null };
+type FakeApp = Omit<AppProc, "uptimeSec"> & { since: number; listen: number | null };
 type EcosystemEntry = { name?: unknown; cwd?: unknown; script?: unknown; args?: unknown; env?: { PORT?: unknown } };
 
 const MS_PER_SEC = 1000;
@@ -159,16 +159,16 @@ export function createFakePm2(opts: {
   nextPid: () => number;
   behaviour: FakePm2Behaviour;
   seedSiteDirs?: boolean;
-}): { pm2: Pm2Adapter; appCount: () => number; listens: (port: number) => boolean; runtimeStarted: () => void } {
+}): { apps: AppsAdapter; appCount: () => number; listens: (port: number) => boolean; runtimeStarted: () => void } {
   const { home, delayMs, supervisor, nextPid, behaviour } = opts;
   const apps = seedApps(home, opts.seedSiteDirs ?? true);
-  const proc = ({ since, listen, ...a }: FakeApp): Pm2Proc => ({
+  const proc = ({ since, listen, ...a }: FakeApp): AppProc => ({
     ...a,
     uptimeSec: a.status === "online" ? Math.floor((Date.now() - since) / MS_PER_SEC) : null,
   });
   const view = (a: FakeApp): App => toApp(proc(a));
   const guard = () => {
-    if (!supervisor.isUp()) throw new Pm2UnavailableError("service_down");
+    if (!supervisor.isUp()) throw new AppsUnavailableError("service_down");
   };
   const run = (a: FakeApp) => {
     const now = Date.now();
@@ -185,13 +185,13 @@ export function createFakePm2(opts: {
     if (entries.some((e) => !existsSync(scriptOf(e)))) {
       apps.forEach(stop);
       supervisor.crash();
-      throw new Pm2UnavailableError("service_down");
+      throw new AppsUnavailableError("service_down");
     }
     const e = entries.find((x) => x.name === name);
     return e ? entryApp(e, dirname(ecosystem)) : undefined;
   }
 
-  const pm2: Pm2Adapter = {
+  const adapter: AppsAdapter = {
     async list() {
       guard();
       return apps.map(view);
@@ -221,7 +221,7 @@ export function createFakePm2(opts: {
       apps.splice(i, 1);
       return true;
     },
-    async startFromEcosystem(ecosystem, name) {
+    async load(ecosystem, name) {
       guard();
       await sleep(delayMs);
       const loaded = behaviour.runtimeExitsOnMissingNativeScript ? fromEcosystem(ecosystem, name) : null;
@@ -251,7 +251,7 @@ export function createFakePm2(opts: {
   }
 
   return {
-    pm2,
+    apps: adapter,
     runtimeStarted,
     appCount: () => apps.filter((a) => !a.module).length,
     listens: (port) => apps.some((a) => a.status === "online" && a.listen === port),

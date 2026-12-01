@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { auditLog } from "@/server/db/schema";
 import { readLogs } from "@/server/log.service";
 import { candidateOf } from "@/server/sites/adopt.candidates";
-import type { Pm2Proc } from "@/server/system/system.types";
+import type { AppProc } from "@/server/system/system.types";
 import type { Discovered, SiteDetail } from "@/shared/site.types";
 import { ANDROID_LINKER, fakeElf, GLIBC_LINKER } from "./deploy.fixture";
 import { siteHarness } from "./site.harness";
@@ -134,7 +134,7 @@ describe("candidateOf", () => {
   const dir = mkdtempSync(join(tmpdir(), "panel-adopt-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const root = realpathSync(dir);
-  const proc = (over: Partial<Pm2Proc>): Pm2Proc => ({
+  const proc = (over: Partial<AppProc>): AppProc => ({
     name: "blog",
     status: "online",
     pid: 1,

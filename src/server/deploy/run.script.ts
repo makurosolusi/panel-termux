@@ -6,7 +6,7 @@ import type { ScriptRuntime, SiteRuntime } from "../../shared/site.types";
 import { termuxPrefix } from "../exec/termux.exec";
 import { parseApps } from "../sites/apps.file";
 import { readTextOrNull } from "../sites/site.files";
-import type { Pm2Proc } from "../system/system.types";
+import type { AppProc } from "../system/system.types";
 
 /** Script of every panel apps.json entry. */
 export const RUN_SCRIPT = "./run";
@@ -73,7 +73,7 @@ export function ensureAppsEntry(text: string | null, name: string, cwd: string):
 }
 
 /** What a hand-written pm2 entry runs: grun/glibc-runner, the binary `<cwd>/app` itself, or something else. */
-export function scriptRuntimeOf(proc: Pick<Pm2Proc, "execPath" | "cwd">): ScriptRuntime {
+export function scriptRuntimeOf(proc: Pick<AppProc, "execPath" | "cwd">): ScriptRuntime {
   const exec = proc.execPath;
   if (!exec) return "other";
   const real = existsSync(exec) ? realpathSync(exec) : exec;

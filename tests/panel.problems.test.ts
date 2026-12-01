@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { MonitorSnapshot, MonitorState, SnapshotSection } from "@/server/monitor/monitor.contract";
 import { observe, recordProbe } from "@/server/monitor/monitor.state";
 import { BACKUP_STALE_MS, computeProblems, type ProblemContext } from "@/server/panel/overview.problems";
-import type { Pm2Proc } from "@/server/system/pm2.termux";
+import type { AppProc } from "@/server/system/pm2.termux";
 import type { IngressRule } from "@/server/system/system.types";
 import type { BackupRun, BackupStatus } from "@/shared/backup.types";
 import type { Battery, DeviceInfo, Service } from "@/shared/panel.types";
@@ -35,7 +35,7 @@ const SVC = { state: "run", pid: 100, uptimeSec: 5000, wantUp: true, protected: 
 const svc = (name: string, o: Partial<Service> = {}): Service => ({ name, ...SVC, ...o });
 const APP = { status: "online", pid: 1, memoryMb: 10, cpu: null, restarts: 0, uptimeSec: 100, port: null } as const;
 const PM2 = { outLog: null, errLog: null, cwd: null, execPath: null, args: [], startedAtMs: null, module: false };
-const app = (name: string, o: Partial<Pm2Proc> = {}): Pm2Proc => ({ name, ...APP, ...PM2, ...o });
+const app = (name: string, o: Partial<AppProc> = {}): AppProc => ({ name, ...APP, ...PM2, ...o });
 const RUN = { id: "r1", trigger: "schedule", finishedAt: null, error: null, errorCode: null } as const;
 const run = (status: BackupRun["status"], ageMs = 0, items: BackupRun["items"] = []): BackupRun => ({
   ...RUN,
@@ -136,7 +136,7 @@ describe("computeProblems", () => {
   });
 
   test("pm2_unavailable: app kind unknown, hides service_down:pm2 and domains of pm2 apps", () => {
-    const apps: SnapshotSection<Pm2Proc[]> = {
+    const apps: SnapshotSection<AppProc[]> = {
       ok: false,
       error: "Pm2UnavailableError: service_down",
       at: NOW,

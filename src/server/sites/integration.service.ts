@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { Integration, IntegrationCheck, IntegrationCheckKey, JobParams } from "../../shared/site.types";
 import { childProcessStatus } from "../android/restriction.service";
 import { describeSetting } from "../settings.service";
-import { Pm2UnavailableError } from "../system/system.types";
+import { AppsUnavailableError } from "../system/system.types";
 import { ensureAppsJson, parseApps } from "./apps.file";
 import { ecosystemBlock, snippetCurrent, snippetOutdated } from "./ecosystem.patch";
 import { type EcosystemProbe, probeEcosystem } from "./ecosystem.probe";
@@ -86,9 +86,9 @@ async function compute(ctx: FixCtx, probe: EcosystemProbe, freshAndroid = false)
   }
   let pm2Reason: string | null = null;
   try {
-    await ctx.system.pm2.list();
+    await ctx.system.apps.list();
   } catch (e) {
-    pm2Reason = e instanceof Pm2UnavailableError ? e.reason : (e as Error).message;
+    pm2Reason = e instanceof AppsUnavailableError ? e.reason : (e as Error).message;
   }
   // runsv of pm2 is gone (0.6.3): an orphaned pm2 still answers, but nothing restarts it and `sv` cannot reach it.
   const pm2Sup = await ctx.system.runit.supervise("pm2");

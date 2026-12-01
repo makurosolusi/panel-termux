@@ -26,7 +26,7 @@ export function createTermuxSystem(): SystemAdapters {
     home: process.env.HOME || homedir(),
     net: createTermuxNet(),
     runit,
-    pm2: createTermuxPm2({ isSupervisorUp }),
+    apps: createTermuxPm2({ isSupervisorUp }),
     cloudflared: createTermuxCloudflared(),
     postgres: createTermuxPostgres(),
     device: createTermuxDevice(),

@@ -3,7 +3,7 @@ import type { App, Domain } from "../../shared/panel.types";
 import { PM2_GUARD_NAME } from "../../shared/site.types";
 import { isProbeFailure } from "../monitor/monitor.state";
 import { toApp } from "../system/pm2.termux";
-import type { IngressRule, Pm2Proc } from "../system/system.types";
+import type { AppProc, IngressRule } from "../system/system.types";
 
 /** Checks shown per domain in the heartbeat strip (PLAN/02 §3.2 `recent`). */
 export const RECENT_CHECKS = 30;
@@ -23,7 +23,7 @@ export type StoredCheck = {
  */
 export function buildDomains(
   rules: IngressRule[],
-  apps: Pick<Pm2Proc, "name" | "port" | "site">[],
+  apps: Pick<AppProc, "name" | "port" | "site">[],
   checks: StoredCheck[],
   panelPort: number | null,
 ): Domain[] {
@@ -61,7 +61,7 @@ export type SiteLink = { name: string; app: string | null; port: number };
  * entry has no env PORT (`.env` is read by its run script, E6b), so its port falls back to the site's: Aplikasi shows
  * it and its domains link to the site instead of "Layanan lain" (QA N8).
  */
-export function siteApps(procs: readonly Pm2Proc[], sites: readonly SiteLink[]): App[] {
+export function siteApps(procs: readonly AppProc[], sites: readonly SiteLink[]): App[] {
   return procs
     .filter((p) => p.name !== PM2_GUARD_NAME)
     .map((p) => {

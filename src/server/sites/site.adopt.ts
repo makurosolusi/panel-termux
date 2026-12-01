@@ -7,7 +7,7 @@ import { recordAudit } from "../audit.service";
 import { site, siteHostname } from "../db/schema";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
-import { type Pm2Proc, Pm2UnavailableError } from "../system/system.types";
+import { type AppProc, AppsUnavailableError } from "../system/system.types";
 import { candidateOf, ingressOf } from "./adopt.candidates";
 import { SITE_NAME_RE, type SiteCtx, sitePaths } from "./site.checks";
 
@@ -15,11 +15,11 @@ const bad = (code: string, message: string) => new ApiError(400, code, message);
 const conflict = (code: string, message: string, extra?: Record<string, unknown>) =>
   new ApiError(409, code, message, extra);
 
-async function procsOrBusy(ctx: SiteCtx): Promise<Pm2Proc[]> {
+async function procsOrBusy(ctx: SiteCtx): Promise<AppProc[]> {
   try {
-    return await ctx.system.pm2.procs();
+    return await ctx.system.apps.procs();
   } catch (e) {
-    if (e instanceof Pm2UnavailableError) throw conflict("pm2_not_running", `pm2 is not running (${e.reason})`);
+    if (e instanceof AppsUnavailableError) throw conflict("pm2_not_running", `pm2 is not running (${e.reason})`);
     throw e;
   }
 }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { childProcessStatus } from "@/server/android/restriction.service";
 import { deploy, job } from "@/server/db/schema";
 import type { FakeAndroid } from "@/server/system/android.fake";
-import { Pm2UnavailableError } from "@/server/system/system.types";
+import { AppsUnavailableError } from "@/server/system/system.types";
 import type { ChunkReceived, UploadState } from "@/shared/deploy.types";
 import { bin, chunks, deployHarness } from "./deploy.fixture";
 
@@ -96,15 +96,15 @@ describe("which sites count as a first deploy (setting off)", () => {
     off();
     const s = site();
     writeFileSync(join(s.dir, "app"), "x");
-    const real = h.system.pm2.procs;
-    h.system.pm2.procs = async () => {
-      throw new Pm2UnavailableError("service_down");
+    const real = h.system.apps.procs;
+    h.system.apps.procs = async () => {
+      throw new AppsUnavailableError("service_down");
     };
     try {
       const res = await start(s.name);
       expect(await errorOf(res.clone())).not.toBe(CODE);
     } finally {
-      h.system.pm2.procs = real;
+      h.system.apps.procs = real;
     }
   });
 });

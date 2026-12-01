@@ -6,7 +6,7 @@ import { recordAudit } from "../audit.service";
 import { appName } from "../deploy/deploy.steps";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
-import { type Pm2Proc, Pm2UnavailableError } from "../system/system.types";
+import { type AppProc, AppsUnavailableError } from "../system/system.types";
 import { assertEnvEntries, ENV_KEY_RE, EnvInputError, envKeys, updateEnv } from "./env.file";
 import { type JobRunner, type JobSpec, type StepDef, StepError } from "./job.runner";
 import type { SiteCtx } from "./site.checks";
@@ -28,7 +28,7 @@ export const lockedEnvKeys = (s: SiteRow): string[] =>
   s.managed ? ["PORT", ...(s.database ? ["DATABASE_URL"] : [])] : [];
 
 /** .env changed after the app's last (re)start: Bun reads .env only at start (D19, E6). */
-export function restartPending(s: SiteRow, proc: Pm2Proc | undefined): boolean {
+export function restartPending(s: SiteRow, proc: AppProc | undefined): boolean {
   const path = join(s.dir, ".env");
   if (!proc?.startedAtMs || !existsSync(path)) return false;
   return statSync(path).mtimeMs > proc.startedAtMs;
@@ -67,7 +67,7 @@ function envWriteStep(ctx: SiteCtx, s: SiteRow, set: Record<string, string>, uns
     async undo() {
       if (existed) renameSync(prev, path);
       else rmSync(path, { force: true });
-      if (await ctx.system.pm2.control(appName(s), "restart"))
+      if (await ctx.system.apps.control(appName(s), "restart"))
         log.info(`[sites] ${s.name}: old .env restored, restarted`);
     },
   };
@@ -125,10 +125,10 @@ export async function saveEnv(
   writeAtomic(path, next, { mode: ENV_MODE });
   recordAudit(ctx.db, { actorId, action: "site.env_update", target: s.name, meta });
   log.info(`[sites] env of ${s.name} saved by ${actorId} (restart pending)`);
-  const proc = await ctx.system.pm2.procs().then(
+  const proc = await ctx.system.apps.procs().then(
     (ps) => ps.find((p) => p.name === appName(s)),
     (e: unknown) => {
-      if (e instanceof Pm2UnavailableError) return undefined; // pm2 down: nothing running, nothing pending
+      if (e instanceof AppsUnavailableError) return undefined; // pm2 down: nothing running, nothing pending
       throw e;
     },
   );

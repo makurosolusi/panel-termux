@@ -3,7 +3,7 @@ import type { BackupStatus } from "../../shared/backup.types";
 import type { AlertStatus, LoadBaseline, Problem, ProblemKind } from "../../shared/monitor.types";
 import type { App, DeviceInfo, Domain, DomainHealth, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
-import type { Pm2Proc } from "../system/pm2.termux";
+import type { AppProc } from "../system/pm2.termux";
 import type { IngressRule } from "../system/system.types";
 
 /** Last result of one snapshot part; a failed refresh keeps the previous value as `stale`. `at` = epoch ms. */
@@ -15,7 +15,7 @@ export type SnapshotSection<T> =
 export type MonitorSnapshot = {
   device: SnapshotSection<DeviceInfo>;
   services: SnapshotSection<Service[]>;
-  apps: SnapshotSection<Pm2Proc[]>;
+  apps: SnapshotSection<AppProc[]>;
   ingress: SnapshotSection<IngressRule[]>;
   backup: SnapshotSection<BackupStatus>;
   security: SnapshotSection<SecurityStatus>;
@@ -49,7 +49,7 @@ export interface Monitor {
   /** Stale-while-revalidate; never waits for probes. */
   snapshot(): Promise<MonitorSnapshot>;
   /** For PLAN/03 lists (≤ 15 s stale). */
-  pm2Procs(): Promise<Pm2Proc[]>;
+  appProcs(): Promise<AppProc[]>;
   patch<K extends "services" | "apps">(section: K, item: Service | App): void;
   /** From the latest snapshot + state. */
   problems(): ProblemResult;

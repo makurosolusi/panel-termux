@@ -94,7 +94,7 @@ describe("scripts/demo-seed", () => {
   test("fake HOME matches the rows: pm2 runs toko-kopi on its port, rollback has app.prev, pm2 setup passes", async () => {
     const home = join(dir, FAKE_HOME_DIR);
     const sys = createFakeSystem({ home, offline: true }); // what boot builds for this data dir
-    expect((await sys.pm2.list()).find((a) => a.name === "toko-kopi")).toMatchObject({ status: "online" });
+    expect((await sys.apps.list()).find((a) => a.name === "toko-kopi")).toMatchObject({ status: "online" });
     expect(await sys.net.isListening(3010)).toBe(true); // deploy/restart health checks can pass
     expect(await sys.net.isListening(3011)).toBe(false); // blog was never deployed
     expect(existsSync(join(home, "sites", "toko-kopi", "app.prev"))).toBe(true);
@@ -120,7 +120,7 @@ describe("scripts/demo-seed", () => {
     expect((battery?.percent ?? 0) < warnAt && (battery?.percent ?? 0) >= BATTERY_DANGER_PERCENT).toBe(true);
     // old.contoh.test fails (502) and points at the errored kasir-lama → its problem is held behind the app's.
     const old = (await sys.cloudflared.listIngress()).find((r) => r.hostname === "old.contoh.test");
-    const procs = await sys.pm2.procs();
+    const procs = await sys.apps.procs();
     expect(procs.find((p) => p.port === old?.port)).toMatchObject({ name: "kasir-lama", status: "errored" });
     expect((await sys.cloudflared.probe("old.contoh.test")).status).toBe(502);
     const api = procs.find((p) => p.name === "demo-api");

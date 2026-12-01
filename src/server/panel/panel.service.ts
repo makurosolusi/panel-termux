@@ -27,7 +27,7 @@ import { getSetting } from "../settings.service";
 import type { JobRunner } from "../sites/job.runner";
 import { siteSecretsFor } from "../sites/site.secrets";
 import { redactLines } from "../system/log.redact";
-import { type Pm2Proc, type SystemAdapters, SystemError } from "../system/system.types";
+import { type AppProc, type SystemAdapters, SystemError } from "../system/system.types";
 import { createActionLocks } from "./action.lock";
 import { buildDomains, RECENT_CHECKS, siteApps } from "./domain.health";
 
@@ -126,7 +126,7 @@ export function createPanelService(deps: PanelDeps) {
     new Set((getSetting(deps, "panel.protected_services") ?? "").split(",").map((s) => s.trim()));
   const sites = () =>
     db.select({ name: site.name, app: site.app, database: site.database, port: site.port }).from(site).all();
-  const publicApps = (procs: Pm2Proc[], list = sites()): App[] => siteApps(procs, list);
+  const publicApps = (procs: AppProc[], list = sites()): App[] => siteApps(procs, list);
   const domains = (snap: MonitorSnapshot, apps: App[]): Domain[] =>
     buildDomains(required(snap.ingress, "ingress"), apps, lastChecksPerHost(db, RECENT_CHECKS), deps.panelPort ?? null);
 
@@ -259,7 +259,7 @@ export function createPanelService(deps: PanelDeps) {
     async controlApp(actorId: string, name: string, action: ControlAction): Promise<App> {
       if (jobs.isLocked({ kind: "app", name }))
         throw new ApiError(409, "job_running", `a site job is using ${name}; try again when it finished`);
-      const a = await withLock(`app:${name}`, () => system.pm2.control(name, action));
+      const a = await withLock(`app:${name}`, () => system.apps.control(name, action));
       if (!a) throw new ApiError(404, "not_found", `unknown app ${name}`);
       if (action !== "stop") monitor.noteIntentionalRestart({ kind: "app", name });
       recordAudit(db, { actorId, action: `app.${action}`, target: name });
@@ -278,7 +278,7 @@ export function createPanelService(deps: PanelDeps) {
 
     async appLog(name: string, stream: LogStream, lines: number, after?: string) {
       const cur = after === undefined ? null : decodeCursor(after);
-      const raw = await system.pm2.readLog(name, stream, cur?.window ?? lines);
+      const raw = await system.apps.readLog(name, stream, cur?.window ?? lines);
       if (!raw) throw new ApiError(404, "not_found", `unknown app ${name}`);
       return logChunk(raw, cur?.window ?? lines, cur, siteSecretsFor(db, name), stream);
     },
@@ -286,7 +286,7 @@ export function createPanelService(deps: PanelDeps) {
     /** Redacted log file for download (audited `log.download`); `stream` set = pm2 app, else runit service. */
     async logFile(actorId: string, name: string, stream?: LogStream): Promise<{ filename: string; text: string }> {
       const raw = stream
-        ? await system.pm2.readLog(name, stream, DOWNLOAD_LINES)
+        ? await system.apps.readLog(name, stream, DOWNLOAD_LINES)
         : await system.runit.readLog(name, DOWNLOAD_LINES);
       if (!raw) throw new ApiError(404, "not_found", `unknown ${stream ? "app" : "service"} ${name}`);
       const { lines } = redactLines(raw, stream ? siteSecretsFor(db, name) : []);

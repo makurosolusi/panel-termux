@@ -4,7 +4,7 @@ import { missingFromPm2, type Site } from "../../shared/site.types";
 import type { Db } from "../db/client";
 import { deploy, type site, siteHostname, user } from "../db/schema";
 import { appName } from "../deploy/deploy.steps";
-import type { Pm2Proc } from "../system/system.types";
+import type { AppProc } from "../system/system.types";
 
 /** Latest deploy (+ actor name) per site in ONE query: row_number() over the (site_name, at) index. */
 function lastDeploys(db: Db, names: string[]) {
@@ -36,7 +36,7 @@ function lastDeploys(db: Db, names: string[]) {
 }
 
 /** API view of site rows with hostnames, pm2 status (null procs → "unknown") and the last deploy. */
-export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: Pm2Proc[] | null): Site[] {
+export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: AppProc[] | null): Site[] {
   if (rows.length === 0) return [];
   const names = rows.map((s) => s.name);
   const hosts = db.select().from(siteHostname).where(inArray(siteHostname.siteName, names)).all();

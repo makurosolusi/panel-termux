@@ -68,7 +68,7 @@ export function portRange({ db }: SiteCtx): [number, number] {
 
 /** Ports taken by sites, ingress rules, pm2 apps, apps.json entries and the panel (not counting live listeners). */
 export async function usedPorts(ctx: SiteCtx): Promise<Set<number>> {
-  const [ingress, apps] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.pm2.list()]);
+  const [ingress, apps] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.apps.list()]);
   const used = new Set<number>(
     ctx.db
       .select({ port: site.port })
@@ -157,7 +157,7 @@ export async function checkSite(
     else if (name === PM2_GUARD_NAME) add("name", "name_reserved", { name });
     else {
       const sites = ctx.db.select({ name: site.name, app: site.app }).from(site).all();
-      const pm2 = (await ctx.system.pm2.list()).map((a) => a.name);
+      const pm2 = (await ctx.system.apps.list()).map((a) => a.name);
       const taken = [...sites.flatMap((s) => [s.name, s.app]), ...pm2, ...appNames(readTextOrNull(paths.appsJson))];
       const leftover = leftoverJob(ctx.db, name);
       if (taken.includes(name)) add("name", "name_taken", { name });

@@ -3,7 +3,7 @@
 // restarts, still true after a settle window.
 import type { HealthExpect, JobParams } from "../../shared/site.types";
 import { StepError, type StepOutcome } from "../sites/job.step";
-import type { NetAdapter, Pm2Adapter } from "../system/system.types";
+import type { AppsAdapter, NetAdapter } from "../system/system.types";
 
 /** Probe cadence; tests shrink it. */
 export type HealthTiming = { pollMs: number; pm2EveryMs: number; settleMs: number; probeTimeoutMs: number };
@@ -36,14 +36,14 @@ export const passes = (code: number | null, expect: HealthExpect): boolean =>
   code !== null && (expect === "lt500" ? code < HTTP_SERVER_ERROR : code >= HTTP_OK_MIN && code < HTTP_REDIRECT_END);
 
 /** pm2 pid/restarts of `app` now (one jlist); null when pm2 has no such app. */
-export async function baselineOf(pm2: Pm2Adapter, app: string): Promise<HealthBaseline | null> {
+export async function baselineOf(pm2: AppsAdapter, app: string): Promise<HealthBaseline | null> {
   const p = (await pm2.procs()).find((a) => a.name === app);
   return p ? { pid: validPid(p.pid) ? p.pid : null, restarts: p.restarts } : null;
 }
 
 /** Waits until `t` is healthy; returns `healthy {status, ms, path, seconds}` or throws a coded StepError. */
 export async function waitHealthy(
-  sys: { pm2: Pm2Adapter; net: NetAdapter },
+  sys: { apps: AppsAdapter; net: NetAdapter },
   t: HealthTarget,
   baseline: HealthBaseline | null,
   timing: HealthTiming = HEALTH_TIMING,
@@ -66,7 +66,7 @@ export async function waitHealthy(
   };
   /** One jlist: errored → app_errored; pid lost/changed or new restarts → app_no_pid/app_unstable. */
   const confirm = async (requirePid: boolean) => {
-    const p = (await sys.pm2.procs()).find((a) => a.name === t.app);
+    const p = (await sys.apps.procs()).find((a) => a.name === t.app);
     if (!p) throw new StepError("app_no_pid", name, `pm2 no longer lists ${t.app}`);
     if (p.status === "errored") throw new StepError("app_errored", name, `pm2 reports ${t.app} errored`);
     if (p.restarts > base.restarts) {

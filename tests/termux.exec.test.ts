@@ -8,7 +8,7 @@ import { httpStatus } from "@/server/system/net.termux";
 import { createTermuxPm2 } from "@/server/system/pm2.termux";
 import { createTermuxPostgres } from "@/server/system/postgres.termux";
 import { createTermuxRunit } from "@/server/system/runit.termux";
-import { Pm2UnavailableError } from "@/server/system/system.types";
+import { AppsUnavailableError } from "@/server/system/system.types";
 
 const prefix = mkdtempSync(join(tmpdir(), "panel-prefix-"));
 const bin = join(prefix, "bin");
@@ -87,7 +87,7 @@ describe("termux adapters with fake tools", () => {
     const reasonOf = (p: Promise<unknown>) =>
       p.then(
         () => "resolved",
-        (e) => (e instanceof Pm2UnavailableError ? e.reason : String(e)),
+        (e) => (e instanceof AppsUnavailableError ? e.reason : String(e)),
       );
 
     test("runit pm2 down → service_down for every method, CLI never spawned", async () => {
@@ -98,7 +98,7 @@ describe("termux adapters with fake tools", () => {
       expect(await reasonOf(pm2.control("a", "restart"))).toBe("service_down");
       expect(await reasonOf(pm2.readLog("a", "out", 5))).toBe("service_down");
       expect(await reasonOf(pm2.remove("a"))).toBe("service_down");
-      expect(await reasonOf(pm2.startFromEcosystem("/x/ecosystem.config.js", "a"))).toBe("service_down");
+      expect(await reasonOf(pm2.load("/x/ecosystem.config.js", "a"))).toBe("service_down");
       expect(called()).toBe("");
     });
 

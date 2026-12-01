@@ -13,7 +13,7 @@ import {
   type FakeOptions,
   fakeEcosystem,
 } from "@/server/system/system.fake";
-import { DnsRecordExistsError, DnsWrongZoneError, Pm2UnavailableError } from "@/server/system/system.types";
+import { AppsUnavailableError, DnsRecordExistsError, DnsWrongZoneError } from "@/server/system/system.types";
 
 const root = mkdtempSync(join(tmpdir(), "panel-fake-test-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -23,13 +23,13 @@ const fake = (opts: FakeOptions = {}) => createFakeSystem({ home: join(root, `h$
 const reasonOf = (p: Promise<unknown>) =>
   p.then(
     () => "resolved",
-    (e) => (e instanceof Pm2UnavailableError ? e.reason : String(e)),
+    (e) => (e instanceof AppsUnavailableError ? e.reason : String(e)),
   );
 
 describe("default fake (Android-like data)", () => {
   test("apps: modules flagged, cpu null, cwd in sandbox, glibc app, app without binary, errored app", async () => {
     const sys = fake();
-    const procs = await sys.pm2.procs();
+    const procs = await sys.apps.procs();
     const by = (name: string) => procs.find((p) => p.name === name);
     expect(procs.every((p) => p.cpu === null)).toBe(true);
     expect(by("pm2-guard")).toMatchObject({ module: true, args: ["infinity"] });
@@ -40,7 +40,7 @@ describe("default fake (Android-like data)", () => {
     expect(grun?.cwd?.startsWith(sys.home)).toBe(true);
     expect(existsSync(join(grun?.cwd ?? "", "app"))).toBe(true);
     expect(existsSync(by("demo-api")?.execPath ?? "")).toBe(false);
-    expect((await sys.pm2.list()).find((a) => a.name === "makuro-solusi")).not.toHaveProperty("cwd");
+    expect((await sys.apps.list()).find((a) => a.name === "makuro-solusi")).not.toHaveProperty("cwd");
   });
 
   test("device load is Android-like, a domain fails, postgres up", async () => {
@@ -64,30 +64,30 @@ describe("default fake (Android-like data)", () => {
 describe("pm2 behaviours (PLAN/03 C18)", () => {
   test("supervisorDown: every pm2 call throws service_down until runit pm2 starts", async () => {
     const sys = fake({ supervisorDown: true });
-    expect(await reasonOf(sys.pm2.list())).toBe("service_down");
-    expect(await reasonOf(sys.pm2.control("adminneo", "restart"))).toBe("service_down");
-    expect(await reasonOf(sys.pm2.startFromEcosystem("/x", "shop"))).toBe("service_down");
+    expect(await reasonOf(sys.apps.list())).toBe("service_down");
+    expect(await reasonOf(sys.apps.control("adminneo", "restart"))).toBe("service_down");
+    expect(await reasonOf(sys.apps.load("/x", "shop"))).toBe("service_down");
     expect((await sys.runit.control("pm2", "start"))?.state).toBe("run");
-    expect((await sys.pm2.list()).length).toBeGreaterThan(0);
+    expect((await sys.apps.list()).length).toBeGreaterThan(0);
   });
 
   test("stopping runit pm2 makes pm2 unavailable", async () => {
     const sys = fake();
     await sys.runit.control("pm2", "stop");
-    expect(await reasonOf(sys.pm2.readLog("adminneo", "out", 5))).toBe("service_down");
+    expect(await reasonOf(sys.apps.readLog("adminneo", "out", 5))).toBe("service_down");
   });
 
   test("exitsOnZeroAppsAtStart: runit pm2 stays down when only modules are left", async () => {
     const sys = fake({ exitsOnZeroAppsAtStart: true });
-    for (const a of await sys.pm2.list()) if (!a.module) await sys.pm2.remove(a.name);
+    for (const a of await sys.apps.list()) if (!a.module) await sys.apps.remove(a.name);
     await sys.runit.control("pm2", "restart");
     expect((await sys.runit.supervise("pm2"))?.state).toBe("down");
-    expect(await reasonOf(sys.pm2.list())).toBe("service_down");
+    expect(await reasonOf(sys.apps.list())).toBe("service_down");
   });
 
   test("onlineWithoutPid: restarted app is online without a pid", async () => {
     const sys = fake({ onlineWithoutPid: true });
-    expect(await sys.pm2.control("adminneo", "restart")).toMatchObject({ status: "online", pid: null });
+    expect(await sys.apps.control("adminneo", "restart")).toMatchObject({ status: "online", pid: null });
   });
 
   test("runtimeExitsOnMissingNativeScript: loads the real ecosystem; a missing script kills the runtime", async () => {
@@ -97,21 +97,21 @@ describe("pm2 behaviours (PLAN/03 C18)", () => {
     writeFileSync(join(sites, "shop.run"), "#!/bin/sh\n");
     const entry = (name: string, script: string) => ({ name, cwd: sites, script, env: { PORT: "3010" } });
     writeFileSync(join(sites, "apps.json"), JSON.stringify([entry("shop", "./shop.run")]));
-    expect(await sys.pm2.startFromEcosystem(eco, "shop")).toMatchObject({ name: "shop", status: "online", port: 3010 });
-    expect((await sys.pm2.procs()).find((p) => p.name === "shop")?.execPath).toBe(join(sites, "shop.run"));
-    expect(await sys.pm2.startFromEcosystem(eco, "absent")).toBeNull();
+    expect(await sys.apps.load(eco, "shop")).toMatchObject({ name: "shop", status: "online", port: 3010 });
+    expect((await sys.apps.procs()).find((p) => p.name === "shop")?.execPath).toBe(join(sites, "shop.run"));
+    expect(await sys.apps.load(eco, "absent")).toBeNull();
 
     // The shipped template skips an entry whose script is missing (B18): no crash, the app is just not loaded.
     writeFileSync(join(sites, "apps.json"), JSON.stringify([entry("shop", "./shop.run"), entry("blog", "./run")]));
-    expect(await sys.pm2.startFromEcosystem(eco, "blog")).toBeNull();
+    expect(await sys.apps.load(eco, "blog")).toBeNull();
     expect((await sys.runit.supervise("pm2"))?.state).toBe("run");
 
     // An old ecosystem that spreads apps.json unfiltered kills the runtime (E1).
     writeFileSync(eco, 'module.exports = { apps: [...require("./apps.json")] };\n');
-    expect(await reasonOf(sys.pm2.startFromEcosystem(eco, "blog"))).toBe("service_down");
+    expect(await reasonOf(sys.apps.load(eco, "blog"))).toBe("service_down");
     expect((await sys.runit.supervise("pm2"))?.state).toBe("down");
     await sys.runit.control("pm2", "start");
-    expect((await sys.pm2.list()).every((a) => a.status !== "online")).toBe(true);
+    expect((await sys.apps.list()).every((a) => a.status !== "online")).toBe(true);
   });
 });
 
@@ -135,9 +135,9 @@ describe("demo-ready fake (W9)", () => {
     expect(await sys.net.isListening(3006)).toBe(true); // adminneo online
     expect(await sys.net.httpStatus(3006, "/")).toBe(200);
     expect(await sys.net.isListening(3008)).toBe(false); // kasir-lama errored
-    await sys.pm2.control("adminneo", "stop");
+    await sys.apps.control("adminneo", "stop");
     expect(await sys.net.isListening(3006)).toBe(false);
-    await sys.pm2.control("adminneo", "start");
+    await sys.apps.control("adminneo", "start");
     expect(await sys.net.isListening(3006)).toBe(true);
   });
 
@@ -149,10 +149,10 @@ describe("demo-ready fake (W9)", () => {
     writeFileSync(join(dir, ".env"), "TZ=Asia/Jakarta\nPORT=3012\n");
     writeFileSync(join(sites, "apps.json"), JSON.stringify([{ name: "kedai", cwd: dir, script: "./run" }]));
     expect(await sys.net.isListening(3012)).toBe(false);
-    const a = await sys.pm2.startFromEcosystem(join(sites, "ecosystem.config.js"), "kedai");
+    const a = await sys.apps.load(join(sites, "ecosystem.config.js"), "kedai");
     expect(a).toMatchObject({ name: "kedai", status: "online", port: null });
     expect(await sys.net.isListening(3012)).toBe(true);
-    expect((await sys.pm2.procs()).find((p) => p.name === "kedai")).not.toHaveProperty("listen");
+    expect((await sys.apps.procs()).find((p) => p.name === "kedai")).not.toHaveProperty("listen");
   });
 
   test("runnable apps.json entries are online at start (pm2-runtime boot); missing binaries are not", async () => {
@@ -164,7 +164,7 @@ describe("demo-ready fake (W9)", () => {
     const entries = ["toko", "kosong"].map((name) => ({ name, cwd: join(sites, name), script: "./run" }));
     writeFileSync(join(sites, "apps.json"), JSON.stringify(entries));
     const sys = createFakeSystem({ home });
-    const names = (await sys.pm2.list()).map((a) => a.name);
+    const names = (await sys.apps.list()).map((a) => a.name);
     expect(names).toContain("toko");
     expect(names).not.toContain("kosong");
     expect(await sys.net.isListening(3010)).toBe(true);
@@ -264,10 +264,10 @@ describe("runit pm2 for the checked restart (PLAN/06 F4, F10)", () => {
 
   test("restart of runit pm2 gives online apps new pids; pm2LostOnRestart apps do not come back", async () => {
     const sys = fake({ pm2LostOnRestart: ["adminneo"] });
-    const before = await sys.pm2.list();
+    const before = await sys.apps.list();
     const pidOf = (list: typeof before, name: string) => list.find((a) => a.name === name)?.pid;
     await sys.runit.control("pm2", "restart");
-    const after = await sys.pm2.list();
+    const after = await sys.apps.list();
     expect(after.map((a) => a.name)).not.toContain("adminneo");
     expect(pidOf(after, "makuro-solusi")).toEqual(expect.any(Number));
     expect(pidOf(after, "makuro-solusi")).not.toBe(pidOf(before, "makuro-solusi"));
@@ -280,7 +280,7 @@ describe("runit pm2 for the checked restart (PLAN/06 F4, F10)", () => {
     writeFileSync(join(home, FAKE_SCENARIO_FILE), JSON.stringify({ pm2LostOnRestart: ["makuro-solusi"] }));
     const sys = createFakeSystem({ home });
     await sys.runit.control("pm2", "restart");
-    expect((await sys.pm2.list()).map((a) => a.name)).not.toContain("makuro-solusi");
+    expect((await sys.apps.list()).map((a) => a.name)).not.toContain("makuro-solusi");
   });
 
   test("control(start, removeDown) deletes the sandbox down file; plain start keeps it", async () => {

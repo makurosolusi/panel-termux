@@ -116,13 +116,8 @@ describe.skipIf(!node)("integration fixes API (fake poco)", () => {
 
   test("apply ecosystem: original bytes + block, mode kept, backup, no pm2 call, audit without content", async () => {
     const before = await pids();
-    const pm2 = h.system.pm2;
-    const spies = [
-      spyOn(pm2, "control"),
-      spyOn(pm2, "remove"),
-      spyOn(pm2, "startFromEcosystem"),
-      spyOn(h.system.runit, "control"),
-    ];
+    const pm2 = h.system.apps;
+    const spies = [spyOn(pm2, "control"), spyOn(pm2, "remove"), spyOn(pm2, "load"), spyOn(h.system.runit, "control")];
     let r: FixResult;
     try {
       r = await apply("ecosystem_block");

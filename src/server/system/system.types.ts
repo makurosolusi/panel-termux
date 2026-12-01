@@ -33,17 +33,17 @@ export type ProbeResult = { status: number | null; ms: number | null };
 export class SystemError extends Error {}
 
 /** Why pm2 cannot be asked: runit service `pm2` not `run`, or no live daemon socket. */
-export type Pm2UnavailableReason = "service_down" | "no_daemon";
+export type AppsUnavailableReason = "service_down" | "no_daemon";
 
 /** Thrown by the pm2 adapter instead of invoking the CLI (which would spawn a stray daemon, DECISIONS B14). */
-export class Pm2UnavailableError extends SystemError {
-  constructor(readonly reason: Pm2UnavailableReason) {
+export class AppsUnavailableError extends SystemError {
+  constructor(readonly reason: AppsUnavailableReason) {
     super(`pm2 unavailable: ${reason}`);
   }
 }
 
 /** pm2 process with internal fields (log paths, cwd, script); never sent to clients as-is. */
-export type Pm2Proc = App & {
+export type AppProc = App & {
   outLog: string | null;
   errLog: string | null;
   /** `pm_cwd` */
@@ -66,19 +66,19 @@ export interface RunitAdapter {
 }
 
 /**
- * pm2 apps. `control`/`readLog` return null for an unknown app. Every method throws Pm2UnavailableError when
+ * pm2 apps. `control`/`readLog` return null for an unknown app. Every method throws AppsUnavailableError when
  * pm2 is not running, without invoking the pm2 CLI.
  */
-export interface Pm2Adapter {
+export interface AppsAdapter {
   list(): Promise<App[]>;
   /** Same processes with internal fields (cwd, script, log paths) for server-side checks. */
-  procs(): Promise<Pm2Proc[]>;
+  procs(): Promise<AppProc[]>;
   control(name: string, action: ControlAction): Promise<App | null>;
   readLog(name: string, stream: LogStream, lines: number): Promise<string[] | null>;
   /** `pm2 delete <name>`; false when pm2 has no such process. */
   remove(name: string): Promise<boolean>;
   /** `pm2 start <ecosystem> --only <name>`: (re)loads the app from the ecosystem file; null if it is still absent. */
-  startFromEcosystem(ecosystem: string, name: string): Promise<App | null>;
+  load(ecosystem: string, name: string): Promise<App | null>;
 }
 
 /** Thrown by `routeDns` when cloudflared created/found the CNAME under another name (cert.pem of another zone). */
@@ -182,7 +182,7 @@ export type SystemAdapters = {
   prefix?: string;
   net: NetAdapter;
   runit: RunitAdapter;
-  pm2: Pm2Adapter;
+  apps: AppsAdapter;
   cloudflared: CloudflaredAdapter;
   postgres: PostgresAdapter;
   device: DeviceAdapter;

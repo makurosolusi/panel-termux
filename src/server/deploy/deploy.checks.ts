@@ -9,7 +9,7 @@ import { deploy } from "../db/schema";
 import { ApiError } from "../routes/http.error";
 import { envText } from "../sites/env.file";
 import { writeAtomic } from "../sites/site.files";
-import { Pm2UnavailableError, type SystemAdapters } from "../system/system.types";
+import { AppsUnavailableError, type SystemAdapters } from "../system/system.types";
 import { appName, type SiteRow } from "./deploy.steps";
 import { scriptRuntimeOf } from "./run.script";
 
@@ -22,12 +22,12 @@ const SITE_SPACE_MARGIN = 100 * 1000 * 1000;
  */
 export async function scriptRuntime(system: SystemAdapters, s: SiteRow): Promise<ScriptRuntime | null> {
   try {
-    const procs = await system.pm2.procs();
+    const procs = await system.apps.procs();
     if (s.managed) return null;
     const p = procs.find((a) => a.name === appName(s));
     return p ? scriptRuntimeOf(p) : null;
   } catch (e) {
-    if (e instanceof Pm2UnavailableError) throw new ApiError(409, "pm2_not_running", e.message);
+    if (e instanceof AppsUnavailableError) throw new ApiError(409, "pm2_not_running", e.message);
     throw e;
   }
 }

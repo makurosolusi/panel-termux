@@ -15,7 +15,7 @@ import { createSnapshotCache } from "@/server/monitor/monitor.snapshot";
 import type { ProblemContext } from "@/server/panel/overview.problems";
 import { getSetting, setSettings } from "@/server/settings.service";
 import { createFakeSystem } from "@/server/system/system.fake";
-import type { IngressRule, Pm2Proc } from "@/server/system/system.types";
+import type { AppProc, IngressRule } from "@/server/system/system.types";
 import type { BackupStatus } from "@/shared/backup.types";
 import type { DeviceInfo, Service } from "@/shared/panel.types";
 import type { SecurityStatus } from "@/shared/security.types";
@@ -95,7 +95,7 @@ function fakeClock() {
 function samplerHarness(o: { probeStatus?: number | null; online?: boolean } = {}) {
   const clock = fakeClock();
   const state = newState();
-  let apps: Pm2Proc[] = [{ name: "blog", status: "online", restarts: 0, port: 3001 } as Pm2Proc];
+  let apps: AppProc[] = [{ name: "blog", status: "online", restarts: 0, port: 3001 } as AppProc];
   const rules: IngressRule[] = [
     { hostname: "blog.example.test", service: "http://127.0.0.1:3001", port: 3001 },
     { hostname: "*.example.test", service: "http://127.0.0.1:3001", port: 3001 },
@@ -150,7 +150,7 @@ function samplerHarness(o: { probeStatus?: number | null; online?: boolean } = {
     state,
     ticks,
     calls,
-    setApps: (a: Pm2Proc[]) => {
+    setApps: (a: AppProc[]) => {
       apps = a;
     },
     setInterval: (s: number) => {
@@ -232,7 +232,7 @@ describe("sampler", () => {
   test("observe runs before computeProblems: 3 pm2 restarts within 10 min = app_crash_loop", async () => {
     const h = samplerHarness();
     for (const restarts of [0, 1, 2, 3]) {
-      h.setApps([{ name: "blog", status: "online", restarts, port: 3001 } as Pm2Proc]);
+      h.setApps([{ name: "blog", status: "online", restarts, port: 3001 } as AppProc]);
       h.clock.advance(60_000);
       await h.sampler.tick();
     }
@@ -353,7 +353,7 @@ describe("monitor service", () => {
     const notice = createAlertStore(h.db).closedSince(0);
     expect(notice).toMatchObject([{ code: "panel_restarted_unexpectedly", notifiedState: null }]);
     expect(historyPage(h.db, { page: 1, pageSize: 20, offset: 0 }).total).toBe(open.length);
-    const procs = await h.monitor.pm2Procs();
+    const procs = await h.monitor.appProcs();
     expect(procs.length).toBeGreaterThan(0);
     const sampleRows = h.db.$client.query("SELECT count(*) AS n FROM metric_sample").get() as { n: number };
     expect(sampleRows.n).toBe(1);
@@ -365,11 +365,11 @@ describe("monitor service", () => {
     for (const intentional of [false, true]) {
       const h = monitorHarness();
       await h.monitor.tick();
-      const app = (await h.monitor.pm2Procs()).find((a) => a.status === "online");
+      const app = (await h.monitor.appProcs()).find((a) => a.status === "online");
       if (!app) throw new Error("fake system has no online app");
       for (let i = 0; i < 3; i++) {
         if (intentional) h.monitor.noteIntentionalRestart({ kind: "app", name: app.name });
-        await h.deps.system.pm2.control(app.name, "restart");
+        await h.deps.system.apps.control(app.name, "restart");
         h.clock.advance(60_000);
         await h.monitor.tick();
       }

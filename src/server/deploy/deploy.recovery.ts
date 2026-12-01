@@ -114,16 +114,16 @@ export function cleanupSteps(
     irreversible: true,
     async run() {
       const name = appName(s);
-      const known = await pm2Call(async () => (await ctx.system.pm2.list()).some((a) => a.name === name));
+      const known = await pm2Call(async () => (await ctx.system.apps.list()).some((a) => a.name === name));
       if (existsSync(binsOf(s).app)) {
         st.restarted = true;
         const out = await restartApp(ctx, s, st.appsWrite === "apps_migrated");
-        st.baseline = await pm2Call(() => baselineOf(ctx.system.pm2, name));
+        st.baseline = await pm2Call(() => baselineOf(ctx.system.apps, name));
         return out;
       }
       if (!known) return skip("app_not_deployed");
-      if (s.managed) await pm2Call(() => ctx.system.pm2.remove(name));
-      else await pm2Call(() => ctx.system.pm2.control(name, "stop"));
+      if (s.managed) await pm2Call(() => ctx.system.apps.remove(name));
+      else await pm2Call(() => ctx.system.apps.control(name, "stop"));
       return { code: "app_removed", params: { name } };
     },
   };

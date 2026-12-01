@@ -5,7 +5,7 @@ import type { App, DeviceInfo, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
 import { log } from "../log.service";
 import { KeyMismatchError } from "../settings.service";
-import { type IngressRule, type Pm2Proc, Pm2UnavailableError } from "../system/system.types";
+import { type AppProc, AppsUnavailableError, type IngressRule } from "../system/system.types";
 import type { MonitorSnapshot, SnapshotSection } from "./monitor.contract";
 
 /** Section name of MonitorSnapshot. */
@@ -15,7 +15,7 @@ export type SectionName = keyof MonitorSnapshot;
 export type SnapshotSources = {
   device: () => Promise<DeviceInfo>;
   services: () => Promise<Service[]>;
-  apps: () => Promise<Pm2Proc[]>;
+  apps: () => Promise<AppProc[]>;
   ingress: () => Promise<IngressRule[]>;
   backup: () => BackupStatus | Promise<BackupStatus>;
   security: () => SecurityStatus | Promise<SecurityStatus>;
@@ -43,14 +43,14 @@ const NAMES = Object.keys(SECTION_TTL_MS) as SectionName[];
  * rule) and the data-key failure its class name (`KeyMismatchError`, read by the key_mismatch rule).
  */
 export function sectionError(e: unknown): string {
-  if (e instanceof Pm2UnavailableError) return `Pm2UnavailableError: ${e.reason}`;
+  if (e instanceof AppsUnavailableError) return `Pm2UnavailableError: ${e.reason}`; // wire text (snapshot.apps.error), parsed by panel.service; renamed with the pm2_unavailable code in W1
   if (e instanceof KeyMismatchError) return `KeyMismatchError: ${e.message}`;
   return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
 }
 
 type Entry = {
   section: SnapshotSection<unknown>;
-  /** The error object behind a failed section (pm2Procs rethrows it). */
+  /** The error object behind a failed section (appProcs rethrows it). */
   cause: unknown;
   /** End of the last refresh attempt (ok or failed); the TTL counts from here. */
   triedAt: number | null;
@@ -129,12 +129,12 @@ export function createSnapshotCache(sources: SnapshotSources, now: () => number 
       return current();
     },
 
-    /** pm2 processes (≤ 15 s old); throws the adapter's error (e.g. Pm2UnavailableError) when none can be shown. */
-    async pm2Procs(): Promise<Pm2Proc[]> {
+    /** pm2 processes (≤ 15 s old); throws the adapter's error (e.g. AppsUnavailableError) when none can be shown. */
+    async appProcs(): Promise<AppProc[]> {
       await read("apps");
       const e = entry("apps");
-      if (e.section.ok) return e.section.value as Pm2Proc[];
-      if (e.section.stale) return e.section.stale as Pm2Proc[];
+      if (e.section.ok) return e.section.value as AppProc[];
+      if (e.section.stale) return e.section.stale as AppProc[];
       throw e.cause instanceof Error ? e.cause : new Error(e.section.error);
     },
 

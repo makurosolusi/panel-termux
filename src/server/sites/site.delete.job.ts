@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { site } from "../db/schema";
 import { appName } from "../deploy/deploy.steps";
 import { log } from "../log.service";
-import { Pm2UnavailableError } from "../system/system.types";
+import { AppsUnavailableError } from "../system/system.types";
 import { removeIngressRule } from "./ingress.editor";
 import { type JobSpec, type StepDef, StepError } from "./job.runner";
 import type { HostRow, JobCtx, SiteRow } from "./site.jobs";
@@ -53,12 +53,12 @@ export function deleteSiteJob(ctx: JobCtx, actorId: string, s: SiteRow, hosts: H
     ),
     managedOnly("app_remove", s, "app", async () => {
       try {
-        const removed = await ctx.system.pm2.remove(appName(s));
+        const removed = await ctx.system.apps.remove(appName(s));
         return removed
           ? { code: "app_removed", params: { name: appName(s) } }
           : { code: "app_not_deployed", skipped: true };
       } catch (e) {
-        if (e instanceof Pm2UnavailableError) throw new StepError("pm2_not_running", { reason: e.reason });
+        if (e instanceof AppsUnavailableError) throw new StepError("pm2_not_running", { reason: e.reason });
         throw new StepError("pm2_failed", {}, (e as Error).message);
       }
     }),

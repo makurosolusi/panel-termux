@@ -2,7 +2,7 @@ import { CHUNK_SHA_HEADER, DEPLOY_CHUNK_SIZE } from "../../shared/deploy.types";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import type { DeployService } from "../deploy/deploy.service";
-import { Pm2UnavailableError } from "../system/system.types";
+import { AppsUnavailableError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 import { panelOnError } from "./panel.routes";
 
@@ -21,7 +21,7 @@ type ErrorCtx = Parameters<typeof panelOnError>[0];
 function deployOnError(ctx: ErrorCtx) {
   const { error, status } = ctx;
   if (error instanceof ApiError) return status(error.status, error.body);
-  if (error instanceof Pm2UnavailableError) {
+  if (error instanceof AppsUnavailableError) {
     return status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: error.message, reason: error.reason });
   }
   return panelOnError(ctx);

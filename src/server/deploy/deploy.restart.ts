@@ -9,7 +9,7 @@ import { errMsg, type StepDef, StepError, type StepOutcome } from "../sites/job.
 import { type SiteCtx, sitePaths } from "../sites/site.checks";
 import { siteSecretsFor } from "../sites/site.secrets";
 import { redactLines } from "../system/log.redact";
-import { Pm2UnavailableError, SystemError } from "../system/system.types";
+import { AppsUnavailableError, SystemError } from "../system/system.types";
 import { appName, binsOf, type DeployState, type SiteRow } from "./deploy.steps";
 import { baselineOf, type HealthTiming, waitHealthy } from "./health.check";
 
@@ -20,7 +20,7 @@ export async function pm2Call<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof Pm2UnavailableError) throw new StepError("pm2_not_running", {}, e.message);
+    if (e instanceof AppsUnavailableError) throw new StepError("pm2_not_running", {}, e.message);
     if (e instanceof SystemError) throw new StepError("pm2_failed", {}, e.message);
     throw e;
   }
@@ -33,17 +33,17 @@ export async function pm2Call<T>(fn: () => Promise<T>): Promise<T> {
  */
 export async function restartApp(ctx: SiteCtx, s: SiteRow, reload: boolean): Promise<StepOutcome> {
   const name = appName(s);
-  const pm2 = ctx.system.pm2;
+  const pm2 = ctx.system.apps;
   return pm2Call(async () => {
     const known = (await pm2.list()).some((a) => a.name === name);
     if (s.managed && (reload || !known)) {
       if (known) await pm2.remove(name);
-      const a = await pm2.startFromEcosystem(sitePaths(ctx).ecosystem, name);
+      const a = await pm2.load(sitePaths(ctx).ecosystem, name);
       if (!a) throw new StepError("app_not_loaded", { name }, `ecosystem.config.js did not load ${name}`);
       return { code: "app_started", params: { name } };
     }
     if (!known) {
-      if (!(await pm2.startFromEcosystem(sitePaths(ctx).ecosystem, name)))
+      if (!(await pm2.load(sitePaths(ctx).ecosystem, name)))
         throw new StepError("app_not_in_ecosystem", { name }, `ecosystem.config.js has no app ${name}`);
       return { code: "app_started", params: { name } };
     }
@@ -58,7 +58,7 @@ export const appRestartStep = (ctx: SiteCtx, s: SiteRow, st: DeployState): StepD
   async run() {
     st.restarted = true;
     const out = await restartApp(ctx, s, st.appsWrite === "apps_migrated");
-    st.baseline = await pm2Call(() => baselineOf(ctx.system.pm2, appName(s)));
+    st.baseline = await pm2Call(() => baselineOf(ctx.system.apps, appName(s)));
     return out;
   },
 });
@@ -71,14 +71,14 @@ export async function revertApp(ctx: SiteCtx, s: SiteRow, st: DeployState): Prom
   if (!st.restarted) return null;
   const name = appName(s);
   if (existsSync(binsOf(s).app)) return (await restartApp(ctx, s, st.appsWrite === "apps_migrated")).code;
-  if (s.managed) return (await pm2Call(() => ctx.system.pm2.remove(name))) ? "app_removed" : null;
-  return (await pm2Call(() => ctx.system.pm2.control(name, "stop"))) ? "app_stopped" : null;
+  if (s.managed) return (await pm2Call(() => ctx.system.apps.remove(name))) ? "app_removed" : null;
+  return (await pm2Call(() => ctx.system.apps.control(name, "stop"))) ? "app_stopped" : null;
 }
 
 /** Writes the last stderr lines of the app (redacted) to the panel log, so a failed health check can be diagnosed. */
 async function logStderrTail(ctx: SiteCtx, s: SiteRow): Promise<void> {
   try {
-    const lines = await ctx.system.pm2.readLog(appName(s), "err", STDERR_TAIL_LINES);
+    const lines = await ctx.system.apps.readLog(appName(s), "err", STDERR_TAIL_LINES);
     if (!lines?.length) return;
     const r = redactLines(lines, siteSecretsFor(ctx.db, appName(s)));
     log.warn(`[deploy] ${s.name}: stderr of ${appName(s)} (${r.redacted} masked):\n${r.lines.join("\n")}`);

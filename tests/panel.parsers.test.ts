@@ -6,7 +6,7 @@ import { buildDomains, siteApps } from "@/server/panel/domain.health";
 import { parseIngress } from "@/server/system/cloudflared.termux";
 import { parseBattery, parseMeminfo } from "@/server/system/device.termux";
 import { tailFile } from "@/server/system/file.tail";
-import { type Pm2Proc, parsePm2Jlist, portFromArgs, toApp } from "@/server/system/pm2.termux";
+import { type AppProc, parsePm2Jlist, portFromArgs, toApp } from "@/server/system/pm2.termux";
 import { parsePsqlDatabases } from "@/server/system/postgres.termux";
 import { parseSuperviseStat, parseSvStatus } from "@/server/system/runit.termux";
 
@@ -131,7 +131,7 @@ describe("parsePm2Jlist", () => {
 
   test("toApp drops internal fields", () => {
     const [a] = parsePm2Jlist(jlist, NOW);
-    expect(Object.keys(toApp(a as Pm2Proc)).sort()).toEqual(
+    expect(Object.keys(toApp(a as AppProc)).sort()).toEqual(
       ["cpu", "memoryMb", "module", "name", "pid", "port", "restarts", "status", "uptimeSec"].sort(),
     );
   });

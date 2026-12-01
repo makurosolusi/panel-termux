@@ -15,7 +15,7 @@ const codes = (j: Job) => j.steps.map((s) => `${s.key}:${s.code}`);
 const solusiDir = join(home, "sites", "makuro-solusi");
 const savedTiming = { ...HEALTH_TIMING };
 const realNet = { ...system.net };
-const realProcs = system.pm2.procs;
+const realProcs = system.apps.procs;
 /** Port 3005 (solusi) answers `status`; everything else as the fake does. */
 const serve3005 = (status: number | null) => {
   system.net.isListening = async (p) => p === 3005 || realNet.isListening(p);
@@ -104,7 +104,7 @@ describe("env", () => {
   test("health fails → old .env bytes back, app restarted on them, rolled_back", async () => {
     const before = readFileSync(join(solusiDir, ".env"));
     serve3005(200);
-    system.pm2.procs = async () =>
+    system.apps.procs = async () =>
       (await realProcs()).map((p) => (p.name === "makuro-solusi" ? { ...p, status: "errored" as const } : p));
     try {
       const j = await startJob("PUT", "/sites/solusi/env", { set: { FEATURE: "broken" }, unset: [], restart: true });
@@ -112,7 +112,7 @@ describe("env", () => {
       expect(stepStatus(j)).toEqual({ env_write: "rolled_back", app_restart: "rolled_back", health: "failed" });
     } finally {
       Object.assign(system.net, realNet);
-      system.pm2.procs = realProcs;
+      system.apps.procs = realProcs;
     }
     expect(readFileSync(join(solusiDir, ".env")).equals(before)).toBe(true);
     expect(existsSync(join(solusiDir, ".env.panel-prev"))).toBe(false);
@@ -295,7 +295,7 @@ describe("delete", () => {
     expect(stepStatus(j)).toMatchObject({ apps_remove: "skipped", app_remove: "skipped", folder_remove: "skipped" });
     expect(read(cfg)).toContain("solusi.contoh.test");
     expect(existsSync(join(solusiDir, "app"))).toBe(true);
-    expect((await system.pm2.list()).some((a) => a.name === "makuro-solusi")).toBe(true);
+    expect((await system.apps.list()).some((a) => a.name === "makuro-solusi")).toBe(true);
   });
 });
 

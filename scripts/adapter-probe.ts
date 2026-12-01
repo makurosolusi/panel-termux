@@ -39,7 +39,7 @@ if (firstSvc) {
   );
 }
 
-const apps = await step("pm2.list", sys.pm2.list, (v) =>
+const apps = await step("pm2.list", sys.apps.list, (v) =>
   v.map(
     (a) =>
       `${a.name}: ${a.status} pid=${a.pid ?? "-"} mem=${a.memoryMb ?? "-"}MB cpu=${a.cpu ?? "-"} ` +
@@ -51,7 +51,7 @@ if (firstApp) {
   for (const stream of ["out", "err"] as const) {
     await step(
       `pm2.readLog(${firstApp}, ${stream}, ${LOG_SAMPLE_LINES})`,
-      () => sys.pm2.readLog(firstApp, stream, LOG_SAMPLE_LINES),
+      () => sys.apps.readLog(firstApp, stream, LOG_SAMPLE_LINES),
       (v) => [`lines=${v?.length ?? "null"}`],
     );
   }
