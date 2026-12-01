@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Battery, ControlAction, DatabaseInfo } from "../../shared/panel.types";
 import { createFakeAndroid, type FakeAndroid } from "./android.fake";
+import { createFakeRunitApps, type FakeRunitApps } from "./apps.fake";
 import { createTarArchive } from "./archive.tar";
 import { createTermuxCloudflared, parseRouteDns } from "./cloudflared.termux";
 import { createOfflineClients } from "./external.fake";
@@ -33,6 +34,11 @@ export type FakeOptions = FakePm2Behaviour & {
   panelPid?: number;
   pm2UptimeSec?: number;
   integration?: FakeIntegration;
+  /**
+   * Apps backend: `pm2` (default) or `runit` (one `site-<name>` service per app, PLAN/11): no runit `pm2` service,
+   * `down` persists on stop, an app can be unsupervised. The runit one also returns `appsHooks` (crash, unsupervise).
+   */
+  appsBackend?: "pm2" | "runit";
   /** Android properties overriding the defaults (SDK 36, child process restrictions off); see android.fake.ts. */
   androidProps?: Record<string, string>;
 };
@@ -141,9 +147,10 @@ export function createFakeSystem({
   offline = false,
   pm2UptimeSec,
   integration,
+  appsBackend = "pm2",
   androidProps,
   ...behaviour
-}: FakeOptions = {}): SystemAdapters & { android: FakeAndroid } {
+}: FakeOptions = {}): SystemAdapters & { android: FakeAndroid; appsHooks?: FakeRunitApps } {
   const scenario = readScenario(home);
   const setup = scenario.integration ?? integration ?? "ready";
   seedSandbox(home, setup);
@@ -151,6 +158,7 @@ export function createFakeSystem({
   const t0 = Date.now();
   let pid = 4000;
   const nextPid = () => pid++;
+  const runit = appsBackend === "runit";
   const svcs: FakeSvc[] = ["cloudflared", "crond", "panel", "pm2", "postgres", "sshd"].map((name, i) => ({
     name,
     up: name !== "crond" && !(name === "pm2" && supervisorDown),
@@ -159,15 +167,20 @@ export function createFakeSystem({
   }));
   const svc = (name: string) => svcs.find((x) => x.name === name);
   const pm2Svc = svc("pm2") as FakeSvc;
+  if (runit) svcs.splice(svcs.indexOf(pm2Svc), 1); // the runit backend has no pm2 service
   const lost = [...(behaviour.pm2LostOnRestart ?? []), ...(scenario.pm2LostOnRestart ?? [])];
-  const { apps, appCount, listens, runtimeStarted } = createFakePm2({
-    home,
-    delayMs,
-    nextPid,
-    behaviour: { ...behaviour, pm2LostOnRestart: lost },
-    seedSiteDirs: setup !== "no_sites_dir",
-    supervisor: { isUp: () => pm2Svc.up, crash: () => Object.assign(pm2Svc, { up: false, since: Date.now() }) },
-  });
+  const seedSiteDirs = setup !== "no_sites_dir";
+  const hooks = runit ? createFakeRunitApps({ home, delayMs, nextPid, seedSiteDirs }) : undefined;
+  const { apps, appCount, listens, runtimeStarted } =
+    hooks ??
+    createFakePm2({
+      home,
+      delayMs,
+      nextPid,
+      behaviour: { ...behaviour, pm2LostOnRestart: lost },
+      seedSiteDirs,
+      supervisor: { isUp: () => pm2Svc.up, crash: () => Object.assign(pm2Svc, { up: false, since: Date.now() }) },
+    });
 
   const svDir = join(home, "usr", "var", "service");
   const routed = new Map<string, string>(); // fqdn → tunnel its CNAME points at
@@ -220,6 +233,7 @@ export function createFakeSystem({
       readLog: async (name, n) => (svc(name) ? logLines(name, n) : null),
     },
     apps,
+    ...(hooks ? { appsHooks: hooks } : {}),
     cloudflared: {
       configPath: cloudflared.configPath,
       listIngress: cloudflared.listIngress,

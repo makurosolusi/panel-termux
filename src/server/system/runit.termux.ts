@@ -67,6 +67,15 @@ export function startFromStatus(status: Buffer): number | null {
   return Number.isSafeInteger(startSec) ? startSec : null;
 }
 
+const WANT_BYTE = 17;
+
+/** runsv's target state from `supervise/status` byte 17 ("u" up, "d" down, "x" exit); undefined when unreadable. */
+export function wantUpFromStatus(status: Buffer): boolean | undefined {
+  if (status.length < STATUS_BYTES) return undefined;
+  const want = String.fromCharCode(status[WANT_BYTE] ?? 0);
+  return want === "u" ? true : want === "d" || want === "x" ? false : undefined;
+}
+
 /** Seconds since the start recorded in `supervise/status` bytes, or null when the file is short/implausible. */
 export function uptimeFromStatus(status: Buffer, nowMs = Date.now()): number | null {
   const startSec = startFromStatus(status);
@@ -188,6 +197,8 @@ export function createTermuxRunit(prefix = termuxPrefix(), procRoot = "/proc"): 
     const out: SuperviseState = { state, pid: state === "run" && pidOk ? n : null };
     const up = state === "run" && bin ? uptimeFromStatus(bin) : null;
     if (up !== null) out.uptimeSec = up;
+    const want = bin && state !== "unknown" ? wantUpFromStatus(bin) : undefined;
+    if (want !== undefined) out.wantUp = want;
     return out;
   }
 

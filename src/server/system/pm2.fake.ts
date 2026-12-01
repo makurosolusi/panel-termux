@@ -23,19 +23,25 @@ export type FakePm2Behaviour = {
 export type FakeSupervisor = { isUp(): boolean; crash(): void };
 
 /** `listen` = the port the app's process would accept TCP on while online (fake net, D-W9 health checks). */
-type FakeApp = Omit<AppProc, "uptimeSec"> & { since: number; listen: number | null };
-type EcosystemEntry = { name?: unknown; cwd?: unknown; script?: unknown; args?: unknown; env?: { PORT?: unknown } };
+export type FakeApp = Omit<AppProc, "uptimeSec"> & { since: number; listen: number | null };
+export type EcosystemEntry = {
+  name?: unknown;
+  cwd?: unknown;
+  script?: unknown;
+  args?: unknown;
+  env?: { PORT?: unknown };
+};
 
 const MS_PER_SEC = 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const logLines = (name: string, n: number) =>
+export const logLines = (name: string, n: number) =>
   Array.from(
     { length: n },
     (_, i) => `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}Z ${name}: demo line ${i + 1}`,
   );
 
 /** A stopped app with no data yet; `run` starts it. */
-const blank = (name: string, cwd: string, execPath: string): FakeApp => ({
+export const blank = (name: string, cwd: string, execPath: string): FakeApp => ({
   name,
   status: "stopped",
   pid: null,
@@ -66,7 +72,7 @@ function listenPortOf(e: EcosystemEntry, cwd: string): number | null {
   return existsSync(file) ? validPort(readFileSync(file, "utf8").match(/^PORT=(\d+)\s*$/m)?.[1]) : null;
 }
 /** `<sites>/apps.json` entries (empty when absent or unreadable: the fake then starts nothing from it). */
-function appsJsonEntries(sitesDir: string): EcosystemEntry[] {
+export function appsJsonEntries(sitesDir: string): EcosystemEntry[] {
   try {
     const list = JSON.parse(readFileSync(join(sitesDir, "apps.json"), "utf8")) as unknown;
     return Array.isArray(list) ? list.filter((e) => typeof e?.name === "string") : [];
@@ -75,7 +81,7 @@ function appsJsonEntries(sitesDir: string): EcosystemEntry[] {
   }
 }
 /** An ecosystem/apps.json entry as a stopped app (cwd/script resolved like pm2, listen port from env or .env). */
-function entryApp(e: EcosystemEntry, baseDir: string): FakeApp {
+export function entryApp(e: EcosystemEntry, baseDir: string): FakeApp {
   const cwd = String(e.cwd ?? baseDir);
   return Object.assign(blank(String(e.name), cwd, resolve(cwd, String(e.script ?? ""))), {
     port: validPort(e.env?.PORT),
@@ -88,7 +94,7 @@ function entryApp(e: EcosystemEntry, baseDir: string): FakeApp {
  * Demo apps shaped like the phone's: glibc via grun, php, a native site without its binary, modules, one errored.
  * `seedSiteDirs` false = their folders under `<home>/sites` are not created (scenario `no_sites_dir`).
  */
-function seedApps(home: string, seedSiteDirs: boolean): FakeApp[] {
+export function seedApps(home: string, seedSiteDirs: boolean): FakeApp[] {
   const bin = join(termuxPrefix(), "bin");
   const site = (name: string) => join(home, "sites", name);
   if (seedSiteDirs) {
