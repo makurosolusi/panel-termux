@@ -4,7 +4,7 @@ import { msg } from "@/shared/i18n";
 export const tAndroid = msg("android", {
   banner: {
     title: "Android can kill your server at any time",
-    body: "Developer options → Disable child process restrictions is off. Without it Android stops sshd, pm2 and runit, and your sites go down. New sites can't be created or deployed until it is on.",
+    body: "Developer options → Disable child process restrictions is off, so Android can stop sshd, pm2 and runit. New sites can't be created or deployed until it is on.",
     guide: "Show the steps",
     recheck: "Check again",
     checking: "Checking…",

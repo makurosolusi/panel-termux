@@ -41,15 +41,21 @@ export function ChildProcessBanner() {
       className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-danger/25 bg-danger-subtle px-4 py-3 text-sm"
     >
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 basis-[calc(100%-1.75rem)] flex-col gap-1 sm:basis-0">
         <p className="font-medium">{t.title}</p>
         <p>{t.body}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => setOpen(true)}>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <Button size="sm" className="max-sm:flex-1" onClick={() => setOpen(true)}>
           {t.guide}
         </Button>
-        <Button size="sm" variant="outline" disabled={checking} onClick={() => void recheck()}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="max-sm:flex-1"
+          disabled={checking}
+          onClick={() => void recheck()}
+        >
           {checking ? t.checking : t.recheck}
         </Button>
       </div>
