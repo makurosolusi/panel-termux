@@ -37,9 +37,9 @@ To release it: `termux-wake-unlock`.
 
 ## 6. Child process restrictions (Android 12 and later, required)
 
-Android 12+ kills Termux's child processes (sshd, your sites, runit) unless this is turned off. While it
-is on, the panel shows a banner, marks it in Setup, `panel doctor` and `panel init`, and refuses
-new sites, adopting and the first deploy (409). Everything else keeps working.
+Android 12+ kills Termux's child processes (sshd, your sites, runit) unless this is turned off.
+While it is on, the panel shows a banner, marks it in Setup, `panel doctor` and `panel init`, and
+refuses new sites, adopting and the first deploy (409). Everything else keeps working.
 
 1. Settings → About phone: tap Build number 7 times (Xiaomi/POCO/HyperOS: tap OS version).
 2. Settings → System → Developer options → turn on "Disable child process restrictions".

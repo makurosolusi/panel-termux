@@ -10,6 +10,8 @@ import { readSiteEntries, SERVICE_HEADER, SITE_NAME_RE, type SiteEntry, type Sit
 import { type AppProc, type RunitAdapter, SystemError } from "./system.types";
 
 export const SITE_PREFIX = "site-";
+/** File in a new service folder until its first start (see load). */
+export const UNSTARTED = "unstarted";
 const LEFTOVER_RE = /^\.site-[a-z][a-z0-9-]{1,30}\.(new|removed)$/;
 const KB_PER_MB = 1024;
 const MS_PER_SEC = 1000;

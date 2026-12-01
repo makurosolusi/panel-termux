@@ -16,6 +16,7 @@ import {
   runsvdirAlive,
   SITE_PREFIX,
   type SiteStateOptions,
+  UNSTARTED,
 } from "./apps.runit.state";
 import { tailFile } from "./file.tail";
 import { runsvAlive } from "./runit.termux";
@@ -162,6 +163,7 @@ export function createRunitApps({
     rmSync(join(dir, "backoff"), { force: true });
     requireNoPm2(name);
     rmSync(join(dir, "down"), { force: true });
+    rmSync(join(dir, UNSTARTED), { force: true }); // after `down`: a crash in between still shows it
     fsyncPath(dir);
     await svUntil("start", name);
   }
@@ -197,7 +199,13 @@ export function createRunitApps({
     await mkdir(logDir, { recursive: true, mode: PRIVATE_DIR }); // svlogd does not create it
     if (readTextOrNull(join(logDir, "config")) !== SVLOGD_CONFIG)
       writeAtomic(join(logDir, "config"), SVLOGD_CONFIG, { mode: FILE_MODE });
-    if (!present) installServiceDir(svdir, serviceOf(name), files, { down: true, mode: PRIVATE_DIR });
+    // `unstarted` stays until the first start: a crash between install and start leaves `down` for good, and only this
+    // marker tells boot that nobody stopped the site on purpose
+    if (!present)
+      installServiceDir(svdir, serviceOf(name), [...files, { path: UNSTARTED, mode: FILE_MODE, data: "" }], {
+        down: true,
+        mode: PRIVATE_DIR,
+      });
     await until(() => runsvAlive(superviseOf(name)) === true, timing.superviseMs);
     requireSupervised(name);
     if (changedFiles(dir, files).length > 0) {

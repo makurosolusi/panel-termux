@@ -13,11 +13,12 @@ import { initSandbox } from "./cli.init.harness";
 export const { fresh } = initSandbox();
 // test-only: a value that must never appear in any output
 export const SECRET = "s3cret-test-only-value";
-export const ECOSYSTEM = `module.exports = { apps: [
+/** POCO-shaped ecosystem inside `root`; makuro's port is only in its .env (the binary reads it itself). */
+export const ecosystemFor = (root: string) => `module.exports = { apps: [
   { name: "pm2-guard", script: "/usr/bin/sleep", args: "infinity", interpreter: "none" },
-  { name: "makuro-solusi", cwd: "/h/sites/makuro-solusi", script: "/u/bin/grun", args: "./app", interpreter: "none",
-    exp_backoff_restart_delay: 1000, env: { PORT: 3005, SECRET_TOKEN: "${SECRET}" } },
-  { name: "adminneo", cwd: "/h/sites/adminneo", script: "/u/bin/php", args: ["-S", "127.0.0.1:3006"], interpreter: "none" },
+  { name: "makuro-solusi", cwd: "${root}/sites/makuro-solusi", script: "${root}/bin/grun", args: "./app", interpreter: "none",
+    exp_backoff_restart_delay: 1000, env: { SECRET_TOKEN: "${SECRET}" } },
+  { name: "adminneo", cwd: "${root}/sites/adminneo", script: "${root}/bin/php", args: ["-S", "127.0.0.1:3006"], interpreter: "none" },
 ] };
 `;
 
@@ -27,6 +28,11 @@ export type Phone = ReturnType<typeof phone>;
 export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
   const root = fresh();
   const st = {
+    panelUp: true,
+    loadReturnsNull: false,
+    stuckPanel: false,
+    leftoverPort: null as number | null, // an orphan of pm2 that keeps its port after the stop
+    cwdBusy: new Set<string>(),
     pm2Alive: true,
     bound: new Set([3005, 3006]),
     pm2Ports: [3005, 3006],
@@ -47,9 +53,11 @@ export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
       if (tool !== "sv") return undefined;
       const [, , action, svc] = args as [string, string, string, string]; // sv -w 10 <action> <service>
       st.events.push(`sv ${action} ${svc}`);
+      if (action === "down" && svc === "panel" && !st.stuckPanel) st.panelUp = false;
+      if (action === "up" && svc === "panel") st.panelUp = true;
       if (action === "force-stop" && svc === "pm2" && !st.stuckPm2) {
         st.pm2Alive = false;
-        for (const p of st.pm2Ports) st.bound.delete(p);
+        for (const p of st.pm2Ports) if (p !== st.leftoverPort) st.bound.delete(p);
       }
       if (action === "force-stop" && svc.startsWith("site-")) {
         st.sites.delete(svc);
@@ -67,11 +75,16 @@ export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
   const paths: CliPaths = host0.paths;
   const sites = join(paths.home, "sites");
   mkdirSync(sites, { recursive: true });
+  for (const d of ["bin", "usr/bin", "sites/makuro-solusi", "sites/adminneo"])
+    mkdirSync(join(root, d), { recursive: true });
+  for (const f of ["bin/grun", "bin/php", "usr/bin/flock", "usr/bin/setsid"])
+    writeFileSync(join(root, f), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(root, "sites/makuro-solusi/.env"), "PORT=3005\n");
   mkdirSync(join(paths.svdir, "pm2"), { recursive: true });
   writeFileSync(join(paths.svdir, "pm2", "run"), "#!/bin/sh\nexec pm2-runtime\n");
   mkdirSync(join(paths.home, ".pm2"), { recursive: true });
   writeFileSync(join(paths.home, ".pm2", "module_conf.json"), "{}\n");
-  writeFileSync(join(sites, "ecosystem.config.js"), o.ecosystem ?? ECOSYSTEM);
+  writeFileSync(join(sites, "ecosystem.config.js"), o.ecosystem ?? ecosystemFor(root));
   if (o.apps === null)
     rmSync(join(sites, "apps.json"), { force: true }); // the fake sandbox seeds one
   else writeFileSync(join(sites, "apps.json"), o.apps ?? "[]\n");
@@ -82,6 +95,10 @@ export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
       runit: {
         ...base.runit,
         supervise: async (name: string) => {
+          if (name === "panel")
+            return st.panelUp
+              ? { state: "run" as const, pid: 5, wantUp: true }
+              : { state: "down" as const, pid: null, wantUp: false };
           if (name === "pm2")
             return st.pm2Alive
               ? { state: "run" as const, pid: 7, wantUp: true }
@@ -96,10 +113,11 @@ export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
     portFree: async (p) => !st.bound.has(p),
     socketDead: async () => !st.pm2Alive,
     pm2Alive: () => st.pm2Alive,
+    cwdFree: (d) => !st.cwdBusy.has(d),
   };
   const fail = { load: null as string | null };
   const apps = {
-    load: async (_eco: string, name: string) => {
+    load: async (name: string) => {
       st.events.push(`load ${name}`);
       if (fail.load === name) throw new Error("start failed");
       const dir = join(paths.svdir, `site-${name}`);
@@ -111,7 +129,7 @@ export function phone(o: { ecosystem?: string; apps?: string | null } = {}) {
       );
       const port = entry ? portOfEntry(entry as never) : null;
       if (port !== null) st.bound.add(port);
-      return null;
+      return st.loadReturnsNull ? null : { name };
     },
   } as unknown as MoveHooks["apps"];
   return { root, st, host, paths, sites, probe, apps, fail, backup: join(paths.panelDir, "move-sites-backup") };

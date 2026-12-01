@@ -89,7 +89,7 @@ describe("sites step", () => {
 });
 
 /** Fake host whose termux-job-scheduler answers `pending` (null = the tool is missing) and records its calls. */
-function scheduler(h: Host, pending: string | null, code = 0) {
+function scheduler(h: Host, pending: string | null, code = 0, failSchedule = false) {
   const calls: { args: string[]; timeoutMs: number | undefined }[] = [];
   const exec = h.exec;
   const wrapped: Host = {
@@ -98,7 +98,11 @@ function scheduler(h: Host, pending: string | null, code = 0) {
       if (tool !== "termux-job-scheduler") return exec(tool, args, opts);
       calls.push({ args: [...args], timeoutMs: opts?.timeoutMs });
       if (pending === null) throw new TermuxExecError("exec termux-job-scheduler timed out");
-      return { code: args[0] === "--pending" ? code : 0, stdout: args[0] === "--pending" ? pending : "", stderr: "" };
+      return {
+        code: args[0] === "--pending" ? code : failSchedule && args.includes("--period-ms") ? 1 : 0,
+        stdout: args[0] === "--pending" ? pending : "",
+        stderr: "",
+      };
     },
   };
   return { h: wrapped, calls };
@@ -148,9 +152,19 @@ describe("watchdog step", () => {
     const argv = calls.map((c) => c.args.join(" "));
     expect(argv).toContain("--cancel --job-id 12");
     expect(argv.some((a) => a.includes("--job-id 13"))).toBe(false);
-    expect(argv.findIndex((a) => a.startsWith("--cancel"))).toBeLessThan(
-      argv.findIndex((a) => a.includes("--period-ms")),
+    expect(argv.findIndex((a) => a.includes("--period-ms"))).toBeLessThan(
+      argv.findIndex((a) => a.startsWith("--cancel")),
     );
+  });
+
+  test("if ours cannot be scheduled, theirs is kept", async () => {
+    const base = host("ready");
+    const starter = join(fresh(), "ensure-services.sh");
+    writeFileSync(starter, "#!/bin/sh\nexec service-daemon start\n");
+    const { h, calls } = scheduler(base, `Pending Job 12 - ${starter}\n`, 0, true);
+    const r = await init(h, { yes: true }, [watchdogStep]);
+    expect(r.code).toBe(0);
+    expect(calls.some((c) => c.args[0] === "--cancel")).toBe(false);
   });
 
   for (const [name, pending, code] of [

@@ -121,6 +121,25 @@ async function apply(ctx: InitContext, s: WatchdogState): Promise<void> {
     ctx.out.check("warning", noApi(), "panel docs android");
     return;
   }
+  // ours first: theirs is cancelled only once ours runs, so a failure leaves the phone with at least one starter
+  const ok =
+    s.scheduled ||
+    (await schedule(ctx, [
+      "--job-id",
+      String(WATCHDOG_JOB_ID),
+      "--script",
+      s.file,
+      "--period-ms",
+      String(WATCHDOG_PERIOD_MS),
+      "--persisted",
+      "true",
+    ]));
+  if (!ok) {
+    ctx.out.check("warning", noApi(), "panel docs android");
+    return;
+  }
+  if (!s.scheduled)
+    ctx.out.check("ok", tr("Watchdog scheduled every 15 minutes", "Watchdog dijadwalkan tiap 15 menit"));
   for (const j of s.stale) {
     if (await schedule(ctx, ["--cancel", "--job-id", String(j.id)]))
       ctx.out.line(
@@ -131,19 +150,6 @@ async function apply(ctx: InitContext, s: WatchdogState): Promise<void> {
       );
     else ctx.out.check("warning", tr(`Could not cancel job ${j.id}`, `Job ${j.id} tidak bisa dibatalkan`));
   }
-  if (s.scheduled) return;
-  const ok = await schedule(ctx, [
-    "--job-id",
-    String(WATCHDOG_JOB_ID),
-    "--script",
-    s.file,
-    "--period-ms",
-    String(WATCHDOG_PERIOD_MS),
-    "--persisted",
-    "true",
-  ]);
-  if (ok) ctx.out.check("ok", tr("Watchdog scheduled every 15 minutes", "Watchdog dijadwalkan tiap 15 menit"));
-  else ctx.out.check("warning", noApi(), "panel docs android");
 }
 
 /** The watchdog step. */

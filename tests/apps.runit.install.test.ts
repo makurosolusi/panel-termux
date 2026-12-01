@@ -203,8 +203,12 @@ describe("load", () => {
     const e = await failure(adapter({ ...TIMING, superviseMs: 50 }).load("blog"));
     expect(e).toMatchObject({ reason: "unsupervised" });
     expect([existsSync(dir("down")), existsSync(dir("run")), log()]).toEqual([true, true, []]);
+    expect(existsSync(dir("unstarted"))).toBe(true); // a crash here: down for good, but nobody stopped it on purpose
     runsvdir(); // the next load continues from there
     expect(await adapter().load("blog")).toMatchObject({ status: "online" });
+    expect(existsSync(dir("unstarted"))).toBe(false); // gone with the first start
+    expect(await adapter().control("blog", "stop")).toMatchObject({ status: "stopped" });
+    expect(existsSync(dir("unstarted"))).toBe(false); // an owner Stop never brings it back
   });
 
   test("runsv of an existing service gone: refused before anything is written", async () => {

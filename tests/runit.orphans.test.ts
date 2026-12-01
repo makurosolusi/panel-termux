@@ -28,7 +28,7 @@ import type { Service } from "@/shared/panel.types";
 import type { IntegrationCheck } from "@/shared/site.types";
 import { controlPlan } from "@/web/panel/panel.control";
 import { serviceKey } from "@/web/panel/panel.status-key";
-import { checkText, isPm2Unsupervised } from "@/web/site/site.adopt";
+import { checkText } from "@/web/site/site.adopt";
 
 const tmp = mkdtempSync(join(tmpdir(), "panel-orphans-"));
 afterAll(() => {
@@ -353,10 +353,11 @@ describe("web", () => {
     expect(controlled).toBe(0);
   });
 
-  test("Setup card: pm2 without runsv reads the problem copy and offers no start", () => {
-    const c = { key: "pm2_runtime", state: "error", params: { reason: "unsupervised", orphan: true }, detail: null };
-    expect(isPm2Unsupervised(c as IntegrationCheck)).toBe(true);
-    expect(checkText(c as IntegrationCheck)).toStartWith("Service pm2 runs without runit. Android stopped");
-    expect(isPm2Unsupervised({ ...c, params: { reason: "service_down" } } as IntegrationCheck)).toBe(false);
+  test("Setup card: no runsvdir, pm2 present and missing tools each read their own copy", () => {
+    const text = (reason: string) =>
+      checkText({ key: "supervisor", state: "error", params: { reason }, detail: null } as IntegrationCheck);
+    expect(text("no_runsvdir")).toStartWith("The runit supervisor isn't running");
+    expect(text("pm2_present")).toContain("pm2");
+    expect(text("tools_missing")).toContain("util-linux");
   });
 });

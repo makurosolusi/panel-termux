@@ -376,7 +376,8 @@ describe("read-only (K12, lab L6)", () => {
 
 describe("--json (§3.2, D15)", () => {
   test("whole stdout parses as a DoctorReport even when a module logs to console.log", async () => {
-    const noisy = withExec(host("poco"), () => {
+    const noisy = withExec(host("fresh"), () => {
+      // fresh: missing packages, so ok is false
       console.log("[panel] noise that must not reach stdout");
       return null;
     });
@@ -430,9 +431,9 @@ describe("Indonesian (--lang id, PANEL_LANG=id)", () => {
 
   test("Setup card checks use the Indonesian card copy (idSiteSetup)", async () => {
     const r = await cli(["doctor", "--json", "--lang", "id"], host("poco"));
-    const c = get(JSON.parse(r.stdout) as DoctorReport, "ecosystem_spreads_apps_json");
-    expect(c?.label).toBe("Sebelum situs pertama dibuat, panel perlu menghubungkannya ke pm2.");
-    expect(c?.hint).toStartWith("buka Situs → Persiapan");
-    expect(c?.action).toBe("ui");
+    const c = get(JSON.parse(r.stdout) as DoctorReport, "cloudflare_token");
+    expect(c?.label).toStartWith("Token API Cloudflare belum diisi (opsional).");
+    expect(c?.hint).toStartWith("Isi token di Pengaturan");
+    expect(c?.group).toBe("situs");
   });
 });

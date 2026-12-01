@@ -115,6 +115,16 @@ describe("boot reconcile (PLAN/11 §5)", () => {
     expect(await reconcileSites(ctx())).toEqual([]);
   });
 
+  test("a service installed but never started (crash between install and start) is started; an owner Stop is not", async () => {
+    make("demo-api");
+    write(entry("demo-api"));
+    const svdir = join(home, "usr/var/service");
+    mkdirSync(join(svdir, "site-demo-api"), { recursive: true });
+    expect(await reconcileSites(ctx())).toEqual([]); // stopped, no marker: the owner's Stop
+    writeFileSync(join(svdir, "site-demo-api", "unstarted"), "");
+    expect(await reconcileSites(ctx())).toEqual(["demo-api"]);
+  });
+
   test("pm2 still there or no supervisor: nothing is started", async () => {
     make("tunda");
     write(entry("tunda"));

@@ -210,7 +210,7 @@ describe("real runit: apps adapter against real sv", () => {
         await until(() => w.copies().length === 1 && w.copies()[0] !== not, 6000, "one copy, a new pid");
         return w.copies()[0] as number;
       };
-      const loaded = await a.load("", "blog"); // waits for runsvdir's rescan (up to 5 s)
+      const loaded = await a.load("blog"); // waits for runsvdir's rescan (up to 5 s)
       expect(loaded?.status).toBe("online");
       const p1 = await one();
       expect(loaded?.pid).toBe(p1);
