@@ -6,11 +6,5 @@
   "linter": { "enabled": true, "rules": { "preset": "recommended" } },
   "javascript": { "formatter": { "quoteStyle": "double" } },
   "css": { "parser": { "tailwindDirectives": true } },
-  "overrides": [
-    {
-      "includes": ["deploy/pm2/**"],
-      "linter": { "rules": { "style": { "useNodejsImportProtocol": "off" } } }
-    }
-  ],
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
 }

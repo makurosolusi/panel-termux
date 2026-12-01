@@ -9,9 +9,17 @@
 - On Android 12 and 13, where the adb `device_config` route does not show in the property, a super admin can confirm by hand. The confirmation is tied to the Android build and lapses after an OS update.
 - New endpoints: `GET /api/panel/android/child-process` (admins, read-only state that drives every button and the banner), and for super admins `POST /api/dev/android/child-process/check` and `.../confirm` (audited as `android.child_process_confirm`).
 - Only a managed site that never ran counts as a first deploy; adopted sites and any site with a binary or deploy history are never refused. A refusal always re-reads the phone first, so a fixed phone is never refused by a cached answer, and a brief read failure keeps the last known state for 10 minutes instead of flapping.
+- `panel move-sites [--apply | --rollback]`: the one-off move of the sites from pm2 to runit. Without a flag it only prints the plan. `--apply` checks the phone first, stops the panel service, backs up, converts `ecosystem.config.js` strictly (only name, cwd, script, args, env and `interpreter: "none"`; anything else stops it and names the key, never a value), stops pm2 through its runit service, proves its processes, sockets, ports and folders are gone, writes `apps.json` (600), starts and verifies every site, and brings the panel back. Any failure rolls back by itself; `--rollback` does it by hand. pm2 is never called, so a hung pm2 does not matter. Guide: `panel docs pm2`.
+- A watchdog (`~/panel/panel-watchdog`, installed by `panel init`) starts runit again when Android kills it. It never signals, stops or removes anything. It runs every 15 minutes from `termux-job-scheduler` (job 4271, persisted, no battery or network condition) and replaces a job that also starts runit (`ensure-services`).
+- `panel doctor` rows `pm2_present`, `sites_supervised` and `pkg_util_linux`.
+- On an existing install `panel init` adds the panel service's `finish` (back-off when a copy of the panel still holds the port) and its own `log/run`, also for a cloudflared service whose run script is ours.
 
 ### Changed
 
+- Each site is its own runit service (`site-<name>`, generated from `apps.json`). A site stopped in the panel stays stopped after a reboot. A site whose service was installed but never started (the panel was killed in between) is started at the next boot.
+- `panel init` stops before changing anything (exit 3) while the `pm2` service still runs, and the panel starts no site then. `util-linux` (flock, setsid) replaces Node.js and pm2 in the packages `panel init` installs, and `panel init` makes `~/sites` and an empty `apps.json` instead of an ecosystem file.
+- The CLI runs `sv` from the home folder, so `panel init` and `panel rollback` work from `/`.
+- Version 0.7.0.
 - Sites now run as their own runit service, so the web panel no longer talks about pm2. The Sites → Setup card has a **supervisor** row instead of the pm2 and ecosystem rows, and the "Manual steps", "Restart pm2 now" and "Start pm2" buttons are gone.
 - A refused site change (start, stop, restart, deploy, rollback, delete) now says why in plain words with the one fix: the supervisor is not running (`unsupervised`), the old pm2 service is still running (`pm2_present`, stop it with `sv down pm2`), a runit service named `site-<name>` was not made by the panel (`foreign_service`), or `flock`/`setsid` is missing (`tools_missing`, `pkg install util-linux`). The same text shows in the toast, the job step, the deploy blocker and the Setup row.
 - Each app has one combined log. The stdout/stderr switch is gone from the log page, and the app log on a failed job shows the last 50 lines of that log.
@@ -21,6 +29,7 @@
 
 ### Removed
 
+- pm2, `ecosystem.config.js` handling, the `deploy/pm2` templates and the `node` and `pm2` rows of `panel doctor`. No cluster, cron or watch mode; the stop signal is TERM; logs are under `$PREFIX/var/log/sv/site-*`.
 - The "Start pm2" button and the checked "Restart pm2 now", with the undo-and-restart flow and the ecosystem file fixes behind them.
 
 ## [0.6.3] - 2026-11-29

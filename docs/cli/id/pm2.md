@@ -24,4 +24,16 @@ Pindahkan sekali, lewat ssh atau di Termux:
 
 Kegagalan apa pun mengembalikan semuanya sendiri. Setelah pemindahan terputus jalankan
 `panel move-sites --rollback`: situs dihentikan, port diperiksa, apps.json dipulihkan dan pm2
-menyala lagi. Hapus layanan dan paket pm2 secara manual setelah sehari tanpa masalah.
+menyala lagi.
+
+Setelah sehari tanpa masalah, hapus pm2 selamanya (tiap baris sendiri, di Termux):
+
+    sv exit pm2
+    rm -rf $PREFIX/var/service/pm2
+    npm uninstall -g pm2
+    rm -rf ~/.pm2 ~/sites/ecosystem.config.js
+    rm -rf ~/panel/move-sites-backup ~/panel/move-sites-backup.rolled-back
+
+Cadangan itu berisi nilai env Anda, jadi hapus juga. Node.js tidak diperlukan lagi; hapus hanya bila
+tidak ada milik Anda yang memakainya: `pkg uninstall nodejs-lts`. Jangan hapus folder pm2 sebelum
+`sv exit pm2` selesai, dan jangan selagi pemindahan belum selesai.

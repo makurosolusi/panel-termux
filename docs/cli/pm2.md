@@ -24,4 +24,16 @@ Move once, over ssh or in Termux:
 
 Any failure rolls everything back by itself. After a cut-off move run
 `panel move-sites --rollback`: the sites stop, their ports are checked, apps.json is restored
-and pm2 starts again. Remove the pm2 service and packages by hand after a day without problems.
+and pm2 starts again.
+
+After a day without problems, remove pm2 for good (each line on its own, in Termux):
+
+    sv exit pm2
+    rm -rf $PREFIX/var/service/pm2
+    npm uninstall -g pm2
+    rm -rf ~/.pm2 ~/sites/ecosystem.config.js
+    rm -rf ~/panel/move-sites-backup ~/panel/move-sites-backup.rolled-back
+
+The backup holds your env values, so delete it too. Node.js is not needed any more; remove it only
+if nothing else of yours uses it: `pkg uninstall nodejs-lts`. Do not remove the pm2 folder before
+`sv exit pm2` has returned, and never while the move is not finished.

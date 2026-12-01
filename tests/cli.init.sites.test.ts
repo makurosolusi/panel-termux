@@ -89,7 +89,8 @@ describe("sites step", () => {
 });
 
 /** Fake host whose termux-job-scheduler answers `pending` (null = the tool is missing) and records its calls. */
-function scheduler(h: Host, pending: string | null, code = 0, failSchedule = false) {
+function scheduler(h: Host, pending: string | null, code = 0, failSchedule = false, lists = true) {
+  let ours = "";
   const calls: { args: string[]; timeoutMs: number | undefined }[] = [];
   const exec = h.exec;
   const wrapped: Host = {
@@ -98,9 +99,11 @@ function scheduler(h: Host, pending: string | null, code = 0, failSchedule = fal
       if (tool !== "termux-job-scheduler") return exec(tool, args, opts);
       calls.push({ args: [...args], timeoutMs: opts?.timeoutMs });
       if (pending === null) throw new TermuxExecError("exec termux-job-scheduler timed out");
+      if (args.includes("--period-ms") && !failSchedule && lists)
+        ours = `Pending Job ${WATCHDOG_JOB_ID}: ${args[args.indexOf("--script") + 1]}    (periodic: 900000ms) (persisted) (battery not low)\n`;
       return {
         code: args[0] === "--pending" ? code : failSchedule && args.includes("--period-ms") ? 1 : 0,
-        stdout: args[0] === "--pending" ? pending : "",
+        stdout: args[0] === "--pending" ? pending + ours : "",
         stderr: "",
       };
     },
@@ -110,7 +113,7 @@ function scheduler(h: Host, pending: string | null, code = 0, failSchedule = fal
 
 describe("watchdog step", () => {
   test("installs the script next to the binary and schedules it: pending listed first, constant id, 15 min, persisted", async () => {
-    const { h, calls } = scheduler(host("ready"), "");
+    const { h, calls } = scheduler(host("ready"), "No jobs found\n");
     const r = await init(h, { yes: true }, [watchdogStep]);
     expect(r.code).toBe(0);
     const file = watchdogPath(h);
@@ -123,6 +126,8 @@ describe("watchdog step", () => {
       file,
       "--period-ms",
       String(WATCHDOG_PERIOD_MS),
+      "--battery-not-low",
+      "false",
       "--persisted",
       "true",
     ]);
@@ -134,7 +139,10 @@ describe("watchdog step", () => {
   test("already installed and scheduled: nothing to do, no schedule call", async () => {
     const base = host("ready");
     writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
-    const { h, calls } = scheduler(base, `Pending Job ${WATCHDOG_JOB_ID} - ${watchdogPath(base)} (periodic)\n`);
+    const { h, calls } = scheduler(
+      base,
+      `Pending Job ${WATCHDOG_JOB_ID} - ${watchdogPath(base)} (periodic: 900000ms) (persisted)\n`,
+    );
     const r = await init(h, { yes: true }, [watchdogStep]);
     expect(r.stdout).toContain("Nothing needs to change.");
     expect(calls.every((c) => c.args[0] === "--pending")).toBe(true); // asked, never scheduled or cancelled
@@ -155,6 +163,69 @@ describe("watchdog step", () => {
     expect(argv.findIndex((a) => a.includes("--period-ms"))).toBeLessThan(
       argv.findIndex((a) => a.startsWith("--cancel")),
     );
+  });
+
+  test("an empty --pending is unknown: ours is scheduled again, nobody else's job is cancelled, a warning says so", async () => {
+    const base = host("ready");
+    writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
+    const { h, calls } = scheduler(base, "");
+    const r = await init(h, { yes: true }, [watchdogStep]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("job list of Termux:API cannot be read");
+    expect(calls.some((c) => c.args.includes("--period-ms"))).toBe(true);
+    expect(calls.some((c) => c.args[0] === "--cancel")).toBe(false);
+  });
+
+  test("an empty list after scheduling is a warning (could not confirm), never a success", async () => {
+    const { h } = scheduler(host("ready"), "", 0, false, false);
+    const r = await init(h, { yes: true }, [watchdogStep]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("Could not confirm that the watchdog job is scheduled");
+    expect(r.stdout).not.toContain("Watchdog scheduled every 15 minutes");
+  });
+
+  // the line termux-job-scheduler printed on the phone for the first version of our job (fixture)
+  const REAL = (file: string, constraints: string) =>
+    `Pending Job ${WATCHDOG_JOB_ID}: ${file}    (periodic: 900000ms) (persisted)${constraints}\n`;
+  const CONSTRAINTS = " (battery not low) (network: NetworkRequest [ NONE ])";
+
+  test("a pending job of ours that still has a battery or network constraint is scheduled again without them", async () => {
+    const base = host("ready");
+    writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
+    const { h, calls } = scheduler(base, REAL(watchdogPath(base), CONSTRAINTS));
+    expect((await init(h, { yes: true }, [watchdogStep])).code).toBe(0);
+    const set = calls.find((c) => c.args.includes("--period-ms"))?.args ?? [];
+    expect(set.join(" ")).toContain("--battery-not-low false --persisted true");
+  });
+
+  test("the line the phone prints after our flags (network request NONE, persisted) needs nothing", async () => {
+    const base = host("ready");
+    writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
+    const line = REAL(watchdogPath(base), " (network: NetworkRequest [ NONE id=0, capabilities=[] ])");
+    const { h, calls } = scheduler(base, line);
+    const r = await init(h, { yes: true }, [watchdogStep]);
+    expect(r.stdout).toContain("Nothing needs to change.");
+    expect(calls.every((c) => c.args[0] === "--pending")).toBe(true);
+  });
+
+  test("a job of ours that is not persisted is scheduled again", async () => {
+    const base = host("ready");
+    writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
+    const { h, calls } = scheduler(
+      base,
+      `Pending Job ${WATCHDOG_JOB_ID}: ${watchdogPath(base)}    (periodic: 900000ms)\n`,
+    );
+    await init(h, { yes: true }, [watchdogStep]);
+    expect(calls.some((c) => c.args.includes("--period-ms"))).toBe(true);
+  });
+
+  test("the same job without constraints is left alone", async () => {
+    const base = host("ready");
+    writeFileSync(watchdogPath(base), WATCHDOG_TEMPLATE, { mode: 0o755 });
+    const { h, calls } = scheduler(base, REAL(watchdogPath(base), ""));
+    const r = await init(h, { yes: true }, [watchdogStep]);
+    expect(r.stdout).toContain("Nothing needs to change.");
+    expect(calls.every((c) => c.args[0] === "--pending")).toBe(true);
   });
 
   test("if ours cannot be scheduled, theirs is kept", async () => {

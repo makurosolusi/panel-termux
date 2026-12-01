@@ -18,22 +18,30 @@ afterAll(() => {
 });
 
 /** One concurrent test in its own world; at the end the app was never running twice at any sample (one copy always). */
+/** Per scenario: the whole suite runs beside the others, and a loaded machine stretches every wait. */
+const LOAD_TIMEOUT_MS = 30_000;
+
 function scenario(
   name: string,
   opts: Parameters<typeof realWorld>[0],
   appEnv: Record<string, string>,
   f: (w: RealWorld) => Promise<void>,
+  timeoutMs = LOAD_TIMEOUT_MS,
 ) {
-  test.concurrent.skipIf(!enabled)(name, async () => {
-    const w = realWorld(opts);
-    w.install(appEnv);
-    try {
-      await f(w);
-      expect(w.maxCopies()).toBeLessThanOrEqual(1);
-    } finally {
-      await w.cleanup();
-    }
-  });
+  test.concurrent.skipIf(!enabled)(
+    name,
+    async () => {
+      const w = realWorld(opts);
+      w.install(appEnv);
+      try {
+        await f(w);
+        expect(w.maxCopies()).toBeLessThanOrEqual(1);
+      } finally {
+        await w.cleanup();
+      }
+    },
+    timeoutMs,
+  );
 }
 /** The app of runsv runs (it wrote its own pid) and is the only copy. */
 const up = async (w: RealWorld) => {

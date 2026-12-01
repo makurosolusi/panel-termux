@@ -30,15 +30,24 @@ export type WatchdogState = {
   file: string;
   fileCurrent: boolean;
   pending: string[] | null;
+  /** The list could not be read (see pendingJobs): ours is scheduled again, nobody else's job is touched. */
+  unknown: boolean;
   scheduled: boolean;
   /** Other jobs whose script starts runsvdir: id + the script's path. */
   stale: { id: number; script: string }[];
 };
 
-async function pendingJobs(host: CliHost): Promise<string[] | null> {
+/**
+ * The job list. `unknown` = the tool answered with rc 0 but with neither "Pending Job" lines nor "No jobs found":
+ * Termux:API crashes while formatting a job that has a network constraint (NullPointerException in formatJobInfo) and
+ * then prints nothing for every later `--pending`. That says nothing about which jobs exist.
+ */
+async function pendingJobs(host: CliHost): Promise<{ lines: string[]; unknown: boolean } | null> {
   try {
     const r = await host.exec(TOOL, ["--pending"], { timeoutMs: SCHEDULER_TIMEOUT_MS });
-    return r.code === 0 ? r.stdout.split("\n").filter((l) => /\bjob\b/i.test(l)) : null;
+    if (r.code !== 0) return null;
+    const lines = r.stdout.split("\n").filter((l) => /\bPending Job\s+\d+/i.test(l));
+    return { lines, unknown: lines.length === 0 && !/No jobs found/i.test(r.stdout) };
   } catch (e) {
     if (e instanceof TermuxExecError) return null; // not installed, or it timed out
     throw e;
@@ -62,12 +71,16 @@ function startsServices(line: string): string | null {
 
 async function detect(ctx: InitContext): Promise<WatchdogState> {
   const file = watchdogPath(ctx.host);
-  const pending = await pendingJobs(ctx.host);
+  const jobs = await pendingJobs(ctx.host);
+  const pending = jobs?.lines ?? null;
   const stale: WatchdogState["stale"] = [];
   let scheduled = false;
   for (const line of pending ?? []) {
     const id = jobId(line);
-    if (id === WATCHDOG_JOB_ID) scheduled = line.includes(file);
+    // "(battery not low)" would keep it from running on a low battery; no "(persisted)" loses it at reboot. The phone
+    // always prints "(network: NetworkRequest [...])", even for a job without a network condition: not a reason.
+    if (id === WATCHDOG_JOB_ID)
+      scheduled = line.includes(file) && /\(persisted\)/i.test(line) && !/\(battery not low\)/i.test(line);
     else {
       const script = startsServices(line);
       if (script !== null) stale.push({ id, script });
@@ -77,10 +90,22 @@ async function detect(ctx: InitContext): Promise<WatchdogState> {
     file,
     fileCurrent: existsSync(file) && readFileSync(file, "utf8") === WATCHDOG_TEMPLATE,
     pending,
+    unknown: jobs?.unknown ?? false,
     scheduled,
     stale,
   };
 }
+
+const unreadable = () =>
+  tr(
+    "The job list of Termux:API cannot be read; the watchdog job is scheduled again and no other job is touched",
+    "Daftar job Termux:API tidak bisa dibaca; job watchdog dijadwalkan lagi dan job lain tidak disentuh",
+  );
+const unconfirmed = () =>
+  tr(
+    "Could not confirm that the watchdog job is scheduled (the job list is empty or unreadable)",
+    "Tidak bisa memastikan job watchdog terjadwal (daftar job kosong atau tidak terbaca)",
+  );
 
 const noApi = () =>
   tr(
@@ -90,7 +115,7 @@ const noApi = () =>
 
 function plan(_ctx: InitContext, s: WatchdogState): PlanLine[] {
   const lines: PlanLine[] = [];
-  if (!s.fileCurrent || (s.pending !== null && (!s.scheduled || s.stale.length > 0)))
+  if (!s.fileCurrent || s.unknown || (s.pending !== null && (!s.scheduled || s.stale.length > 0)))
     lines.push({
       kind: "action",
       text: tr(
@@ -99,6 +124,7 @@ function plan(_ctx: InitContext, s: WatchdogState): PlanLine[] {
       ),
     });
   if (s.pending === null) lines.push({ kind: "warning", text: noApi(), hint: "panel docs android" });
+  if (s.unknown) lines.push({ kind: "warning", text: unreadable(), hint: "panel docs android" });
   return lines;
 }
 
@@ -131,6 +157,9 @@ async function apply(ctx: InitContext, s: WatchdogState): Promise<void> {
       s.file,
       "--period-ms",
       String(WATCHDOG_PERIOD_MS),
+      // no --network: `--network none` makes every later `--pending` crash (see pendingJobs); offline the tunnel is down anyway
+      "--battery-not-low",
+      "false",
       "--persisted",
       "true",
     ]));
@@ -138,8 +167,13 @@ async function apply(ctx: InitContext, s: WatchdogState): Promise<void> {
     ctx.out.check("warning", noApi(), "panel docs android");
     return;
   }
-  if (!s.scheduled)
-    ctx.out.check("ok", tr("Watchdog scheduled every 15 minutes", "Watchdog dijadwalkan tiap 15 menit"));
+  if (!s.scheduled) {
+    // success only when the list shows our job; an empty list after scheduling proves nothing
+    const after = await pendingJobs(ctx.host);
+    const seen = after?.lines.some((l) => jobId(l) === WATCHDOG_JOB_ID && l.includes(s.file));
+    if (seen) ctx.out.check("ok", tr("Watchdog scheduled every 15 minutes", "Watchdog dijadwalkan tiap 15 menit"));
+    else ctx.out.check("warning", unconfirmed(), "panel docs android");
+  }
   for (const j of s.stale) {
     if (await schedule(ctx, ["--cancel", "--job-id", String(j.id)]))
       ctx.out.line(
