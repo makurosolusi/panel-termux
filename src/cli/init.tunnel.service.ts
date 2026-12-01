@@ -1,12 +1,13 @@
 // cloudflared runit service for `panel init` step 8 (PLAN/07 §4.4 point 5, lab L2 option A): OUR run script
 // (`--no-autoupdate`, HOME exported, no token file) + no `down` + apt-mark hold. An existing run script that is not
 // the package template is left alone (K6); a restart of a running cloudflared only via confirmRisky (K9).
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import { writeAtomic } from "../server/sites/site.files";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
+import { SERVICE_LOG_RUN, svloggerPath } from "./init.runit";
 import { INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
 /** runit service name of the tunnel (same as the site jobs' CLOUDFLARED_SERVICE). */
@@ -121,7 +122,7 @@ function createServiceDir(ctx: InitContext, script: string): void {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(join(tmp, "log"), { recursive: true });
   writeAtomic(join(tmp, "run"), script, { mode: 0o700 });
-  symlinkSync(join(ctx.host.paths.prefix, "share", "termux-services", "svlogger"), join(tmp, "log", "run"));
+  writeAtomic(join(tmp, "log", "run"), SERVICE_LOG_RUN, { mode: 0o700 });
   renameSync(tmp, dir);
   ctx.state.changed.push(dir);
 }
@@ -152,6 +153,13 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
     if (replace) {
       writeAtomic(join(dir, "run"), script, { mode: 0o700 });
       ctx.state.changed.push(join(dir, "run"));
+      // only the package's link, and by rename: never through it into the package file
+      const log = join(dir, "log", "run");
+      const linked = lstatSync(log, { throwIfNoEntry: false })?.isSymbolicLink();
+      if (linked && resolve(dirname(log), readlinkSync(log)) === svloggerPath(ctx.host)) {
+        writeAtomic(log, SERVICE_LOG_RUN, { mode: 0o700 });
+        ctx.state.changed.push(log);
+      }
       scriptChanged = true;
     } else
       ctx.state.manual.push(

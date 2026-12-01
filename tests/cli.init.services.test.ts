@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -22,7 +21,7 @@ import { SELF_VERSION } from "@/cli/init.mode";
 import { PANEL_RUN_TEMPLATE, panelSvStep } from "@/cli/init.panel-sv";
 import { createPm2Step, PM2_RUN_TEMPLATE } from "@/cli/init.pm2";
 import { createPostgresStep } from "@/cli/init.postgres";
-import { createRunitStep, type InitTiming, svloggerPath } from "@/cli/init.runit";
+import { createRunitStep, type InitTiming, SERVICE_LOG_RUN } from "@/cli/init.runit";
 import { createStartStep } from "@/cli/init.start";
 import {
   defineStep,
@@ -216,13 +215,16 @@ describe("postgres (step 4)", () => {
 describe("panel-sv (step 6, E18)", () => {
   const runPath = (h: FakeHost) => join(h.paths.svdir, "panel", "run");
 
-  test("missing → folder from the embedded template, log/run → svlogger, down until step 10", async () => {
+  test("missing → folder from the embedded template, own finish and log/run, down until step 10", async () => {
     const h = host("fresh");
     await run(panelSvStep, ctxOf(h, "fresh"));
     const dir = join(h.paths.svdir, "panel");
     expect(readFileSync(runPath(h), "utf8")).toBe(PANEL_RUN_TEMPLATE);
     expect(statSync(runPath(h)).mode & 0o777).toBe(0o755);
-    expect(readlinkSync(join(dir, "log", "run"))).toBe(svloggerPath(h));
+    expect(readFileSync(join(dir, "log", "run"), "utf8")).toBe(SERVICE_LOG_RUN);
+    expect(statSync(join(dir, "log", "run")).mode & 0o777).toBe(0o755);
+    expect(readFileSync(join(dir, "finish"), "utf8")).toContain("restarting in");
+    expect(statSync(join(dir, "finish")).mode & 0o777).toBe(0o755);
     expect(existsSync(join(dir, "down"))).toBe(true);
     expect(readdirSync(h.paths.svdir)).toEqual(["panel"]); // no .panel.new left
   });

@@ -2,7 +2,9 @@
 // waiting, `sv` with retry until runsv supervises the folder, and service folders built under a dot name + rename.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { installServiceDir as installDir } from "../server/system/service.dir";
+// @ts-expect-error TS2307: Bun embeds the shipped script as text (`type: "text"`); tsc has no module for it.
+import LOG_RUN from "../../deploy/sv/log/run" with { type: "text" };
+import { installServiceDir as installDir, type ServiceFile } from "../server/system/service.dir";
 import { type CliHost, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
@@ -78,21 +80,22 @@ export function removeDown(ctx: InitContext, name: string): void {
 /** termux-services' logger; `log/run` of our services links to it (output lands in $LOGDIR/sv/<name>/current). */
 export const svloggerPath = (host: CliHost) => join(host.paths.prefix, "share", "termux-services", "svlogger");
 
+/** log/run of panel and cloudflared: svlogd, or draining while an orphan svlogd holds the log lock (PLAN/11 §7). */
+export const SERVICE_LOG_RUN = LOG_RUN as string;
+
 /**
- * Builds `<svdir>/.<name>.new` (run 755, log/run → svlogger, optional `down`) and renames it to `<svdir>/<name>`,
+ * Builds `<svdir>/.<name>.new` (run 755, `files` or log/run → svlogger, optional `down`) and renames it to `<svdir>/<name>`,
  * so runsvdir (which skips dot names) never sees a half-built folder (§4.2). The target must not exist.
  */
-export function installServiceDir(ctx: InitContext, name: string, run: string, down: boolean): void {
+export function installServiceDir(
+  ctx: InitContext,
+  name: string,
+  run: string,
+  down: boolean,
+  files: ServiceFile[] = [{ path: "log/run", link: svloggerPath(ctx.host) }],
+): void {
   const svdir = ctx.host.paths.svdir;
-  installDir(
-    svdir,
-    name,
-    [
-      { path: "run", mode: 0o755, data: run },
-      { path: "log/run", link: svloggerPath(ctx.host) },
-    ],
-    { down },
-  );
+  installDir(svdir, name, [{ path: "run", mode: 0o755, data: run }, ...files], { down });
   ctx.state.changed.push(join(svdir, name));
 }
 

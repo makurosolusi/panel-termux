@@ -1,0 +1,18 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Back-off of a panel that cannot start (an orphan of it still has the port): 1 2 4 8 16 30 s, reset after 60 s of
+# running. $1 = exit code (-1: signal), $2 = signal. runit waits for finish; it polls so that `sv down` stays quick.
+exec 2>&1
+wantdown() { case "$(cat supervise/stat 2>/dev/null)" in *"want down"* | *"want exit"*) return 0 ;; esac; return 1; }
+if wantdown || [ "$1" = 0 ] || [ "$2" = 15 ]; then rm -f backoff; exit 0; fi
+now=$(date +%s); last=0; n=0
+[ -f backoff ] && read -r last n < backoff
+case "$last$n" in *[!0-9]* | '') last=0; n=0 ;; esac
+case "$n" in [0-6]) ;; *) n=0 ;; esac
+[ $((now - last)) -gt 60 ] && n=0
+d=1; i=0; while [ $i -lt "$n" ]; do d=$((d * 2)); i=$((i + 1)); done
+[ $d -gt 30 ] && d=30
+n=$((n + 1)); [ $n -gt 6 ] && n=6
+echo "$((now + d)) $n" > backoff
+echo "exit $1 signal $2, restarting in ${d}s"
+i=0
+while [ $i -lt $d ]; do wantdown && exit 0; sleep 1; i=$((i + 1)); done

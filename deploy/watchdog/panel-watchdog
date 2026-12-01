@@ -1,398 +1,61 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Starts runsvdir again after Android killed it (PLAN/11 §7). Run every 15 minutes by termux-job-scheduler.
-# Usage: panel-watchdog [--dry-run]. Exit 0 = nothing to do or repaired, 1 = refused or failed (one line in the log).
-#
-# Install only after every job that starts runsvdir blindly (server-termux `ensure-services`) is removed.
-#
-# It first PLANS for every service, and acts only when nothing objects. Cloudflared is stopped first: if that fails,
-# nothing else is touched. Once anything was stopped, runsvdir is started even if a later stop fails. Only a /proc that
-# stays unreadable prevents that.
-# When every service still has its runsv, nothing is started ("degraded"): a second runsv per service would respawn
-# every second.
-#   site-*              nothing: their own run script reaps the orphan
-#   sshd                never touched
-#   has `down`          skipped
-#   panel, cloudflared  orphan gets TERM (that pid only, never KILL): else a port loop and a second tunnel connector
-#   postgres            pg_ctl stop -m fast, only with postmaster.pid proof
-#   anything else       a surviving main process means: do not start runsvdir
-#
-# Identity: pid + wall-clock start of runsv's supervise/status, checked against /proc; or the exact start tick of a
-# `proc` file ("pid starttime"), which services started before those existed lack. A stepped clock means: refuse.
+# Starts runsvdir again after Android killed it (PLAN/11 §7), every 15 min from termux-job-scheduler.
+# It never signals, stops or removes anything. Any doubt = do nothing and log why.
+# Exit 0 = alive, degraded, another run is active, or started. 1 = doubt or failed.
+# shellcheck disable=SC2046 # one argument per line, see ours
 TERMUX=/data/data/com.termux/files
-# Inherited paths count only in tests: a stray SVDIR must never point this at another tree.
-if [ "${PANEL_WATCHDOG_TEST:-}" != 1 ]; then
-  PREFIX=$TERMUX/usr HOME=$TERMUX/home PROC_ROOT=/proc SVDIR=$TERMUX/usr/var/service LOGDIR=$TERMUX/usr/var/log
+if [ "${PANEL_WATCHDOG_TEST:-}" != 1 ]; then # inherited paths count only in tests
+  PREFIX=$TERMUX/usr HOME=$TERMUX/home SVDIR=$TERMUX/usr/var/service LOGDIR=$TERMUX/usr/var/log PROC=/proc
 fi
-: "${PREFIX:?}" "${HOME:?}" "${PROC_ROOT:?}" "${SVDIR:?}" "${LOGDIR:?}"
 export PREFIX HOME SVDIR LOGDIR PATH="$PREFIX/bin" TMPDIR="$PREFIX/tmp" LANG=en_US.UTF-8 SHELL="$PREFIX/bin/bash"
-preload=$PREFIX/lib/libtermux-exec-ld-preload.so
-if [ -f "$preload" ]; then export LD_PRELOAD="$preload"; fi
+l=$PREFIX/lib/libtermux-exec-ld-preload.so; if [ -f "$l" ]; then export LD_PRELOAD="$l"; fi
 STATE=$LOGDIR/panel-watchdog
-HZ=100            # USER_HZ of /proc/<pid>/stat, fixed for userspace
-TOLERANCE=10      # seconds between a recorded start and the one /proc shows
-TERM_POLLS=90     # x 0.5 s; cloudflared may drain for 30 s
-START_POLLS=20    # x 0.5 s
-LOG_MAX=100000    # bytes, then rotated once
-TAI_EPOCH=0x400000000000000a # TAI64 label of unix time 0
-NL='
+mkdir -p "$STATE" && cd / || exit 1
+# -o: only the flock process has the lock, so runsvdir does not inherit it.
+[ "${1:-}" = --locked ] || exec flock -n -o -E 0 "$STATE/lock" "$PREFIX/bin/sh" "$0" --locked
+unset PANEL_WATCHDOG_TEST # not for the services
+log() { echo "$(date '+%F %T') $*" >> "$STATE/log"; }
+once() { l=$(tail -n 1 "$STATE/log" 2>/dev/null); [ "${l#* * }" = "$*" ] || log "$@"; } # not every 15 min the same line
+doubt() { once "doubt: $*; nothing started"; exit 1; }
+# Process folder $1: 0 = a runsvdir of exactly our SVDIR, 1 = not, 2 = unclear (or one is being started).
+ours() (
+  set -f; IFS='
 '
-umask 077
-
-is_num() { case "$1" in '' | *[!0-9]* | 0?*) return 1 ;; esac; [ "${#1}" -le 15 ]; }
-# Everything below trusts is_num, so a shell that gets it wrong must not go on.
-for t in 0 1 42 4194304; do is_num "$t" || { echo "is_num is broken: rejects $t" >&2; exit 1; }; done
-for t in '' -1 +1 01 1a a1 '1 2' '*' "1${NL}2" 0x1 1234567890123456; do
-  if is_num "$t"; then echo "is_num is broken: accepts $t" >&2; exit 1; fi
-done
-
-DRY=0
-case "$#:$1" in
-  0:) # flock -o: only the flock process holds the lock, so a started runsvdir cannot inherit it
-    mkdir -p "$STATE" || exit 1
-    exec flock -n -o -E 0 "$STATE/lock" "$PREFIX/bin/sh" "$0" --locked ;;
-  1:--locked) ;;
-  1:--dry-run) DRY=1 ;;
-  *) echo "usage: panel-watchdog [--dry-run]" >&2; exit 2 ;;
-esac
-unset PANEL_WATCHDOG_TEST # not for the services we start
-
-# --- /proc readers -----------------------------------------------------------------------------------------------
-# Sets st_state st_ppid st_pgrp st_start. The last line: a process name may contain a newline.
-read_stat() {
-  st_line='' st_start=''
-  { while IFS= read -r st_l || [ -n "$st_l" ]; do st_line=$st_l; done; } 2>/dev/null < "$PROC_ROOT/$1/stat" || return 1
-  case "$st_line" in *") "*) ;; *) return 1 ;; esac
-  # shellcheck disable=SC2086 # fields
-  set -- ${st_line##*) }
-  [ $# -ge 20 ] || return 1
-  st_state=$1 st_ppid=$2 st_pgrp=$3
-  shift 19
-  st_start=$1
-  is_num "$st_ppid" && is_num "$st_pgrp" && is_num "$st_start"
-}
-
-# One argument per line.
-args_of() { tr '\000' '\n' 2>/dev/null < "$PROC_ROOT/$1/cmdline"; }
-cwd_is() { [ "$PROC_ROOT/$1/cwd" -ef "$2" ]; }
-# Wall-clock second in which a process with start tick $1 began.
-epoch_of() { echo $((NOW - (SELF_START - $1) / HZ)); }
-near() { near_d=$(($1 - $2)); [ "$near_d" -ge -"$TOLERANCE" ] && [ "$near_d" -le "$TOLERANCE" ]; }
-# The process $1 with start tick $2 is still there (a zombie is not).
-running() ( read_stat "$1" && [ "$st_start" = "$2" ] && [ "$st_state" != Z ] )
-
-# 0 = process $2 has the command line and folder of service $1 (only the three we may stop), 3 = unreadable.
-# Prints PGDATA.
-looks_like() (
-  want=$1 pid=$2
-  args=$(args_of "$2") || exit 3
-  set -f; IFS=$NL
-  # shellcheck disable=SC2086 # one argument per line
-  set -- $args
-  case "$want" in
-    panel)
-      case "$1" in ./panel | "$HOME/panel/panel") ;; *) exit 1 ;; esac
-      [ $# = 1 ] && cwd_is "$pid" "$HOME/panel" ;;
-    cloudflared) [ "${1##*/}" = cloudflared ] && [ "$2" = tunnel ] && cwd_is "$pid" "$SVDIR/cloudflared" ;;
-    postgres)
-      [ "${1##*/}" = postgres ] && [ "$2" = -D ] && [ $# = 3 ] && [ -d "$3" ] && cwd_is "$pid" "$3" && echo "$3" ;;
-    *) exit 1 ;;
-  esac
+  set -- $(tr '\000' '\n' 2>/dev/null < "$1/cmdline")
+  case "${1##*/}" in runsvdir) ;; '' | start-stop-daemon | linker*) exit 2 ;; *) exit 1 ;; esac
+  [ "$2" = -P ] && shift
+  case "$2" in /*) [ "$2" -ef "$SVDIR" ] || { [ -d "$2" ] && exit 1; exit 2; } ;; *) exit 2 ;; esac
 )
-
-# The same for "could it be": unreadable counts as yes.
-resembles() { looks_like "$1" "$2" >/dev/null; [ $? != 1 ]; }
-
-# An orphan of service $1: pid $2, start tick $3, adopted by init, still looking like it.
-proven() ( running "$2" "$3" && read_stat "$2" && [ "$st_ppid" = 1 ] && looks_like "$1" "$2" )
-
-# proven + postmaster.pid names the same pid, folder and start. Prints PGDATA.
-pg_proven() (
-  pid=$1 start=$2
-  dir=$(proven postgres "$pid" "$start") || exit 1
-  { read -r f_pid; IFS= read -r f_dir; read -r f_start; } 2>/dev/null < "$dir/postmaster.pid" || exit 1
-  [ "$f_pid" = "$pid" ] && [ "$f_dir" -ef "$dir" ] && is_num "$f_start" &&
-    near "$f_start" "$(epoch_of "$start")" && echo "$dir"
-)
-
-# --- output ------------------------------------------------------------------------------------------------------
-say() { [ $DRY = 0 ] || echo "$*"; }
-log() {
-  [ $DRY = 0 ] || return 0
-  if [ -f "$STATE/log" ] && [ "$(wc -c < "$STATE/log")" -gt "$LOG_MAX" ]; then mv -f "$STATE/log" "$STATE/log.1"; fi
-  echo "$(date '+%F %T') $*" >> "$STATE/log"
-}
-# Logs only when stamp $1 is not there yet, and touches it.
-note_once() {
-  say "$2"
-  [ $DRY = 0 ] || return 0
-  [ -e "$STATE/$1" ] || log "$2"
-  : > "$STATE/$1"
-}
-clear_note() { if [ $DRY = 0 ] && [ -e "$STATE/$1" ]; then rm -f "$STATE/$1"; fi; }
-fail() { say "refused: $*"; log "runsvdir NOT started: $*"; exit 1; }
-refuse() { say "$1: refuse, $2"; REFUSED="${REFUSED:+$REFUSED; }$1: $2"; }
-
-# --- scan --------------------------------------------------------------------------------------------------------
-# Sets RUNSVDIR (pid of a live runsvdir of this SVDIR, or empty), RUNSV (pids), ORPHANS (pids whose parent is 1), BUSY
-# (pid of a service-daemon or start-stop-daemon). False + SCAN_ERR when anything could not be read: a runsvdir that we
-# cannot see must never count as dead. Only builtins in this shell, except one tr for each line that mentions a name.
-scan() {
-  RUNSVDIR='' RUNSV='' ORPHANS='' BUSY='' SCAN_ERR='' seen=0
-  for d in "$PROC_ROOT"/[0-9]*; do
-    p=${d##*/} c=''
-    is_num "$p" || continue
-    if ! { { IFS= read -r c || :; } < "$d/cmdline"; } 2>/dev/null || ! read_stat "$p"; then
-      [ ! -d "$d" ] && continue # ended meanwhile
-      SCAN_ERR="cannot read $d"; return 1
-    fi
-    seen=1
-    case "$st_state" in Z | X) continue ;; esac
-    case "$c" in
-      # `read` may stop at the first NUL (bash does), so a shell is looked at whatever its script is.
-      *runsv* | *service-daemon* | *start-stop-daemon* | sh* | */sh* | *dash* | *bash*)
-        if ! rest=$(args_of "$p") || [ -z "$rest" ]; then
-          if [ ! -d "$d" ] || { read_stat "$p" && [ "$st_state" = Z ]; }; then continue; fi
-          SCAN_ERR="cannot read the command line of $p"; return 1
-        fi
-        classify "$p" && continue ;;
+# The same for the whole phone: one unclear process makes the answer unclear, unless another one is ours.
+alive() {
+  seen=0 unclear=0
+  for p in "$PROC"/[0-9]*; do
+    a='' s=''
+    if { read -r a || :; } 2>/dev/null < "$p/cmdline"; then seen=1; fi
+    case "$a" in
+      *service-daemon*) unclear=1 ;; # somebody is starting it
+      *runsvdir* | *start-stop-daemon*) ours "$p"; case $? in 0) return 0 ;; 2) unclear=1 ;; esac ;;
+      '') # a zombie, gone meanwhile, or unreadable
+        { read -r s || :; } 2>/dev/null < "$p/stat"
+        case "${s##*)}" in ' Z '*) ;; *) if [ -e "$p" ]; then unclear=1; fi ;; esac ;;
     esac
-    [ "$st_ppid" = 1 ] && ORPHANS="$ORPHANS $p"
   done
-  [ $seen = 1 ] || { SCAN_ERR="no process visible in $PROC_ROOT"; return 1; }
+  return $((seen == 0 || unclear == 1 ? 2 : 1))
 }
-next_arg() {
-  case "$rest" in *"$NL"*) rest=${rest#*"$NL"}; arg=${rest%%"$NL"*} ;; *) rest='' arg='' ;; esac
-}
-# Process $1 with its arguments in $rest. True when it is runit's own.
-classify() {
-  arg0=${rest%%"$NL"*}
-  arg0=${arg0##*/}
-  next_arg
-  case "$arg0" in
-    runsvdir)
-      while case "$arg" in -*) true ;; *) false ;; esac; do next_arg; done
-      case "$arg" in
-        /*) if [ "$arg" -ef "$SVDIR" ]; then RUNSVDIR=$1; fi ;;
-        *) RUNSVDIR=$1 ;; # cannot be resolved: never risk a second one
-      esac ;;
-    runsv) RUNSV="$RUNSV $1" ;;
-    service-daemon | start-stop-daemon) BUSY=$1 ;;
-    sh | dash | bash) [ "${arg##*/}" = service-daemon ] && BUSY=$1 ;;
-    *) return 1 ;;
-  esac
-}
-
-# runsv of service folder $1 is alive.
-has_runsv() {
-  for hr_p in $RUNSV; do cwd_is "$hr_p" "$1" && return 0; done
-  return 1
-}
-
-# Reads what runsv recorded for service folder $1: rec_pid (0 = not running), rec_start (epoch), rec_state, rec_tick
-# (exact start tick from `proc`, or empty). False = malformed; rec_any then has every pid that was named.
-recorded() {
-  rec_dir=$1 rec_pid=0 rec_start='' rec_state='' rec_tick='' rec_file='' rec_rest='' rec_any='' rec_ok=1
-  [ -e "$rec_dir/supervise/status" ] || [ -e "$rec_dir/supervise/pid" ] || return 0 # never ran
-  { read -r rec_file rec_rest || :; } 2>/dev/null < "$rec_dir/supervise/pid" || rec_ok=0
-  if is_num "$rec_file"; then rec_any=$rec_file; fi
-  [ -z "$rec_rest" ] || rec_ok=0
-  rec_hex=$(od -An -v -tx1 "$rec_dir/supervise/status" 2>/dev/null) || rec_ok=0
-  # shellcheck disable=SC2086 # bytes
-  set -- $rec_hex
-  [ $# = 20 ] && [ "$1" = 40 ] || return 1
-  rec_start=$((0x$1$2$3$4$5$6$7$8 - TAI_EPOCH))
-  rec_pid=$((0x${16}${15}${14}${13}))
-  rec_state=${20} rec_any="$rec_any $rec_pid"
-  [ $rec_ok = 1 ] && [ "${rec_file:-0}" = "$rec_pid" ] && [ "$rec_pid" != 1 ] || return 1
-  [ "$rec_pid" != 0 ] && [ -e "$rec_dir/proc" ] || return 0
-  read -r rec_file rec_tick rec_rest 2>/dev/null < "$rec_dir/proc" || return 1
-  [ -z "$rec_rest" ] && is_num "$rec_file" && is_num "$rec_tick" || return 1
-  [ "$rec_file" != "$rec_pid" ] || return 0
-  # Left by an earlier run. It matters only when that process is still there.
-  if running "$rec_file" "$rec_tick"; then rec_any="$rec_any $rec_file"; return 1; fi
-  rec_tick=''
-}
-# Pid $1 is a live orphan (or cannot be told).
-maybe_orphan() {
-  [ "$1" != 0 ] && [ -d "$PROC_ROOT/$1" ] || return 1
-  read_stat "$1" || return 0
-  [ "$st_ppid" = 1 ] && [ "$st_state" != Z ]
-}
-
-# --- plan --------------------------------------------------------------------------------------------------------
-plan_service() {
-  s=$1 n=${1##*/}
-  if [ -e "$s/down" ]; then say "$n: skip, has down"; return; fi
-  if has_runsv "$s"; then say "$n: none, runsv is alive"; return; fi
-  NEED=1
-  case "$n" in
-    site-*) say "$n: none, its run script reaps"; return ;;
-    sshd) say "$n: none, never touched"; return ;;
-  esac
-  if ! recorded "$s"; then
-    for o in $rec_any; do
-      if maybe_orphan "$o"; then refuse "$n" "supervise or proc files are malformed, process $o"; return; fi
-    done
-    rec_pid=0 # leftovers of dead processes must not block for ever
-  fi
-  case "$n" in panel) home=$HOME/panel ;; postgres) home=$PREFIX/var/lib/postgresql ;; *) home=$s ;; esac
-  # A survivor that runsv did not record (an earlier generation) would also collide.
-  for o in $ORPHANS; do
-    [ "$o" = "$rec_pid" ] && continue
-    if cwd_is "$o" "$s" || { cwd_is "$o" "$home" && resembles "$n" "$o"; }; then
-      refuse "$n" "unrecorded orphan $o"
-      return
-    fi
-    if [ "$n" = pm2 ] && [ -d "$PROC_ROOT/$o" ]; then # its run script ends every such process, at any depth
-      case "$(readlink "$PROC_ROOT/$o/cwd" || echo unreadable)" in
-        "$HOME"/sites/* | unreadable) refuse pm2 "orphan app $o"; return ;;
-      esac
-    fi
-  done
-  if [ "$rec_pid" = 0 ] || [ ! -d "$PROC_ROOT/$rec_pid" ]; then say "$n: none, not running"; return; fi
-  read_stat "$rec_pid" || { refuse "$n" "cannot read process $rec_pid"; return; }
-  if [ "$st_state" = Z ]; then say "$n: none, not running"; return; fi
-  start=$st_start
-  if [ -n "$rec_tick" ]; then same=$([ "$rec_tick" = "$start" ] && echo y); else
-    same=$(near "$rec_start" "$(epoch_of "$start")" && echo y)
-  fi
-  if [ -z "$same" ]; then
-    # Recycled, or the clock was stepped. Nobody can tell when it still resembles the service; what an unknown service
-    # looks like is not known, so there any orphan counts.
-    case "$n" in panel | cloudflared | postgres) known=1 ;; *) known=0 ;; esac
-    if [ "$st_ppid" = 1 ] && { [ $known = 0 ] || cwd_is "$rec_pid" "$s" || resembles "$n" "$rec_pid"; }; then
-      refuse "$n" "process $rec_pid has another start time"
-    else
-      say "$n: none, pid $rec_pid was recycled"
-    fi
-    return
-  fi
-  if [ "$rec_state" != 01 ]; then refuse "$n" "orphan $rec_pid is in a finish script or unknown state"; return; fi
-  case "$n" in
-    panel | cloudflared) how=TERM; proven "$n" "$rec_pid" "$start" ;;
-    postgres) how="pg_ctl stop -m fast"; pg_proven "$rec_pid" "$start" >/dev/null ;;
-    *) refuse "$n" "orphan $rec_pid"; return ;;
-  esac || { refuse "$n" "orphan $rec_pid is not proven"; return; }
-  say "$n: $how orphan $rec_pid"
-  case "$n" in
-    panel) T_PANEL="$rec_pid $start" ;;
-    cloudflared) T_CLOUDFLARED="$rec_pid $start" ;;
-    postgres) T_POSTGRES="$rec_pid $start" ;;
-  esac
-}
-
-# Everything the act phase needs, checked before anything is stopped.
-preflight() {
-  for t in sh kill setsid sleep tr service-daemon start-stop-daemon runsvdir runsv ${T_POSTGRES:+pg_ctl}; do
-    [ -f "$PREFIX/bin/$t" ] && [ -x "$PREFIX/bin/$t" ] || fail "$PREFIX/bin/$t cannot be run"
-  done
-  w=$PREFIX/var/run # service-daemon makes it when missing
-  if [ ! -e "$w" ]; then w=$PREFIX/var; fi
-  [ -d "$w" ] && [ -w "$w" ] && [ -x "$w" ] || fail "$w is not writable"
-  w=$PREFIX/var/run/service-daemon.pid
-  [ ! -e "$w" ] || { [ -f "$w" ] && [ -w "$w" ]; } || fail "$w is not writable"
-}
-
-# --- act ---------------------------------------------------------------------------------------------------------
-# The ONLY place that signals. A subshell, so no variable is shared with its callers, and everything is read again
-# here: allowed service, pid, start tick, parent, command line and folder. $1 service, $2 pid, $3 start tick.
-signal_term() (
-  [ $DRY = 0 ] && [ $# = 3 ] || exit 1
-  case "$1" in panel | cloudflared) ;; *) exit 1 ;; esac
-  is_num "$2" && [ "$2" -gt 1 ] && is_num "$3" || exit 1
-  proven "$1" "$2" "$3" || exit 1
-  exec "$PREFIX/bin/kill" -s TERM "$2"
-)
-
-# A failed stop: abort while nothing was stopped, else note it and go on to start runsvdir (a second panel or postgres
-# refuses itself by port or lock file).
-trouble() {
-  [ -n "$DID" ] || fail "$*"
-  DEGRADED="${DEGRADED:+$DEGRADED; }$*"
-}
-
-stop_by_term() {
-  running "$2" "$3" || { DID="$DID $1 $2"; return; } # ended by itself: gone is gone
-  if ! signal_term "$1" "$2" "$3"; then
-    running "$2" "$3" || { DID="$DID $1 $2"; return; }
-    trouble "$1: did not signal $2"; return
-  fi
-  i=0
-  while running "$2" "$3"; do
-    [ $i -lt $TERM_POLLS ] || { trouble "$1: $2 ignored TERM"; return; }
-    i=$((i + 1)); sleep 0.5
-  done
-  DID="$DID $1 $2"
-}
-
-stop_postgres() {
-  running "$1" "$2" || { DID="$DID postgres $1"; return; }
-  dir=$(pg_proven "$1" "$2") || { trouble "postgres: $1 changed, not stopped"; return; }
-  pg_ctl -D "$dir" stop -m fast -w -t 60 </dev/null >/dev/null 2>&1 ||
-    { trouble "postgres: pg_ctl stop failed for $1"; return; }
-  if running "$1" "$2"; then trouble "postgres: $1 is still running"; return; fi
-  DID="$DID postgres $1"
-}
-
-# Scans until a runsvdir is visible or, with $1 = quiet, nobody is starting one. False after START_POLLS.
-wait_scan() {
-  i=0
-  until scan && { [ -n "$RUNSVDIR" ] || { [ "$1" = quiet ] && [ -z "$BUSY" ]; }; }; do
-    [ $i -lt $START_POLLS ] || return 1
-    i=$((i + 1)); sleep 0.5
-  done
-}
-
-# --- main --------------------------------------------------------------------------------------------------------
-cd / || exit 1
-DID='' REFUSED='' DEGRADED='' NEED=0 T_PANEL='' T_POSTGRES='' T_CLOUDFLARED=''
-# Boot time without /proc/uptime (closed to Android apps): a child that starts now has the tick of now.
-SELF_START=$(read_stat self && echo "$st_start")
-NOW=$(date +%s)
-is_num "$NOW" || fail "date does not work"
-[ $DRY = 1 ] || echo "$NOW" > "$STATE/last-run" || exit 1
-is_num "$SELF_START" || fail "cannot read $PROC_ROOT/self/stat"
-[ -d "$SVDIR" ] || fail "no folder $SVDIR"
-# Keeps the phone awake. A missing Termux:API or app must not stop the watchdog.
-if [ $DRY = 0 ]; then timeout -k 2 10 termux-wake-lock </dev/null >/dev/null 2>&1; fi
-
-# An openssh upgrade puts it back, but it may be the owner's: only say so.
-if [ -e "$SVDIR/sshd/down" ]; then
-  note_once sshd-down "sshd has a down file: it does not start at boot (the file is left alone)"
-else
-  clear_note sshd-down
-fi
-
-scan || fail "$SCAN_ERR"
-if [ -n "$RUNSVDIR" ]; then clear_note degraded; say "runsvdir $RUNSVDIR is alive: nothing to do"; exit 0; fi
-if [ -n "$BUSY" ]; then note_once busy "skipped: service-daemon or start-stop-daemon is running ($BUSY)"; exit 0; fi
-clear_note busy
-for service in "$SVDIR"/*; do
-  if [ -d "$service" ]; then plan_service "$service"; fi
+timeout -k 2 10 termux-wake-lock </dev/null >/dev/null 2>&1 # a missing Termux:API or app must not stop us
+alive; case $? in 0) exit 0 ;; 1) ;; *) doubt "cannot tell whether runsvdir is alive" ;; esac
+need=''
+for d in "$SVDIR"/*/; do
+  [ -x "$d" ] || doubt "cannot read $d" # also when there is no service or no SVDIR: the pattern itself
+  if [ -e "$d/down" ]; then continue; fi
+  if [ -e "$d/supervise" ] && [ ! -x "$d/supervise" ]; then doubt "cannot read $d/supervise"; fi
+  if [ ! -e "$d/supervise/lock" ]; then need=1; continue; fi
+  flock -n -E 75 "$d/supervise/lock" true 2>/dev/null # runsv holds it while it lives
+  case $? in 0) need=1 ;; 75) ;; *) doubt "cannot test $d/supervise/lock" ;; esac
 done
-if [ $NEED = 0 ]; then
-  note_once degraded "degraded: runsvdir is dead, but every service that should run has its runsv; nothing started"
-  exit 0
-fi
-[ -z "$REFUSED" ] || fail "$REFUSED"
-preflight
-if [ $DRY = 1 ]; then echo "would start runsvdir"; exit 0; fi
-
-# A job scheduler that ends us must not leave things stopped. ':' and not '': children must not inherit "ignored".
-trap : HUP INT TERM PIPE
-# shellcheck disable=SC2086 # "pid start"
-{
-  if [ -n "$T_CLOUDFLARED" ]; then stop_by_term cloudflared $T_CLOUDFLARED; fi
-  if [ -n "$T_PANEL" ]; then stop_by_term panel $T_PANEL; fi
-  if [ -n "$T_POSTGRES" ]; then stop_postgres $T_POSTGRES; fi
-}
-AFTER="${DID:+ (stopped orphans:$DID)}${DEGRADED:+, degraded: $DEGRADED}"
-# A login shell may have started one meanwhile, or be about to. Never start one without seeing.
-wait_scan quiet
-[ -z "$SCAN_ERR" ] || fail "$SCAN_ERR$AFTER"
-if [ -z "$RUNSVDIR" ]; then
-  setsid service-daemon start </dev/null >/dev/null 2>&1 # its exit code is unreliable; what counts is the process
-  wait_scan up || fail "service-daemon start did not bring it up$AFTER"
-fi
-log "runsvdir was dead, now running as $RUNSVDIR$AFTER"
-[ -z "$DEGRADED" ]
+# A new runsvdir would start a second runsv per service, every second.
+[ -n "$need" ] || { once "degraded: runsvdir is dead, but every service that should run has its runsv; nothing started"; exit 0; }
+alive; [ $? = 1 ] || doubt "runsvdir changed meanwhile"
+setsid service-daemon start </dev/null >/dev/null 2>&1 # its exit code says nothing: what counts is the process
+for _ in 1 2 3 4 5 6 7 8 9 10; do if alive; then log "runsvdir was dead, started"; exit 0; fi; sleep 1; done
+log "FAILED: service-daemon start did not bring up runsvdir"; exit 1

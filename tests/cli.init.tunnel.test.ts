@@ -8,17 +8,18 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type FakeScenarioName, probePaths, RUN_TIMEOUT_EXIT } from "@/cli/cli.host";
 import { createFakeHost, type FakeAnswer, type FakeHost } from "@/cli/cli.host.fake";
 import { createCliOut } from "@/cli/cli.output";
 import { runInit } from "@/cli/init.command";
+import { SERVICE_LOG_RUN } from "@/cli/init.runit";
 import { defaultTunnelName, tunnelStep } from "@/cli/init.tunnel";
 import { LOGIN_TIMEOUT_MS } from "@/cli/init.tunnel.login";
 import type { ExecResult } from "@/server/exec/termux.exec";
@@ -145,6 +146,8 @@ function snapshot(dir: string): string[] {
 const ENV_FILE = { "panel/.env": `APP_BASE_URL=https://${HOST}\n` };
 const argvs = (h: FakeHost) => h.records.filter((r) => r.kind !== "fetch").map((r) => r.argv.join(" "));
 
+const RUN = "usr/var/service/cloudflared/run";
+const template = "#!/bin/sh\nexec cloudflared tunnel run --token-file $HOME/.cloudflared/token 2>&1\n";
 describe("tunnel name (Q7)", () => {
   test("panel- + domain without the first label", () => {
     expect(defaultTunnelName("panel.contoh.com")).toBe("panel-contoh-com");
@@ -173,7 +176,8 @@ describe("fresh phone", () => {
     expect(run).toContain(`export HOME=${h.paths.home}\n`);
     expect(run).toContain(`exec cloudflared tunnel --no-autoupdate run ${NEW_ID} 2>&1\n`);
     expect(statSync(join(svdir, "cloudflared", "run")).mode & 0o777).toBe(0o700);
-    expect(readlinkSync(join(svdir, "cloudflared", "log", "run"))).toEndWith("share/termux-services/svlogger");
+    expect(readFileSync(join(svdir, "cloudflared", "log", "run"), "utf8")).toBe(SERVICE_LOG_RUN);
+    expect(statSync(join(svdir, "cloudflared", "log", "run")).mode & 0o777).toBe(0o700);
     expect(existsSync(join(svdir, "cloudflared", "down"))).toBe(false);
     expect(existsSync(join(cfDir, "token"))).toBe(false);
     expect(r.text).toContain(config);
@@ -254,6 +258,18 @@ describe("fresh phone", () => {
     expect(existsSync(join(b.cfDir, "config.yml"))).toBe(false);
   });
 
+  test("log/run linked elsewhere is the owner's: kept", async () => {
+    const { h, svdir } = setup("fresh", {
+      ...{ tty: true, answers: [true, ""], cfInstalled: true },
+      files: { ...ENV_FILE, [RUN]: template },
+    });
+    const log = join(svdir, "cloudflared/log/run");
+    mkdirSync(dirname(log));
+    symlinkSync("/my/logger", log);
+    expect((await init(h)).code).toBe(0);
+    expect(lstatSync(log).isSymbolicLink()).toBe(true);
+  });
+
   test("package left down + template run: replaced on a fresh phone, down removed, held, sv up", async () => {
     const { h, svdir } = setup("fresh", {
       tty: true,
@@ -261,13 +277,19 @@ describe("fresh phone", () => {
       cfInstalled: true,
       files: {
         ...ENV_FILE,
-        "usr/var/service/cloudflared/run":
-          "#!/bin/sh\nexec cloudflared tunnel run --token-file $HOME/.cloudflared/token 2>&1\n",
+        [RUN]: template,
         "usr/var/service/cloudflared/down": "",
+        "usr/share/termux-services/svlogger": "package file",
       },
     });
+    const log = join(svdir, "cloudflared", "log", "run");
+    const shared = join(h.paths.prefix, "share/termux-services/svlogger");
+    mkdirSync(join(svdir, "cloudflared", "log"));
+    symlinkSync(shared, log);
     expect((await init(h)).code).toBe(0);
     expect(readFileSync(join(svdir, "cloudflared", "run"), "utf8")).toContain("--no-autoupdate run");
+    expect(readFileSync(log, "utf8")).toBe(SERVICE_LOG_RUN);
+    expect(readFileSync(shared, "utf8")).toBe("package file");
     expect(existsSync(join(svdir, "cloudflared", "down"))).toBe(false);
     expect(argvs(h)).toContain("apt-mark hold cloudflared");
     expect(argvs(h)).toContain("sv up cloudflared");
@@ -397,8 +419,7 @@ describe("existing install (repair)", () => {
     const kept = readFileSync(runFile, "utf8");
     expect((await init(custom.h, { yes: true })).code).toBe(0);
     expect(readFileSync(runFile, "utf8")).toBe(kept);
-    const template = "#!/bin/sh\nexec cloudflared tunnel run --token-file $HOME/.cloudflared/token 2>&1\n";
-    const t = setup("ready", { files: { "usr/var/service/cloudflared/run": template } });
+    const t = setup("ready", { files: { [RUN]: template } });
     const r = await init(t.h, { yes: true });
     expect(r.text).toContain("The cloudflared run script is still the package template");
     expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toBe(template);

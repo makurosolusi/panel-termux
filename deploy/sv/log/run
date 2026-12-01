@@ -1,0 +1,16 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# log/run of panel and cloudflared, same place and format as termux-services' svlogger. After runsv was killed, the old
+# copy's svlogd may hold the log lock as long as that copy lives. Then the lines go nowhere for 60 s at a time, so that
+# the new copy never blocks on a full pipe. One process without children: nothing can be left reading the pipe, which
+# runsv keeps open for the next try.
+exec 2>&1
+service=${PWD%/*}
+dir=${LOGDIR:-/data/data/com.termux/files/usr/var/log}/sv/${service##*/}
+mkdir -p "$dir" || exit 1
+flock -n -E 75 "$dir/lock" true
+[ $? = 75 ] || exec svlogd -tt "$dir"
+SECONDS=0
+while [ "$SECONDS" -ge 0 ] && [ "$SECONDS" -lt 60 ]; do # below 0: the clock was set back
+  IFS= read -r -t 5 _
+  [ $? != 1 ] || exit 0 # end of input; a timeout is above 128
+done

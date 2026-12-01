@@ -3,11 +3,13 @@
 // run.bak-<version>, also in upgrade mode); a custom one only gets a warning.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+// @ts-expect-error TS2307: as below.
+import PANEL_FINISH from "../../deploy/sv/panel/finish" with { type: "text" };
 // @ts-expect-error TS2307: Bun embeds the shipped run script as text (`type: "text"`); tsc has no module for it.
 import PANEL_RUN from "../../deploy/sv/panel/run" with { type: "text" };
 import { writeAtomic } from "../server/sites/site.files";
 import { tr } from "./cli.locale";
-import { installServiceDir } from "./init.runit";
+import { installServiceDir, SERVICE_LOG_RUN } from "./init.runit";
 import { defineStep, type InitContext, type PlanLine } from "./init.types";
 
 /** Current template (embedded at build). */
@@ -95,7 +97,10 @@ export const panelSvStep = defineStep<PanelSvState>({
   async apply(ctx, s) {
     if (s.kind === "missing") {
       // `down` until step 10 checked .env and starts it, so runsv never starts a half-configured panel.
-      installServiceDir(ctx, "panel", PANEL_RUN_TEMPLATE, true);
+      installServiceDir(ctx, "panel", PANEL_RUN_TEMPLATE, true, [
+        { path: "finish", mode: 0o755, data: PANEL_FINISH as string },
+        { path: "log/run", mode: 0o755, data: SERVICE_LOG_RUN },
+      ]);
       ctx.out.check(
         "ok",
         tr(
