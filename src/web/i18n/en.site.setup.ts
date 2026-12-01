@@ -102,6 +102,16 @@ export const tSiteSetup = msg("site.setup", {
       ok: "cloudflared tunnel found",
       error: "No cloudflared tunnel found. Check ~/.cloudflared/config.yml on the phone, then check again.",
     },
+    child_process_restrictions: {
+      ok: (p) =>
+        p.confirmed
+          ? "Disable child process restrictions confirmed by hand for this Android build"
+          : "Android's child process restrictions are off (Disable child process restrictions is on)",
+      warning:
+        "Couldn't read Android's child process setting. Make sure Developer options → Disable child process restrictions is on.",
+      error:
+        "Developer options → Disable child process restrictions is off, so Android can kill sshd, pm2 and runit. Required: new sites can't be created or deployed until it is on.",
+    },
     cloudflare_token: {
       ok: "Cloudflare API token is set",
       warning: "No Cloudflare API token set (optional). Without a token, create DNS records for new domains by hand.",

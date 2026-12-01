@@ -8,6 +8,7 @@ import type {
   SiteNoteCode,
 } from "@/shared/site.types";
 import type { tSite } from "./en.site";
+import { idAndroid } from "./id.android";
 import { idSiteSetup } from "./id.site.setup";
 
 /** Copy that may interpolate server params (`{hostname}`, `{port}` …). */
@@ -19,6 +20,7 @@ export const idSite: Messages<typeof tSite> = {
   errorCodes: {
     busy: "Ada perubahan lain yang sedang berjalan. Tunggu sampai selesai, lalu coba lagi.",
     not_found: "Situs ini sudah tidak ada, mungkin baru dihapus. Buka daftar situs untuk melihat yang masih ada.",
+    child_process_restrictions_required: idAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs.",
     pm2_unavailable: "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Jalankan pm2, lalu coba lagi.",
     pm2_not_running: "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Jalankan pm2, lalu coba lagi.",

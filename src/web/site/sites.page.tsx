@@ -3,11 +3,13 @@ import { GlobeIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, UnplugIcon } from "
 import { Link } from "react-router";
 import type { Page } from "@/shared/dev.types";
 import type { ActiveJob, Discovered, Integration, Job, Site } from "@/shared/site.types";
+import { useChildProcess } from "@/web/android/child-process.provider";
 import { DataTable } from "@/web/components/data-table";
 import { EmptyState } from "@/web/components/empty-state";
 import { PageHeader } from "@/web/components/page-header";
 import { QueryView, StaleNotice } from "@/web/components/query-view";
 import { Button } from "@/web/components/ui/button";
+import { tAndroid } from "@/web/i18n/en.android";
 import { tSite } from "@/web/i18n/en.site";
 import { PANEL_REFRESH_MS, panelUrl } from "@/web/panel/panel.api";
 import { useApiQuery } from "@/web/shared/use-api-query";
@@ -44,8 +46,8 @@ function JobBanner({ job, interrupted }: { job: Pick<Job, "id" | "kind" | "targe
 }
 
 /** Create site: disabled with the reason while pm2 is not ready for panel-built sites. */
-function CreateButton({ ready }: { ready: boolean }) {
-  if (ready) {
+function CreateButton({ ready, androidBlocked = false }: { ready: boolean; androidBlocked?: boolean }) {
+  if (ready && !androidBlocked) {
     return (
       <Button asChild>
         <Link to="/panel/sites/new">
@@ -62,7 +64,7 @@ function CreateButton({ ready }: { ready: boolean }) {
         {t.create}
       </Button>
       <span id="create-blocked" className="text-xs text-muted-foreground">
-        {t.createBlocked}
+        {ready ? tAndroid.blocked : t.createBlocked}
       </span>
     </span>
   );
@@ -77,6 +79,7 @@ export function SitesPage() {
   const interrupted = useApiQuery<Page<Job>>(panelUrl("/jobs", { status: "interrupted", pageSize: 5 }));
   const unresolved = interrupted.data?.items.find((j) => j.recoverMode && !j.resolvedBy);
   const ready = integration.data ? integrationReady(integration.data) : true;
+  const androidBlocked = useChildProcess().required;
   const adoptable = discovered.data ? discoveredRows(discovered.data).filter((r) => r.adoptable).length : 0;
   // stale notice goes above the (long) Setup card, not below it; QueryView then renders the list without one
   const stale = Boolean(sites.error && sites.data);
@@ -108,7 +111,7 @@ export function SitesPage() {
                 {t.jobs}
               </Link>
             </Button>
-            <CreateButton ready={ready} />
+            <CreateButton ready={ready} androidBlocked={androidBlocked} />
           </>
         }
       />
@@ -126,7 +129,7 @@ export function SitesPage() {
             icon={GlobeIcon}
             title={t.empty}
             description={t.emptyBody}
-            action={ready ? <CreateButton ready /> : undefined}
+            action={ready && !androidBlocked ? <CreateButton ready /> : undefined}
           />
         }
       >
@@ -142,7 +145,7 @@ export function SitesPage() {
           />
         )}
       </QueryView>
-      <SiteDiscovered query={discovered} />
+      <SiteDiscovered query={discovered} blocked={androidBlocked} />
     </div>
   );
 }

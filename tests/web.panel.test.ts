@@ -184,6 +184,7 @@ test("every ProblemCode has a title and a detail", () => {
     service_crash_loop: true,
     service_unsupervised: true,
     pm2_unavailable: true,
+    child_process_restrictions: true,
     app_errored: true,
     app_crash_loop: true,
     domain_unreachable: true,

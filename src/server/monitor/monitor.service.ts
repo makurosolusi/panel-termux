@@ -6,6 +6,7 @@ import type { Domain, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
 import { type AlertSettings, createAlertEngine } from "../alerts/alert.engine";
 import { createTelegramClient, TELEGRAM_API_URL, TelegramError } from "../alerts/telegram.client";
+import { childProcessStatus } from "../android/restriction.service";
 import { recordAudit } from "../audit.service";
 import type { Db } from "../db/client";
 import { setting, site } from "../db/schema";
@@ -195,7 +196,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       ? async () => true
       : () => httpReachable(deps.connectivityUrl ?? CONNECTIVITY_PROBE_URL),
     intervalSec: () => intSetting(deps, "monitor.sample_interval_sec", 60),
-    context: (intervalSec) => {
+    context: async (intervalSec) => {
       const warn = getSetting(deps, "monitor.battery_warn_percent");
       return {
         intervalSec,
@@ -203,6 +204,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
         jobs: deps.jobs(),
         alertsFailing: engine.failing(),
         adminSeenSinceBoot: deps.adminSeenSinceBoot(),
+        childProcess: (await childProcessStatus({ db, system })).state,
       };
     },
     commit,

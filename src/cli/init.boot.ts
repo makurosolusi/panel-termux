@@ -3,8 +3,10 @@
 // script that already starts the services (POCO: start-services) means nothing is written.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { childProcessStateOf } from "../server/android/restriction.service";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import { writeAtomic } from "../server/sites/site.files";
+import type { ChildProcessState } from "../shared/android.types";
 import { type CliHost, type CliPaths, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { ANDROID_APPS, BOOT_STARTS_SERVICES } from "./doctor.probe";
@@ -29,7 +31,13 @@ exec ${p.prefix}/bin/service-daemon start
 `;
 
 /** What step 9 found: boot scripts that start the services, and whether the Termux:Boot app is installed (null = unknown). */
-export type BootState = { starters: string[]; app: boolean | null };
+export type BootState = { starters: string[]; app: boolean | null; restriction?: ChildProcessState };
+
+const restrictionHint = () =>
+  tr(
+    "Android will kill the server: turn on Developer options → Disable child process restrictions (panel docs android)",
+    "Android akan mematikan server: nyalakan Opsi pengembang → Disable child process restrictions (panel docs android)",
+  );
 
 async function bootApp(host: CliHost): Promise<boolean | null> {
   try {
@@ -51,7 +59,11 @@ function starters(dir: string): string[] {
 /** Step 9 (§4.1). */
 export const bootStep = defineStep<BootState>({
   id: "boot",
-  detect: async (ctx) => ({ starters: starters(probePaths(ctx.host.paths).bootDir), app: await bootApp(ctx.host) }),
+  detect: async (ctx) => ({
+    starters: starters(probePaths(ctx.host.paths).bootDir),
+    app: await bootApp(ctx.host),
+    restriction: await childProcessStateOf(ctx.host.system().android),
+  }),
   plan(_ctx, s) {
     const lines: PlanLine[] = [];
     if (s.starters.length === 0)
@@ -68,6 +80,7 @@ export const bootStep = defineStep<BootState>({
         text: tr("The Termux:Boot app is not installed", "Aplikasi Termux:Boot belum terpasang"),
         hint: docsHint(),
       });
+    if (s.restriction === "required") lines.push({ kind: "warning", text: restrictionHint(), hint: docsHint() });
     return lines;
   },
   async apply(ctx, s) {
@@ -96,6 +109,7 @@ export const bootStep = defineStep<BootState>({
           "Pasang aplikasi Termux:Boot dari sumber yang sama dengan Termux (F-Droid), lalu buka sekali",
         ),
       );
+    if (s.restriction === "required") ctx.state.manual.push(restrictionHint());
     // Battery optimisation is an Android setting init cannot change (m11); said once, on a new phone.
     if (ctx.mode === "fresh")
       ctx.state.manual.push(

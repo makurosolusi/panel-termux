@@ -100,6 +100,7 @@ const SENTENCES = {
   "site.rollback": (c) => s.siteRollback(c.a, c.target),
   "site.restart": (c) => s.siteRestart(c.a, c.target),
   "site.settings_update": (c) => s.siteSettings(c.a, c.target),
+  "android.child_process_confirm": (c) => s.childProcessConfirm(c.a),
   "hostname.add": (c) => s.hostnameAdd(c.a, Array.isArray(c.m.hostnames) ? c.m.hostnames.join(", ") : "?", c.target),
   "hostname.remove": (c) => s.hostnameRemove(c.a, str(c.m.hostname, "?"), c.target),
   "backup.run": backupRun,

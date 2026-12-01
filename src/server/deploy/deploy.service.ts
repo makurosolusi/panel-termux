@@ -13,7 +13,14 @@ import type { JobRunner, JobSpec, StepDef } from "../sites/job.runner";
 import { errMsg } from "../sites/job.step";
 import { SITE_NAME_RE, type SiteCtx } from "../sites/site.checks";
 import { identityOf, rowFor, siteBinaries } from "./binary.identity";
-import { assertIntegration, assertRuntime, assertSiteSpace, ensureSiteFolder, scriptRuntime } from "./deploy.checks";
+import {
+  assertChildProcess,
+  assertIntegration,
+  assertRuntime,
+  assertSiteSpace,
+  ensureSiteFolder,
+  scriptRuntime,
+} from "./deploy.checks";
 import { listDeploys } from "./deploy.history";
 import { type CleanupOf, cleanupSteps } from "./deploy.recovery";
 import { appRestartStep, healthStep, revertApp } from "./deploy.restart";
@@ -140,6 +147,7 @@ export function createDeployService(deps: DeployDeps) {
     /** POST /sites/:name/uploads → 201 UploadState. */
     async startUpload(name: string, body: unknown): Promise<UploadState> {
       const s = siteRow(name);
+      await assertChildProcess(deps, s);
       await assertIntegration(s, deps.integrationFailing);
       if (ensureSiteFolder(s)) log.info(`[deploy] ${s.name}: site folder was missing, made it again with .env PORT`);
       return uploads.start(s.name, body);
@@ -187,6 +195,7 @@ export function createDeployService(deps: DeployDeps) {
       if (!runtime) throw new ApiError(400, "incomplete", "chunk 0 was not received", { missing: [0] });
       assertRuntime(expected, runtime);
       const firstDeploy = !existsSync(binsOf(s).app);
+      await assertChildProcess(deps, s);
       await assertIntegration(s, deps.integrationFailing);
       assertSiteSpace(s, uploads.binOf(u), u.sizeBytes, free);
       const sha256 = await uploads.verify(u);

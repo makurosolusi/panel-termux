@@ -1,6 +1,7 @@
 import type { DeployKind } from "@/shared/deploy.types";
 import { msg } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
+import { tAndroid } from "./en.android";
 
 /** Why chunk 0 is not a runnable binary (`invalid_binary.reason`). */
 type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "truncated";
@@ -96,6 +97,7 @@ export const tDeploy = msg("deploy", {
     chunk_sha_mismatch: "A chunk was corrupted on the way. Resume the upload to send it again.",
     no_folder:
       "This site's folder is no longer on the phone, so the binary can't be installed. Delete this site, then create it again with the same name.",
+    child_process_restrictions_required: tAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page.",
     pm2_not_running:
       "The pm2 service isn't running, so every site has stopped too. Press Start pm2 above, then try again.",

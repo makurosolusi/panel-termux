@@ -26,7 +26,11 @@ const runtimeName = (v: unknown): string => (v === "native" || v === "grun" ? t.
 export const noFolderText = (database: boolean): string => (database ? t.noFolder.database : t.noFolder.adopted);
 
 /** Server code behind each deploy blocker, for the reason text. */
-const BLOCKER_CODE = { integration: "integration_required", pm2_not_running: "pm2_not_running" } as const;
+const BLOCKER_CODE = {
+  integration: "integration_required",
+  pm2_not_running: "pm2_not_running",
+  child_process: "child_process_restrictions_required",
+} as const;
 
 /** Why the upload button is off, or null. A missing folder blocks only database and adopted sites (R&D/07 #13). */
 export function blockerText(site: Pick<SiteDetail, "deployBlocker" | "managed">): string | null {

@@ -78,6 +78,8 @@ export const idDevAudit: Messages<typeof tDevAudit> = {
     siteRollback: (a: string, name: string) => `${a} mengembalikan situs ${name} ke versi sebelumnya`,
     siteRestart: (a: string, name: string) => `${a} memulai ulang situs ${name}`,
     siteSettings: (a: string, name: string) => `${a} mengubah pengaturan situs ${name}`,
+    childProcessConfirm: (a: string) =>
+      `${a} mengonfirmasi manual bahwa Disable child process restrictions sudah menyala`,
     hostnameAdd: (a: string, host: string, site: string) => `${a} menambah domain ${host} ke situs ${site}`,
     hostnameRemove: (a: string, host: string, site: string) => `${a} melepas domain ${host} dari situs ${site}`,
     backupScheduled: "Sistem menjalankan cadangan terjadwal",

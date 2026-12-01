@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { termuxPrefix } from "../exec/termux.exec";
 import { log } from "../log.service";
+import { createTermuxAndroid } from "./android.termux";
 import { createTarArchive } from "./archive.tar";
 import { createTermuxCloudflared } from "./cloudflared.termux";
 import { createTermuxDevice } from "./device.termux";
@@ -29,6 +30,7 @@ export function createTermuxSystem(): SystemAdapters {
     cloudflared: createTermuxCloudflared(),
     postgres: createTermuxPostgres(),
     device: createTermuxDevice(),
+    android: createTermuxAndroid(),
     archive: createTarArchive(),
   };
 }

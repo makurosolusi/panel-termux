@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Page } from "@/shared/dev.types";
 import type { Job, SiteDetail } from "@/shared/site.types";
+import { useChildProcess } from "@/web/android/child-process.provider";
 import { ErrorState } from "@/web/components/error-state";
 import { KeyValue } from "@/web/components/key-value";
 import { PageHeader } from "@/web/components/page-header";
@@ -105,7 +106,13 @@ export function SiteDetailPage() {
   const uploader = useUploader(name); // above QueryView: survives the stale/error remount of the sections
   const [deleting, setDeleting] = useState(false); // header menu and danger zone open the same dialog
   const back = { to: "/panel/sites", label: t.back };
-  const site = query.data;
+  const shared = useChildProcess();
+  // The shared state is fresher than this page's poll: a fixed phone enables Deploy at once, without a reload
+  const fixed = shared.status !== undefined && !shared.required;
+  const site =
+    query.data && fixed && query.data.deployBlocker === "child_process"
+      ? { ...query.data, deployBlocker: null }
+      : query.data;
   const meta = {
     updatedAt: query.updatedAt,
     onRefresh: query.reload,
@@ -138,9 +145,9 @@ export function SiteDetailPage() {
       )}
       {site && <SiteAnchors />}
       <QueryView query={query} codes={CODES} empty={null} isEmpty={() => false}>
-        {(s) => (
+        {(loaded) => (
           <SiteSections
-            site={s}
+            site={fixed && loaded.deployBlocker === "child_process" ? { ...loaded, deployBlocker: null } : loaded}
             reload={query.reload}
             deleting={deleting}
             setDeleting={setDeleting}

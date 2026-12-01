@@ -101,7 +101,8 @@ const checksOf = (i: Integration): IntegrationCheck[] => i.checks ?? [];
 
 /** The Setup card shows while not ready or while pm2 has a warning (auto-exit, guard). */
 export const setupNeeded = (i: Integration): boolean =>
-  !integrationReady(i) || checksOf(i).some((c) => c.key.startsWith("pm2_") && c.state !== "ok");
+  !integrationReady(i) ||
+  checksOf(i).some((c) => (c.key.startsWith("pm2_") || c.key === "child_process_restrictions") && c.state !== "ok");
 
 /** Checks that are not ok. */
 export const failingChecks = (i: Integration): IntegrationCheck[] => checksOf(i).filter((c) => c.state !== "ok");

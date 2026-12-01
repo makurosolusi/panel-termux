@@ -35,13 +35,18 @@ On Xiaomi/POCO phones, also turn on Autostart for all three.
 about battery permission: choose Allow. The Termux notification then shows "wake lock held".
 To release it: `termux-wake-unlock`.
 
-## 6. Child process limit (Android 12 and later)
+## 6. Child process restrictions (Android 12 and later, required)
 
-Android 12+ stops child processes when there are too many, and pm2 with several sites easily
-goes past that limit.
+Android 12+ kills Termux's child processes (sshd, pm2, runit) unless this is turned off. While it
+is on, the panel shows a banner, marks it in Setup, `panel doctor` and `panel init`, and refuses
+new sites, adopting and the first deploy (409). Everything else keeps working.
 
-- Android 14 and later: Developer options → turn on "Disable child process restrictions".
-- Android 12 and 13: from a computer with adb, run:
+1. Settings → About phone: tap Build number 7 times (Xiaomi/POCO/HyperOS: tap OS version).
+2. Settings → System → Developer options → turn on "Disable child process restrictions".
+3. In the panel press "Check again". The banner goes away once it is on.
+
+On Android 12 and 13 adb also works, but the panel cannot see it: run this, then a super admin
+presses "I turned it on with adb" (it lapses after an OS update). From Android 14, only step 2.
 
 ```
 adb shell "/system/bin/device_config set_sync_disabled_for_tests persistent"
@@ -50,20 +55,15 @@ adb shell "/system/bin/device_config put activity_manager max_phantom_processes 
 
 ## 7. Services running without runit
 
-When this limit is on, Android can kill runit's own processes (runsvdir and a service's runsv)
-while the services they started keep running. `panel doctor` then shows
-"Services run without runit" and the panel shows "Service … runs without runit".
+When it is off, Android can kill runit's own processes (runsvdir, a service's runsv) while the
+services keep running. `panel doctor` then shows "Services run without runit".
 
-Do not start runit by hand in this state: a new runsvdir starts a second copy of each service,
-which fails right away (port 8022, `postmaster.pid` or the agent socket is still in use) and
-restarts forever. Every new Termux session or interactive ssh login does that too, because
-`$PREFIX/etc/profile.d/start-services.sh` runs `service-daemon start`. `panel init` refuses to
-run until this is fixed.
+Do not start runit by hand then: a new runsvdir starts a second copy of each service, which fails
+and restarts forever. Every new Termux session or interactive ssh login does that too.
+`panel init` refuses to run until this is fixed. The safe fix:
 
-The safe fix:
-
-1. Turn on "Disable child process restrictions" (above), and set Termux, Termux:Boot and
-   Termux:API to Unrestricted battery with Autostart on (section 4).
+1. Do section 6, and set Termux, Termux:Boot and Termux:API to Unrestricted battery with Autostart
+   on (section 4).
 2. Until the reboot, do not open new Termux sessions or interactive ssh logins.
 3. Reboot the phone. The Termux:Boot script starts every service under runit again.
 

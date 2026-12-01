@@ -101,6 +101,16 @@ export const idSiteSetup: Messages<typeof tSiteSetup> = {
       ok: "Tunnel cloudflared terdeteksi",
       error: "Tunnel cloudflared belum terdeteksi. Periksa ~/.cloudflared/config.yml di HP, lalu periksa lagi.",
     },
+    child_process_restrictions: {
+      ok: (p) =>
+        p.confirmed
+          ? "Disable child process restrictions dikonfirmasi manual untuk build Android ini"
+          : "Pembatasan proses anak Android mati (Disable child process restrictions menyala)",
+      warning:
+        "Pengaturan proses anak Android tidak bisa dibaca. Pastikan Opsi pengembang → Disable child process restrictions menyala.",
+      error:
+        "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa mematikan sshd, pm2, dan runit. Wajib: situs baru tidak bisa dibuat atau di-deploy sampai opsi ini menyala.",
+    },
     cloudflare_token: {
       ok: "Token API Cloudflare terisi",
       warning: "Token API Cloudflare belum diisi (opsional). Tanpa token, buat record DNS domain baru secara manual.",

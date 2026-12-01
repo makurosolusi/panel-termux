@@ -94,7 +94,7 @@ export type SiteDetail = Site & {
   /** 0.3.0 */
   scriptRuntime?: ScriptRuntime | null;
   /** 0.3.0 */
-  deployBlocker?: "integration" | "no_folder" | "pm2_not_running" | null;
+  deployBlocker?: "integration" | "no_folder" | "pm2_not_running" | "child_process" | null;
   /** 0.3.0 */
   activeJob?: ActiveJob | null;
 };
@@ -232,6 +232,7 @@ export type HealthProbe = { ok: boolean; status: number | null; ms: number | nul
 
 /** One integration check of GET /integration. */
 export type IntegrationCheckKey =
+  | "child_process_restrictions"
   | "sites_dir"
   | "apps_json"
   | "ecosystem_file"

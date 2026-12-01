@@ -1,7 +1,11 @@
 // Preflight checks of the deploy API (PLAN/03 §3.4 error table), thrown as ApiError before any job starts.
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import type { ScriptRuntime, SiteRuntime } from "../../shared/site.types";
+import { assertChildProcessOk } from "../android/restriction.service";
+import type { Db } from "../db/client";
+import { deploy } from "../db/schema";
 import { ApiError } from "../routes/http.error";
 import { envText } from "../sites/env.file";
 import { writeAtomic } from "../sites/site.files";
@@ -36,6 +40,20 @@ export function assertRuntime(expected: ScriptRuntime | null, got: SiteRuntime):
       got,
     });
   }
+}
+
+/**
+ * A managed site that never ran: no binary (`app`, `app.prev`) and no deploy row. An adopted site, or any site that
+ * was deployed before, is existing and is never refused, even stopped or with pm2 down.
+ */
+export function isFirstDeploy(db: Db, s: SiteRow): boolean {
+  if (!s.managed || existsSync(`${s.dir}/app`) || existsSync(`${s.dir}/app.prev`)) return false;
+  return db.select({ id: deploy.id }).from(deploy).where(eq(deploy.siteName, s.name)).limit(1).get() === undefined;
+}
+
+/** 409 `child_process_restrictions_required` for the first deploy of a managed site while the setting is off. */
+export async function assertChildProcess(ctx: { db: Db; system: SystemAdapters }, s: SiteRow): Promise<void> {
+  if (isFirstDeploy(ctx.db, s)) await assertChildProcessOk(ctx);
 }
 
 /** 409 `integration_required {failing}` for a managed site's first deploy while integration checks fail. */

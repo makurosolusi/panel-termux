@@ -25,6 +25,7 @@ const CODES = {
   service_crash_loop: 1,
   service_unsupervised: 1,
   pm2_unavailable: 1,
+  child_process_restrictions: 1,
   app_errored: 1,
   app_crash_loop: 1,
   domain_unreachable: 1,

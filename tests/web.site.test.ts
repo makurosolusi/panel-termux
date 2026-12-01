@@ -333,6 +333,7 @@ describe("setup card", () => {
 
   test("every check key has ok copy and copy for the state the server can send", () => {
     const serverStates: Record<IntegrationCheckKey, "warning" | "error"> = {
+      child_process_restrictions: "error",
       sites_dir: "error",
       apps_json: "error",
       ecosystem_file: "error",

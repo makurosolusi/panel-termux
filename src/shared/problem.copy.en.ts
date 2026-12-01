@@ -57,6 +57,11 @@ export const tProblem = msg("problem", {
       detail: () =>
         "Android stopped its supervisor (runsv). Don't start runit by hand now: reboot the phone. Before that, turn on Developer options → Disable child process restrictions and set Termux, Termux:Boot and Termux:API battery to Unrestricted with Autostart on.",
     },
+    child_process_restrictions: {
+      title: () => "Android is set to kill background processes",
+      detail: () =>
+        "Developer options → Disable child process restrictions is off, so Android can stop sshd, pm2 and runit at any time. Turn it on (steps: Sites → Setup), then press Check again.",
+    },
     pm2_unavailable: {
       title: () => "pm2 isn't running",
       detail: () => "The pm2 service isn't running, so every site is down.",

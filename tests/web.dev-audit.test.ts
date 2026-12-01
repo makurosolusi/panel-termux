@@ -81,6 +81,7 @@ describe("describeAudit", () => {
     "site.rollback": { target: "blog" },
     "site.restart": { target: "blog" },
     "site.settings_update": { target: "blog" },
+    "android.child_process_confirm": {},
     "hostname.add": { target: "blog", meta: { hostnames: ["a.x.co", "b.x.co"] } },
     "hostname.remove": { target: "blog", meta: { hostname: "a.x.co" } },
     "backup.run": { meta: { trigger: "manual", status: "succeeded" } },

@@ -2,6 +2,7 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Integration, IntegrationCheck, IntegrationCheckKey, JobParams } from "../../shared/site.types";
+import { childProcessStatus } from "../android/restriction.service";
 import { describeSetting } from "../settings.service";
 import { Pm2UnavailableError } from "../system/system.types";
 import { ensureAppsJson, parseApps } from "./apps.file";
@@ -50,7 +51,16 @@ async function autoExitParams(ctx: FixCtx, runPath: string): Promise<JobParams> 
   return statSync(runPath).mtimeMs > startedAt ? { pending: 1 } : {};
 }
 
-async function compute(ctx: FixCtx, probe: EcosystemProbe): Promise<Integration> {
+/** Row for Android's child process restrictions: none below Android 12, a warning when the phone cannot be asked. */
+async function androidChecks(ctx: FixCtx, fresh: boolean): Promise<IntegrationCheck[]> {
+  const { state, sdk, confirmable } = await childProcessStatus(ctx, { fresh });
+  if (state === "not_applicable") return [];
+  const params: JobParams = { sdk, confirmable, ...(state === "confirmed" ? { confirmed: true } : {}) };
+  const ok = state === "ok" || state === "confirmed";
+  return [check("child_process_restrictions", ok, state === "required" ? "error" : "warning", params)];
+}
+
+async function compute(ctx: FixCtx, probe: EcosystemProbe, freshAndroid = false): Promise<Integration> {
   const p = sitePaths(ctx);
   const eco = readTextOrNull(p.ecosystem);
   const appsText = readTextOrNull(p.appsJson);
@@ -101,6 +111,7 @@ async function compute(ctx: FixCtx, probe: EcosystemProbe): Promise<Integration>
   const loads = check("ecosystem_loads", probe.ok, "error", probe.ok ? {} : { reason: probe.reason });
   if (!probe.ok) loads.detail = probe.detail;
   const checks: IntegrationCheck[] = [
+    ...(await androidChecks(ctx, freshAndroid)),
     check("sites_dir", existsSync(p.sitesDir), "error", { path: p.sitesDir }),
     check(
       "apps_json",
@@ -162,10 +173,10 @@ async function compute(ctx: FixCtx, probe: EcosystemProbe): Promise<Integration>
 export function createIntegration(ctx: FixCtx) {
   let cache: { at: number; dir: string; value: Integration; probe: EcosystemProbe } | null = null;
 
-  async function refresh(): Promise<Integration> {
+  async function refresh(freshAndroid = false): Promise<Integration> {
     const p = sitePaths(ctx);
     const probe = await probeEcosystem(ctx.system, p.ecosystem, p.sitesDir);
-    const value = await compute(ctx, probe);
+    const value = await compute(ctx, probe, freshAndroid);
     cache = { at: Date.now(), dir: p.sitesDir, value, probe };
     return value;
   }
@@ -179,7 +190,7 @@ export function createIntegration(ctx: FixCtx) {
     /** POST /integration/verify: creates apps.json `[]` when missing (D3), then re-checks. */
     async verify(): Promise<Integration> {
       ensureAppsJson(ctx);
-      return refresh();
+      return refresh(true); // "Check again" also re-asks the phone about Android's setting
     },
     /** Names of `env` keys of pm2 entry `app` in the ecosystem (they override .env, E6b); [] when unknown. */
     async envKeysOf(app: string): Promise<string[]> {

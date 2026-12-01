@@ -2,6 +2,7 @@ import type { DeployKind } from "@/shared/deploy.types";
 import type { Messages } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
 import type { tDeploy } from "./en.deploy";
+import { idAndroid } from "./id.android";
 
 /** Why chunk 0 is not a runnable binary (`invalid_binary.reason`). */
 type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "truncated";
@@ -96,6 +97,7 @@ export const idDeploy: Messages<typeof tDeploy> = {
     chunk_sha_mismatch: "Potongan rusak di jalan. Lanjutkan unggahan untuk mengirim ulang.",
     no_folder:
       "Folder situs ini tidak ada lagi di HP, jadi binary tidak bisa dipasang. Hapus situs ini lalu buat ulang dengan nama yang sama.",
+    child_process_restrictions_required: idAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs.",
     pm2_not_running:
       "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Tekan Jalankan pm2 di atas, lalu coba lagi.",

@@ -1,4 +1,6 @@
 // The one set of problem rules (PLAN/02 §3.1, B2–B4) behind Ringkasan, nav badge, /dev/health and Telegram.
+
+import type { ChildProcessState } from "../../shared/android.types";
 import type { BackupStatus } from "../../shared/backup.types";
 import type { Job } from "../../shared/job.types";
 import type { AlertErrorCode, Problem, ProblemCode, ProblemKind } from "../../shared/monitor.types";
@@ -45,6 +47,8 @@ export type ProblemContext = {
   alertsFailing: AlertErrorCode | null;
   /** An authenticated admin request was seen since boot (PLAN/04). */
   adminSeenSinceBoot: boolean;
+  /** Android's child process restrictions (absent = not asked); only `required` is a problem. */
+  childProcess?: ChildProcessState;
 };
 
 const sectionValue = <T>(s: SnapshotSection<T>): T | null => (s.ok ? s.value : s.stale);
@@ -194,6 +198,8 @@ export function computeProblems(
 
   if (snap.security.ok) securityProblems(snap.security.value, ctx, now, out);
   else unknown("security");
+
+  if (ctx.childProcess === "required") out.push(problem("child_process_restrictions", "android", "danger"));
 
   if (ctx.alertsFailing) out.push(problem("alerts_failing", "telegram", "warning", { reason: ctx.alertsFailing }));
 

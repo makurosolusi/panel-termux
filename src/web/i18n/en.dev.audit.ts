@@ -78,6 +78,7 @@ export const tDevAudit = msg("dev.audit", {
     siteRollback: (a: string, name: string) => `${a} restored the previous version of the site ${name}`,
     siteRestart: (a: string, name: string) => `${a} restarted the site ${name}`,
     siteSettings: (a: string, name: string) => `${a} changed the settings of the site ${name}`,
+    childProcessConfirm: (a: string) => `${a} confirmed by hand that Disable child process restrictions is on`,
     hostnameAdd: (a: string, host: string, site: string) => `${a} added the domain ${host} to the site ${site}`,
     hostnameRemove: (a: string, host: string, site: string) => `${a} removed the domain ${host} from the site ${site}`,
     backupScheduled: "The system ran a scheduled backup",

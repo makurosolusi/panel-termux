@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Battery, ControlAction, DatabaseInfo } from "../../shared/panel.types";
+import { createFakeAndroid, type FakeAndroid } from "./android.fake";
 import { createTarArchive } from "./archive.tar";
 import { createTermuxCloudflared, parseRouteDns } from "./cloudflared.termux";
 import { createOfflineClients } from "./external.fake";
@@ -32,6 +33,8 @@ export type FakeOptions = FakePm2Behaviour & {
   panelPid?: number;
   pm2UptimeSec?: number;
   integration?: FakeIntegration;
+  /** Android properties overriding the defaults (SDK 36, child process restrictions off); see android.fake.ts. */
+  androidProps?: Record<string, string>;
 };
 
 /** Demo tunnel config seeded into the sandbox when absent (real files are only touched in termux mode). */
@@ -62,6 +65,7 @@ export type FakeScenario = {
   databases?: DatabaseInfo[];
   integration?: FakeIntegration;
   pm2LostOnRestart?: string[];
+  androidProps?: Record<string, string>;
 };
 
 /** Zone of the fake cloudflared cert.pem: `route dns` of a hostname outside it lands under it (dns_wrong_zone). */
@@ -137,8 +141,9 @@ export function createFakeSystem({
   offline = false,
   pm2UptimeSec,
   integration,
+  androidProps,
   ...behaviour
-}: FakeOptions = {}): SystemAdapters {
+}: FakeOptions = {}): SystemAdapters & { android: FakeAndroid } {
   const scenario = readScenario(home);
   const setup = scenario.integration ?? integration ?? "ready";
   seedSandbox(home, setup);
@@ -236,6 +241,7 @@ export function createFakeSystem({
       },
     },
     postgres: createFakePostgres(scenario.databases),
+    android: createFakeAndroid({ ...androidProps, ...scenario.androidProps }),
     device: {
       read: async () => ({
         battery: {

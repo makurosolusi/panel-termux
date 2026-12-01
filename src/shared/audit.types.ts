@@ -47,6 +47,7 @@ export type AuditAction =
   // PLAN/03 (job kinds without a 0.2.x action, and recovery)
   | "site.restart"
   | "site.settings_update"
+  | "android.child_process_confirm"
   | "job.recover"
   // PLAN/05
   | "setup.update"

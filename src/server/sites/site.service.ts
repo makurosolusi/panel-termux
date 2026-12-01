@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { HOSTNAME_RE } from "../../shared/address.rules";
 import type { HealthProbe, Site, SiteCheckResult, SiteDetail } from "../../shared/site.types";
+import { assertChildProcessOk, childProcessStatus, isRequired } from "../android/restriction.service";
 import { recordAudit } from "../audit.service";
 import { site, siteHostname } from "../db/schema";
 import { siteBinaries } from "../deploy/binary.identity";
-import { folderRecreatable } from "../deploy/deploy.checks";
+import { folderRecreatable, isFirstDeploy } from "../deploy/deploy.checks";
 import { appName } from "../deploy/deploy.steps";
 import { scriptRuntimeOf } from "../deploy/run.script";
 import { log } from "../log.service";
@@ -104,6 +105,8 @@ export function createSiteService(deps: SiteDeps) {
     const [base] = toSites(db, [s], procs) as [Site];
     const proc = procs?.find((p) => p.name === appName(s));
     const ready = s.managed && !existsSync(join(s.dir, "app")) ? (await integ.get()).ready : true;
+    // Same rule as the deploy guard: only a managed site that never ran is held back.
+    const firstDeployBlocked = isFirstDeploy(db, s) && isRequired((await childProcessStatus(ctx)).state);
     return {
       ...base,
       dir: s.dir,
@@ -123,9 +126,11 @@ export function createSiteService(deps: SiteDeps) {
         ? "no_folder"
         : procs === null
           ? "pm2_not_running"
-          : ready
-            ? null
-            : "integration",
+          : !ready
+            ? "integration"
+            : firstDeployBlocked
+              ? "child_process"
+              : null,
       activeJob: jobs.active(),
     };
   }
@@ -163,6 +168,7 @@ export function createSiteService(deps: SiteDeps) {
 
     async create(actorId: string, body: unknown): Promise<{ jobId: string }> {
       jobs.assertIdle();
+      await assertChildProcessOk(ctx);
       const b = obj(body);
       if (typeof b.database !== "boolean") throw bad("invalid_database", "database must be a boolean");
       const env = envInput(b.env);
@@ -188,6 +194,7 @@ export function createSiteService(deps: SiteDeps) {
 
     async adopt(actorId: string, body: unknown): Promise<SiteDetail> {
       jobs.assertIdle();
+      await assertChildProcessOk(ctx);
       return detail(await adoptSite(ctx, actorId, obj(body)));
     },
 

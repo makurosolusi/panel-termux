@@ -5,6 +5,7 @@ import { CodeText } from "@/web/components/code-text";
 import { type DataColumn, DataTable } from "@/web/components/data-table";
 import { Section } from "@/web/components/section";
 import { Button } from "@/web/components/ui/button";
+import { tAndroid } from "@/web/i18n/en.android";
 import { tSite } from "@/web/i18n/en.site";
 import type { ApiQuery } from "@/web/shared/use-api-query";
 import { AdoptDialog } from "./adopt.dialog";
@@ -35,7 +36,7 @@ const COLUMNS: readonly DataColumn<DiscoveredRow>[] = [
  * "Not managed yet" (PLAN/03 §5.1): cloudflared domains without a site; Adopt opens the dialog driven by real pm2
  * apps. The panel's own host is listed without a button. Hidden when there is nothing (or pm2 cannot be read).
  */
-export function SiteDiscovered({ query }: { query: ApiQuery<Discovered> }) {
+export function SiteDiscovered({ query, blocked = false }: { query: ApiQuery<Discovered>; blocked?: boolean }) {
   const navigate = useNavigate();
   const [adopting, setAdopting] = useState<DiscoveredIngress | null>(null);
   if (query.error && !query.data) {
@@ -63,6 +64,8 @@ export function SiteDiscovered({ query }: { query: ApiQuery<Discovered> }) {
                 variant="outline"
                 aria-label={t.adoptLabel(r.hostname)}
                 className="ml-auto"
+                disabled={blocked}
+                title={blocked ? tAndroid.blocked : undefined}
                 onClick={() => setAdopting(byHost.get(r.hostname) ?? null)}
               >
                 {t.adopt}

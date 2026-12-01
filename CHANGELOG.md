@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- "Disable child process restrictions" (Android Developer options) is now mandatory. Without it Android kills sshd, pm2 and runit and the server loses all supervision. While it is off, super admins see a banner on Overview and Sites with a step-by-step guide and a "Check again" button (it disappears by itself once the setting is on), Sites → Setup has a required row, Overview lists a danger problem (also sent to Telegram), `panel doctor` reports an error and `panel init` warns.
+- While it is off, creating a site, adopting a site and the first deploy of a site are refused with `child_process_restrictions_required` (409) and the buttons are disabled with the reason. Start, stop, restart, redeploy of a running site, rollback, env edits, backup, delete and login are never blocked, and neither is a phone that cannot be asked.
+- On Android 12 and 13, where the adb `device_config` route does not show in the property, a super admin can confirm by hand. The confirmation is tied to the Android build and lapses after an OS update.
+- New endpoints: `GET /api/panel/android/child-process` (admins, read-only state that drives every button and the banner), and for super admins `POST /api/dev/android/child-process/check` and `.../confirm` (audited as `android.child_process_confirm`).
+- Only a managed site that never ran counts as a first deploy; adopted sites and any site with a binary or deploy history are never refused. A refusal always re-reads the phone first, so a fixed phone is never refused by a cached answer, and a brief read failure keeps the last known state for 10 minutes instead of flapping.
+
 ## [0.6.3] - 2026-11-29
 
 ### Fixed

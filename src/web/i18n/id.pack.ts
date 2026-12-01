@@ -4,6 +4,7 @@ import type { Messages } from "@/shared/i18n";
 import type { tProblem } from "@/shared/problem.copy.en";
 import { idProblem } from "@/shared/problem.copy.id";
 import type { tAccount } from "./en.account";
+import type { tAndroid } from "./en.android";
 import type { tApp } from "./en.app";
 import type { tBackup } from "./en.backup";
 import type { tCommon } from "./en.common";
@@ -30,6 +31,7 @@ import type { tSiteSetup } from "./en.site.setup";
 import type { tSiteDetail } from "./en.site-detail";
 import type { tStatus, tStatusHelp } from "./en.status";
 import { idAccount } from "./id.account";
+import { idAndroid } from "./id.android";
 import { idApp } from "./id.app";
 import { idBackup } from "./id.backup";
 import { idCommon } from "./id.common";
@@ -59,6 +61,7 @@ import { idStatus, idStatusHelp } from "./id.status";
 /** `msg()` domain → English dictionary type; one entry per domain. */
 export type Domains = {
   account: typeof tAccount;
+  android: typeof tAndroid;
   app: typeof tApp;
   backup: typeof tBackup;
   common: typeof tCommon;
@@ -94,6 +97,7 @@ export type OverlayPack = { [K in keyof Domains]: Messages<Domains[K]> };
 /** The Indonesian pack. */
 const idPack: OverlayPack = {
   account: idAccount,
+  android: idAndroid,
   app: idApp,
   backup: idBackup,
   common: idCommon,

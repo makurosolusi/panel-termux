@@ -2,9 +2,11 @@ import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { Integration, Site } from "@/shared/site.types";
+import { useChildProcess } from "@/web/android/child-process.provider";
 import { ActionBar } from "@/web/components/action-bar";
 import { PageHeader } from "@/web/components/page-header";
 import { Button } from "@/web/components/ui/button";
+import { tAndroid } from "@/web/i18n/en.android";
 import { tSite } from "@/web/i18n/en.site";
 import { panelUrl } from "@/web/panel/panel.api";
 import { useApiQuery } from "@/web/shared/use-api-query";
@@ -87,7 +89,8 @@ export function SiteNewPage() {
     globalThis.location?.hostname ?? "",
     [body.hostname, ...(body.extraHostnames ?? [])],
   );
-  const canGo = [targetReady(form, check.result, check.checking), optionsReady(form), ready && !submitting];
+  const blocked = useChildProcess().required; // Android would kill the new site (server refuses it too)
+  const canGo = [targetReady(form, check.result, check.checking), optionsReady(form), ready && !blocked && !submitting];
 
   const submit = async () => {
     setSubmitting(true);
@@ -104,6 +107,11 @@ export function SiteNewPage() {
         {t.stepOf(step + 1, t.steps.length, t.steps[step] ?? "")}
       </h2>
       {integration.data && !ready && <IntegrationBanner />}
+      {blocked && (
+        <p role="status" className="mt-2 text-sm text-warning">
+          {tAndroid.blocked}
+        </p>
+      )}
       <form
         className="mt-4 flex flex-col gap-6"
         onSubmit={(e) => {

@@ -1,8 +1,9 @@
 import type { Messages } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
 import type { tSiteDetail } from "./en.site-detail";
+import { idAndroid } from "./id.android";
 
-type DeployBlocker = "integration" | "no_folder" | "pm2_not_running";
+type DeployBlocker = "integration" | "no_folder" | "pm2_not_running" | "child_process";
 
 /** Indonesian strings of /panel/sites/:name: header, anchors, banners, info, domains, env (+ paste), settings, delete. */
 export const idSiteDetail: Messages<typeof tSiteDetail> = {
@@ -60,6 +61,7 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     blockers: {
       integration: "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs, lalu deploy.",
       pm2_not_running: "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti.",
+      child_process: idAndroid.blocked,
     } satisfies Record<Exclude<DeployBlocker, "no_folder">, string>, // no_folder: idDeploy.noFolder
     toSites: "Buka halaman Situs",
   },

@@ -51,6 +51,11 @@ export const idProblem: ProblemCopy = {
       detail: () =>
         "Android menghentikan pengawasnya (runsv). Jangan nyalakan runit secara manual sekarang: nyalakan ulang HP. Sebelumnya, nyalakan Opsi pengembang → Disable child process restrictions dan atur baterai Termux, Termux:Boot, dan Termux:API ke Tanpa batasan dengan Autostart menyala.",
     },
+    child_process_restrictions: {
+      title: () => "Android diatur untuk mematikan proses latar belakang",
+      detail: () =>
+        "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa menghentikan sshd, pm2, dan runit kapan saja. Nyalakan (langkah: Situs → Persiapan), lalu tekan Periksa lagi.",
+    },
     pm2_unavailable: {
       title: () => "pm2 tidak berjalan",
       detail: () => "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti.",

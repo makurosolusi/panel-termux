@@ -35,14 +35,18 @@ Termux:API. Di HP Xiaomi/POCO juga nyalakan Mulai otomatis (Autostart) untuk ket
 soal izin baterai: pilih Izinkan. Notifikasi Termux lalu menampilkan "wake lock held".
 Melepas: `termux-wake-unlock`.
 
-## 6. Pembatas proses anak (Android 12 ke atas)
+## 6. Pembatas proses anak (Android 12 ke atas, wajib)
 
-Android 12+ menghentikan proses anak bila jumlahnya terlalu banyak, dan pm2 dengan beberapa
-situs mudah melewati batas itu.
+Android 12+ mematikan proses anak Termux (sshd, pm2, runit) kecuali opsi ini dimatikan. Selama
+masih aktif, panel menampilkan banner, menandainya di Persiapan, `panel doctor`, dan `panel init`,
+serta menolak situs baru, adopsi, dan deploy pertama (409). Hal lain tetap berjalan.
 
-- Android 14 ke atas: Opsi pengembang → nyalakan "Disable child process restrictions"
-  (Nonaktifkan pembatasan proses turunan).
-- Android 12 dan 13: dari komputer dengan adb, jalankan:
+1. Pengaturan → Tentang ponsel: ketuk Nomor build 7 kali (Xiaomi/POCO/HyperOS: ketuk Versi OS).
+2. Pengaturan → Sistem → Opsi pengembang → nyalakan "Disable child process restrictions".
+3. Di panel tekan "Periksa lagi". Banner hilang setelah opsinya menyala.
+
+Di Android 12 dan 13 adb juga bisa, tapi tidak terlihat oleh panel: jalankan ini, lalu super admin
+menekan "Saya menyalakannya lewat adb" (gugur setelah update OS). Dari Android 14, hanya langkah 2.
 
 ```
 adb shell "/system/bin/device_config set_sync_disabled_for_tests persistent"
@@ -51,20 +55,15 @@ adb shell "/system/bin/device_config put activity_manager max_phantom_processes 
 
 ## 7. Layanan berjalan tanpa runit
 
-Selama pembatas ini aktif, Android bisa mematikan proses runit sendiri (runsvdir dan runsv
-sebuah layanan) sementara layanan yang dinyalakannya tetap berjalan. `panel doctor` lalu
-menampilkan "Layanan berjalan tanpa runit" dan panel menampilkan "Layanan … berjalan tanpa runit".
+Saat opsinya mati, Android bisa mematikan proses runit sendiri (runsvdir, runsv sebuah layanan)
+sementara layanannya tetap berjalan. `panel doctor` lalu menampilkan "Layanan berjalan tanpa runit".
 
 Jangan nyalakan runit secara manual dalam keadaan ini: runsvdir baru menyalakan salinan kedua
-tiap layanan, yang langsung gagal (port 8022, `postmaster.pid`, atau socket agent masih dipakai)
-dan restart terus. Tiap sesi Termux baru atau login ssh interaktif juga melakukannya, karena
-`$PREFIX/etc/profile.d/start-services.sh` menjalankan `service-daemon start`. `panel init`
-menolak berjalan sampai ini beres.
+tiap layanan, yang langsung gagal dan restart terus. Tiap sesi Termux baru atau login ssh
+interaktif juga melakukannya. `panel init` menolak berjalan sampai ini beres. Cara aman:
 
-Cara aman:
-
-1. Nyalakan "Disable child process restrictions" (di atas), dan atur baterai Termux,
-   Termux:Boot, dan Termux:API ke Tanpa batasan dengan Autostart menyala (bagian 4).
+1. Lakukan bagian 6, dan atur baterai Termux, Termux:Boot, dan Termux:API ke Tanpa batasan dengan
+   Autostart menyala (bagian 4).
 2. Sampai HP dinyalakan ulang, jangan buka sesi Termux baru atau login ssh interaktif.
 3. Nyalakan ulang HP. Skrip Termux:Boot menyalakan lagi semua layanan lewat runit.
 

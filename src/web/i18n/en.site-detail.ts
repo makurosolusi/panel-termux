@@ -1,7 +1,8 @@
 import { msg } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
+import { tAndroid } from "./en.android";
 
-type DeployBlocker = "integration" | "no_folder" | "pm2_not_running";
+type DeployBlocker = "integration" | "no_folder" | "pm2_not_running" | "child_process";
 
 /** UI strings of /panel/sites/:name: header, anchors, banners, info, domains, env (+ paste), settings, delete. */
 export const tSiteDetail = msg("site-detail", {
@@ -58,6 +59,7 @@ export const tSiteDetail = msg("site-detail", {
     blockers: {
       integration: "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page, then deploy.",
       pm2_not_running: "The pm2 service isn't running, so every site has stopped too.",
+      child_process: tAndroid.blocked,
     } satisfies Record<Exclude<DeployBlocker, "no_folder">, string>, // no_folder: tDeploy.noFolder
     toSites: "Open the Sites page",
   },

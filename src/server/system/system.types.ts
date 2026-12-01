@@ -165,6 +165,14 @@ export interface DeviceAdapter {
   read(): Promise<DeviceInfo>;
 }
 
+/** Android system properties (`getprop`); asking fails with SystemError when the phone cannot answer. */
+export interface AndroidAdapter {
+  /** Trimmed value of property `name` ("" when unset). */
+  getprop(name: string): Promise<string>;
+  /** How long a reader may reuse one answer; 0 = never (fakes, so a test sees its change at once). */
+  readonly cacheMs: number;
+}
+
 /** All adapters of one mode. */
 export type SystemAdapters = {
   mode: PanelMode;
@@ -178,6 +186,7 @@ export type SystemAdapters = {
   cloudflared: CloudflaredAdapter;
   postgres: PostgresAdapter;
   device: DeviceAdapter;
+  android: AndroidAdapter;
   archive: ArchiveAdapter;
   /** Offline S3/Telegram/DNS fakes; set only in the panel's own fake mode (D-W9-4), absent = real clients. */
   offline?: OfflineClients;

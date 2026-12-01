@@ -24,6 +24,8 @@ export type ProblemCode =
   // 0.6.3: runsv of the service is gone (Android killed it); params.orphan = its process still runs without it
   | "service_unsupervised"
   | "pm2_unavailable"
+  // Developer options → Disable child process restrictions is off: Android kills Termux children (sshd, pm2, runit)
+  | "child_process_restrictions"
   | "app_errored"
   | "app_crash_loop"
   | "domain_unreachable"

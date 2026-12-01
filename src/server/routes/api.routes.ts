@@ -23,6 +23,7 @@ import { FAKE_HOME_DIR } from "../system/system.fake";
 import { selectSystem } from "../system/system.select";
 import type { SystemAdapters } from "../system/system.types";
 import { createAlertRoutes } from "./alerts.routes";
+import { createAndroidRoutes } from "./android.routes";
 import { createDeployRoutes } from "./deploy.routes";
 import { createDevAdminRoutes } from "./dev.admin.routes";
 import { createDevRoutes, type DevDeps } from "./dev.routes";
@@ -104,8 +105,11 @@ export function createApiRoutes(
     jobs,
     dataDir,
     monitor,
+    // child_process_restrictions is gated by restriction.service alone (fresh read), never by this cached row
     integrationFailing: async () =>
-      ((await sites.getIntegration()).checks ?? []).filter((c) => c.state === "error").map((c) => c.key),
+      ((await sites.getIntegration()).checks ?? [])
+        .filter((c) => c.state === "error" && c.key !== "child_process_restrictions")
+        .map((c) => c.key),
     ...deploy,
   });
   return (
@@ -134,6 +138,7 @@ export function createApiRoutes(
       .use(createAlertRoutes({ auth, db, secret, monitor, telegramFetch: system.offline?.telegramFetch }))
       .use(createSecurityRoutes(auth, { db, secret, appBaseUrl, createdThisBoot }))
       .use(createDevRoutes(auth, dev))
+      .use(createAndroidRoutes({ auth, db, system }))
       .use(createDevAdminRoutes({ auth, db, secret, system, monitor, backup, jobs, appBaseUrl, createdThisBoot }))
       .use(
         roleGuard(auth, "/dev", "super_admin")

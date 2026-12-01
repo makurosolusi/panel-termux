@@ -18,6 +18,7 @@ const RULES: Record<ProblemCode, Rule> = {
   service_crash_loop: rule("service", (t) => `/panel/services/${enc(t)}/log`, 0),
   service_unsupervised: rule("service", "/panel/services", 2 * MIN),
   pm2_unavailable: rule("service", "/panel/services", 2 * MIN),
+  child_process_restrictions: rule("service", "/panel/sites", 0),
   app_errored: rule("app", (t) => `/panel/apps/${enc(t)}/log?stream=err`, MIN),
   app_crash_loop: rule("app", (t) => `/panel/apps/${enc(t)}/log?stream=err`, "tick"),
   domain_unreachable: rule("domain", "/panel/domains", 0),

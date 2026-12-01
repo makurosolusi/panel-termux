@@ -7,6 +7,7 @@ import type {
   SiteIssueCode,
   SiteNoteCode,
 } from "@/shared/site.types";
+import { tAndroid } from "./en.android";
 import { tSiteSetup } from "./en.site.setup";
 
 /** Copy that may interpolate server params (`{hostname}`, `{port}` …). */
@@ -18,6 +19,7 @@ export const tSite = msg("site", {
   errorCodes: {
     busy: "Another change is running. Wait until it finishes, then try again.",
     not_found: "This site no longer exists; it may have just been deleted. Open the site list to see the ones left.",
+    child_process_restrictions_required: tAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page.",
     pm2_unavailable: "The pm2 service isn't running, so every site has stopped too. Start pm2, then try again.",
     pm2_not_running: "The pm2 service isn't running, so every site has stopped too. Start pm2, then try again.",
