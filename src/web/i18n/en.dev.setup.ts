@@ -47,8 +47,8 @@ export const tDevSetup = msg("dev.setup", {
       action: "Add the token",
     },
     apps_json: {
-      title: "Connect `apps.json` to pm2",
-      body: "So the sites the panel creates keep running after the phone restarts.",
+      title: "Get the sites setup ready",
+      body: "So the sites the panel creates run on their own and start again after the phone restarts.",
       action: "Fix in Sites",
     },
     first_site: {

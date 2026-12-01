@@ -43,7 +43,7 @@ function NextAction({ job, action }: { job: Job; action: JobNextAction }) {
     case "rollback":
       return <RollbackFromJob site={job.target} />;
     case "app_log":
-      return job.appLogApp ? link(`/panel/apps/${encodeURIComponent(job.appLogApp)}/log?stream=err`) : null;
+      return job.appLogApp ? link(`/panel/apps/${encodeURIComponent(job.appLogApp)}/log`) : null;
     case "open_site":
       return link(sitePath(job));
     default: // redeploy, first_deploy

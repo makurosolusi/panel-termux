@@ -37,7 +37,7 @@ Melepas: `termux-wake-unlock`.
 
 ## 6. Pembatas proses anak (Android 12 ke atas, wajib)
 
-Android 12+ mematikan proses anak Termux (sshd, pm2, runit) kecuali opsi ini dimatikan. Selama
+Android 12+ mematikan proses anak Termux (sshd, situs, runit) kecuali opsi ini dimatikan. Selama
 masih aktif, panel menampilkan banner, menandainya di Persiapan, `panel doctor`, dan `panel init`,
 serta menolak situs baru, adopsi, dan deploy pertama (409). Hal lain tetap berjalan.
 

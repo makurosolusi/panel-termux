@@ -55,7 +55,7 @@ export const isFrozen = (p: Pick<Problem, "kind">, unavailable: readonly Overvie
   return s !== undefined && unavailable.includes(s);
 };
 
-const DOWN_CODES = new Set<Problem["code"]>(["service_down", "pm2_unavailable", "app_errored", "domain_unreachable"]);
+const DOWN_CODES = new Set<Problem["code"]>(["service_down", "apps_unavailable", "domain_unreachable"]);
 
 /**
  * Badge of a count card: "All running", "1 down" or "1 to check", from the problems of that kind plus `held`
@@ -146,7 +146,7 @@ export function sinceText(since: string | null, now: Date): string | null {
 /** Second link of a problem row: the unit's log for service/app problems whose main link is not the log already. */
 export function problemLogHref(p: Pick<Problem, "kind" | "target" | "href">): string | null {
   if (p.href.includes("/log")) return null;
-  if (p.kind === "app") return `/panel/apps/${encodeURIComponent(p.target)}/log?stream=err`;
+  if (p.kind === "app") return `/panel/apps/${encodeURIComponent(p.target)}/log`;
   if (p.kind === "service" && p.target) return `/panel/services/${encodeURIComponent(p.target)}/log`;
   return null;
 }

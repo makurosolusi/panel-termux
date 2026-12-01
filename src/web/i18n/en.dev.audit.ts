@@ -20,7 +20,7 @@ export const tDevAudit = msg("dev.audit", {
     "service.": "Services",
     "app.": "Apps",
     "backup.": "Backups",
-    "integration.": "pm2 setup",
+    "integration.": "Sites setup",
   },
   time: "Time",
   action: "Action",
@@ -105,21 +105,16 @@ export const tDevAudit = msg("dev.audit", {
     auditPrune: (n: number) => `The system deleted ${n} old audit ${n === 1 ? "entry" : "entries"}`,
     auditExport: (a: string) => `${a} downloaded the audit log as CSV`,
     logDownload: (a: string, name: string) => `${a} downloaded the ${name} log`,
-    logDownloadApp: (a: string, name: string, err: boolean) =>
-      `${a} downloaded the ${err ? "error " : ""}log of the app ${name}`,
+    logDownloadApp: (a: string, name: string) => `${a} downloaded the log of the app ${name}`,
     logDownloadService: (a: string, name: string) => `${a} downloaded the log of the service ${name}`,
     jobRecover: (a: string, target: string) => `${a} recovered an interrupted change on ${target}`,
     setupUpdate: (a: string, item: string, state: string) => `${a} marked "${item}" as ${state}`,
-    integrationFix: (a: string, file: string) => `${a} fixed the pm2 integration (${file})`,
+    integrationFix: (a: string, file: string) => `${a} fixed the sites setup (${file})`,
     integrationRestore: (a: string, file: string) => `${a} undid the fix to ${file}`,
-    integrationRestart: (a: string) => `${a} restarted pm2 from the Setup card`,
-    integrationRestartMissing: (a: string, n: number) =>
-      `${a} restarted pm2 from the Setup card; ${n} ${n === 1 ? "app is" : "apps are"} no longer running`,
   },
   /** File of an integration fix (audit meta `file` / `key`). */
   fixFiles: {
-    ecosystem: "ecosystem.config.js",
-    pm2_run: "pm2 run script",
+    apps_json: "apps.json",
     sites_dir_create: "sites folder",
   } as Record<string, string>,
 } as const);

@@ -15,7 +15,7 @@ import { tSite } from "@/web/i18n/en.site";
 import { useDoneFocus } from "@/web/shared/focus.return";
 import { PHONE_SHEET } from "./adopt.dialog";
 import { FixDiff } from "./fix.diff";
-import { fixSummary, previewTitle, restartNeeded } from "./site.adopt";
+import { fixSummary, previewTitle } from "./site.adopt";
 import { applyFixes, fixErrorMessage, previewFix, toastFixRun } from "./site.api";
 
 const t = tSite.setup.dialog;
@@ -31,8 +31,7 @@ const STICKY_FOOTER =
 /**
  * Preview of one or more fixes (PLAN/06 §4.1): plain summary first, the exact file diff folded under "Lihat perubahan
  * pada file". Terapkan applies them one by one and stops at the first failure. `keys` null = closed. Loaded lazily.
- * After Apply focus goes to `focusAfter()` (the Fix button is gone by then). `onDone(restart)`: an applied fix
- * takes effect only when pm2 starts again.
+ * After Apply focus goes to `focusAfter()` (the Fix button is gone by then). `onDone` runs once the dialog closes.
  */
 export function FixDialog({
   keys,
@@ -42,7 +41,7 @@ export function FixDialog({
 }: {
   keys: FixKey[] | null;
   onClose: () => void;
-  onDone: (restart: boolean) => void;
+  onDone: () => void;
   focusAfter?: () => HTMLElement | null;
 }) {
   const focus = useDoneFocus(keys !== null, focusAfter);
@@ -58,9 +57,9 @@ export function FixDialog({
             descId={descId}
             applying={applying}
             setApplying={setApplying}
-            onDone={(applied, restart) => {
+            onDone={(applied) => {
               if (applied) focus.markDone(); // on an error the Fix button is still there: back to it
-              onDone(restart);
+              onDone();
               onClose();
             }}
           />
@@ -82,7 +81,7 @@ function FixBody({
   descId: string;
   applying: boolean;
   setApplying: (v: boolean) => void;
-  onDone: (applied: boolean, restart: boolean) => void;
+  onDone: (applied: boolean) => void;
 }) {
   const [previews, setPreviews] = useState<FixPreview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +104,7 @@ function FixBody({
     const run = await applyFixes(previews);
     setApplying(false);
     toastFixRun(run);
-    onDone(run.error === null, restartNeeded(previews, run.done));
+    onDone(run.error === null);
   };
   const files = previews?.flatMap((p) => p.files) ?? [];
 

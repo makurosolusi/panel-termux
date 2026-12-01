@@ -24,19 +24,18 @@ export function serviceKey(s: Pick<Service, "state" | "wantUp">): StatusKey {
 const APP_KEY: Record<AppStatus, StatusKey> = {
   online: "running",
   launching: "starting",
-  errored: "errored",
   stopped: "stopped",
   unknown: "unknown",
 };
 
-/** pm2 app status; `crashLoop` (from the monitor's app_crash_loop) wins over "online". */
+/** Site app status; `crashLoop` (from the monitor's app_crash_loop) wins over "online". */
 export const appKey = (a: Pick<App, "status">, crashLoop = false): StatusKey =>
-  crashLoop && a.status !== "errored" ? "crash_loop" : APP_KEY[a.status];
+  crashLoop ? "crash_loop" : APP_KEY[a.status];
 
 /** Badge key + one-sentence reason (empty when nothing to explain). */
 export type Verdict = { key: StatusKey; reason: string };
 
-/** What else is known about a domain: its port, its app's pm2 status, a wildcard rule, the problem holding its own back. */
+/** What else is known about a domain: its port, its app's status, a wildcard rule, the problem holding its own back. */
 export type DomainContext = {
   port?: number | null;
   appStatus?: AppStatus | null;
@@ -73,7 +72,7 @@ export function domainHolder(d: Pick<Domain, "app" | "target">, problems: readon
   return (
     by((p) => p.code === "internet_down") ??
     by((p) => p.target === "cloudflared" && (p.code === "service_down" || p.code === "service_crash_loop")) ??
-    (d.target === "app" ? by((p) => p.code === "pm2_unavailable") : null) ??
+    (d.target === "app" ? by((p) => p.code === "apps_unavailable") : null) ??
     (d.app ? by((p) => p.kind === "app" && p.target === d.app) : null)
   );
 }

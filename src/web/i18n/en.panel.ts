@@ -15,8 +15,6 @@ export const tPanel = msg("panel", {
     job_running: "A site change, backup or restore is running. Wait until it finishes, then try again.",
     not_supervised:
       "runit isn't supervising this service right now, so the panel can't control it. Open Overview for the fix.",
-    pm2_unavailable:
-      "The pm2 service isn't running, so every site is down. Start pm2 from the Overview, then try again.",
     postgres_down: "The postgres service isn't running. Sites that use a database are down until postgres runs again.",
     too_soon: "Wait a moment before checking again.",
     invalid_cursor: "The log position is no longer valid. Reload the page to read from the end of the log.",
@@ -25,11 +23,10 @@ export const tPanel = msg("panel", {
   },
   fakeMode: "Demo mode",
   fakeModeHelp: "The data on this page is sample data, because the panel isn't running in Termux.",
-  /** 0.2.x pm2 labels still read by the site list (site.card.tsx) until it maps to StatusKey (W7 cleanup). */
+  /** Labels of an app status still read by the site list (site.card.tsx) until it maps to StatusKey (W7 cleanup). */
   appStatuses: {
     online: "Running",
     stopped: "Stopped",
-    errored: "Errored",
     launching: "Starting",
     unknown: "Unknown",
   } satisfies Record<AppStatus, string>,
@@ -48,7 +45,6 @@ export const tPanel = msg("panel", {
   },
   /** Extra consequence per service (PLAN/02 §5.2). */
   serviceImpact: {
-    pm2: "Every app stops too; sites are unreachable until pm2 and its apps run again.",
     postgres: "Sites that use a database are unreachable until postgres runs again.",
     sshd: "SSH logins to this phone are refused until sshd runs again (open sessions usually stay connected).",
     cloudflared: "Every domain drops for a few seconds while the cloudflared tunnel restarts.",
@@ -104,7 +100,7 @@ export const tPanel = msg("panel", {
   },
   apps: {
     title: "Apps",
-    description: "pm2 apps that run your sites.",
+    description: "The apps that run your sites, each as its own runit service.",
     label: "App list",
     cols: {
       name: "Name",
@@ -116,11 +112,8 @@ export const tPanel = msg("panel", {
       port: "Port",
     },
     restarts: (n: string) => `${n}×`,
-    modules: (n: number) => `pm2 modules (${n})`,
     emptyTitle: "No apps yet",
-    emptyBody: "Apps appear once you create a site or add one to `ecosystem.config.js`.",
-    pm2Down: "pm2 isn't running",
-    pm2DownBody: "The pm2 service isn't running, so every site is down.",
+    emptyBody: "Apps appear once you create or adopt a site.",
   },
   domains: {
     title: "Domains",
@@ -178,8 +171,6 @@ export const tPanel = msg("panel", {
     title: (name: string) => `${name} log`,
     backServices: "Services",
     backApps: "Apps",
-    stream: "Log stream",
-    streams: { out: "stdout", err: "stderr" },
     note: "Logs are shown as written; common secret patterns are masked.",
     truncated: "Some lines were skipped because too many new lines arrived at once.",
     empty: "No log yet. It appears once this service or app writes something.",

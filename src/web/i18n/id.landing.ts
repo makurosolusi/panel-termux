@@ -113,7 +113,7 @@ export const idLanding: Messages<typeof tLanding> = {
       },
       services: {
         caption: "Layanan di HP",
-        alt: "Daftar layanan sshd, postgres, pm2, dan cloudflared beserta tombol mulai ulang di layar HP",
+        alt: "Daftar layanan sshd, postgres, dan cloudflared beserta tombol mulai ulang di layar HP",
       },
     },
   },
@@ -142,8 +142,8 @@ export const idLanding: Messages<typeof tLanding> = {
     items: [
       {
         title: "Wizard situs",
-        body: "Satu alur membuat folder, database PostgreSQL, .env, entri pm2, rute Cloudflare Tunnel, dan DNS. Bila satu langkah gagal, langkah sebelumnya dikembalikan otomatis. Situs lama bisa diadopsi.",
-        steps: ["folder", "postgres", ".env", "pm2", "tunnel", "dns"],
+        body: "Satu alur membuat folder, database PostgreSQL, .env, layanan situs, rute Cloudflare Tunnel, dan DNS. Bila satu langkah gagal, langkah sebelumnya dikembalikan otomatis. Situs lama bisa diadopsi.",
+        steps: ["folder", "postgres", ".env", "layanan", "tunnel", "dns"],
       },
       {
         title: "Deploy dari browser",
@@ -155,7 +155,7 @@ export const idLanding: Messages<typeof tLanding> = {
       },
       {
         title: "Layanan & aplikasi",
-        body: "Mulai, hentikan, dan mulai ulang layanan runit (sshd, postgres, pm2, cloudflared) serta aplikasi pm2, lengkap dengan log.",
+        body: "Mulai, hentikan, dan mulai ulang layanan runit (sshd, postgres, cloudflared) serta aplikasi situs, lengkap dengan log.",
       },
       {
         title: "Cadangan di luar HP",
@@ -226,7 +226,7 @@ export const idLanding: Messages<typeof tLanding> = {
       },
       {
         title: "Tanpa root, tanpa Docker",
-        body: "Aplikasi harus berupa binary Bun (atau proses yang bisa dijalankan pm2). Container tidak didukung.",
+        body: "Aplikasi harus berupa binary Bun (atau proses apa pun yang bisa dijalankan runit). Container tidak didukung.",
       },
       {
         title: "Admin = kendali penuh",
@@ -265,7 +265,7 @@ export const idLanding: Messages<typeof tLanding> = {
       },
       {
         q: "Aplikasi apa saja yang bisa jalan?",
-        a: "Aplikasi web Bun yang di-compile jadi satu binary. Target bun-linux-arm64-android jalan langsung; target bun-linux-arm64 (glibc) jalan lewat grun. Setiap situs bisa punya database PostgreSQL sendiri dan dijalankan oleh pm2.",
+        a: "Aplikasi web Bun yang di-compile jadi satu binary. Target bun-linux-arm64-android jalan langsung; target bun-linux-arm64 (glibc) jalan lewat grun. Setiap situs bisa punya database PostgreSQL sendiri dan berjalan sebagai layanan runit sendiri.",
       },
       {
         q: "Bagaimana dengan baterai?",

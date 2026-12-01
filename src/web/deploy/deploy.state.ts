@@ -28,7 +28,10 @@ export const noFolderText = (database: boolean): string => (database ? t.noFolde
 /** Server code behind each deploy blocker, for the reason text. */
 const BLOCKER_CODE = {
   integration: "integration_required",
-  pm2_not_running: "pm2_not_running",
+  unsupervised: "unsupervised",
+  pm2_present: "pm2_present",
+  foreign_service: "foreign_service",
+  tools_missing: "tools_missing",
   child_process: "child_process_restrictions_required",
 } as const;
 

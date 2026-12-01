@@ -1,5 +1,4 @@
-// 0.4.0 contract pieces in the UI: apps.json rebuild, ecosystem-only folder fix, restart CTA, DNS mode, hand-written
-// routes and the missing-folder deploy blocker.
+// Contract pieces in the UI: apps.json rebuild, folder fix, DNS mode, hand-written routes and the deploy blockers.
 import { describe, expect, test } from "bun:test";
 import type { FixBackup, FixEffects, FixPreview } from "@/shared/fix.types";
 import type { Integration, SiteDetail } from "@/shared/site.types";
@@ -9,22 +8,14 @@ import { tDeploy } from "@/web/i18n/en.deploy";
 import { tSite } from "@/web/i18n/en.site";
 import { errorFromResponse } from "@/web/shared/api.client";
 import { undoDescription } from "@/web/site/setup.undo";
-import { fixSummary, previewTitle, restartNeeded } from "@/web/site/site.adopt";
+import { fixSummary, previewTitle } from "@/web/site/site.adopt";
 import { hostnameRemoveUrl } from "@/web/site/site.api";
 import { wizardDns } from "@/web/site/site.check";
 
 const dl = tSite.setup.dialog;
 
 // test-only fixtures
-const NONE: FixEffects = {
-  keepApps: [],
-  addApps: [],
-  guard: false,
-  oldSpread: false,
-  appliesOnRestart: false,
-  dir: null,
-  newEcosystem: null,
-};
+const NONE: FixEffects = { addApps: [], fromBackup: false, dir: null };
 const preview = (key: FixPreview["key"], effects: Partial<FixEffects> = {}): FixPreview => ({
   key,
   files: [],
@@ -40,21 +31,21 @@ const backup = (over: Partial<FixBackup>): FixBackup => ({
 });
 
 describe("apps.json rebuild", () => {
-  test("summary names the sites written back and asks for a pm2 restart", () => {
-    const p = preview("apps_json_rebuild", { addApps: ["blog", "shop"], appliesOnRestart: true });
+  test("summary names the sites written back, or says the last good copy is used", () => {
+    const p = preview("apps_json_rebuild", { addApps: ["blog", "shop"] });
     expect(previewTitle(p)).toBe("Rebuild apps.json?");
     expect(fixSummary(p)).toEqual([
-      "`apps.json` is broken, so the panel rewrites it from the panel's site list: blog and shop.",
-      dl.restartNote,
+      "`apps.json` is broken, so the panel rewrites it from the panel's site list: blog and shop. Adopted sites that were only in the old file aren't added back.",
     ]);
-    expect(fixSummary(preview("apps_json_rebuild", { appliesOnRestart: true }))[0]).toContain("the list is empty");
-    expect(dl.restartNote).toContain("Restart pm2");
-    expect(dl.restartNote).toContain("Start pm2");
+    expect(fixSummary(preview("apps_json_rebuild"))[0]).toContain("the list is empty");
+    const bak = fixSummary(preview("apps_json_rebuild", { fromBackup: true }))[0];
+    expect(bak).toContain("`apps.json.bak`");
+    expect(bak).toContain("Adopted sites stay in the list");
   });
 
-  test("undo of apps.json names the sites pm2 skips after a reboot", () => {
+  test("undo of apps.json names the sites that can't start after a reboot", () => {
     expect(undoDescription(backup({ affectedSites: ["blog"] }))).toBe(
-      "`apps.json` goes back to its old, broken content, so pm2 doesn't run blog after the phone restarts. Nothing stops right now.",
+      "`apps.json` goes back to its old, broken content, so blog can't start again after the phone restarts. Nothing stops right now.",
     );
     expect(undoDescription(backup({ changedSince: true }))).toBe(
       `${tSite.setup.undoBody.apps_json} ${tSite.setup.undoChanged}`,
@@ -69,37 +60,16 @@ describe("apps.json rebuild", () => {
   });
 });
 
-describe("sites_dir_create: folder + files, or only the ecosystem file", () => {
-  test("missing folder: folder, apps.json and ecosystem in one line, restart CTA because pm2 needs the new file", () => {
-    const p = preview("sites_dir_create", { dir: "/h/sites", newEcosystem: "/h/sites/ecosystem.config.js" });
-    p.effects.appliesOnRestart = true;
+describe("sites_dir_create: the folder and apps.json", () => {
+  test("names the folder; an existing folder has nothing to say", () => {
+    const p = preview("sites_dir_create", { dir: "/h/sites" });
     expect(previewTitle(p)).toBe(dl.sites_dir_create.title);
-    const lines = fixSummary(p);
-    expect(lines[0]).toContain("`ecosystem.config.js`");
-    expect(lines.slice(1)).toEqual([dl.sites_dir_create.runningSafe, dl.restartNote]);
+    expect(fixSummary(p)).toEqual([dl.sites_dir_create.body("/h/sites")]);
+    expect(fixSummary(preview("sites_dir_create"))).toEqual([]);
   });
 
-  test("folder there, only the ecosystem missing: own title and the restart CTA", () => {
-    const p = preview("sites_dir_create", { newEcosystem: "/h/sites/ecosystem.config.js", appliesOnRestart: true });
-    expect(previewTitle(p)).toBe("Create ecosystem.config.js?");
-    expect(fixSummary(p)).toEqual([
-      dl.sites_dir_create.ecosystemOnly("/h/sites/ecosystem.config.js"),
-      dl.sites_dir_create.runningSafe,
-      dl.restartNote,
-    ]);
-  });
-
-  test("restart is offered after a fix that waits for pm2, not after pm2_auto_exit or unapplied ones", () => {
-    const eco = preview("sites_dir_create", { newEcosystem: "/e", appliesOnRestart: true });
-    const run = preview("pm2_auto_exit", { appliesOnRestart: true });
-    const block = preview("ecosystem_block");
-    expect(restartNeeded([eco], 1)).toBe(true);
-    expect(restartNeeded([run, block], 2)).toBe(false);
-    expect(restartNeeded([block, eco], 1)).toBe(false); // stopped before eco was applied
-  });
-
-  test("a linked ecosystem names why in plain words", () => {
-    expect(tSite.setup.unfixable.ecosystem_linked).toContain("doesn't change or overwrite it");
+  test("a folder outside home names why in plain words", () => {
+    expect(tSite.setup.unfixable.sites_dir_outside_home).toContain("outside the Termux home folder");
   });
 });
 
@@ -131,7 +101,8 @@ describe("missing site folder (deploy blocker / 409 no_folder)", () => {
     );
     expect(blockerText(site({ deployBlocker: "no_folder" }))).toBe(tDeploy.noFolder.database);
     expect(blockerText(site({ deployBlocker: "no_folder", managed: false }))).toBe(tDeploy.noFolder.adopted);
-    expect(blockerText(site({ deployBlocker: "pm2_not_running" }))).toBe(tDeploy.errorCodes.pm2_not_running);
+    for (const reason of ["unsupervised", "pm2_present", "foreign_service", "tools_missing"] as const)
+      expect(blockerText(site({ deployBlocker: reason }))).toBe(tDeploy.errorCodes[reason]);
     expect(blockerText(site({}))).toBeNull();
   });
 

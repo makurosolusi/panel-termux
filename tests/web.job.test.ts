@@ -3,10 +3,11 @@ import type { Job, JobStep } from "@/shared/job.types";
 import type { Problem } from "@/shared/monitor.types";
 import { detail } from "@/shared/problem.copy.en";
 import type { Site } from "@/shared/site.types";
-import { missingFromPm2 } from "@/shared/site.types";
+import { missingService } from "@/shared/site.types";
 import { tDeploy } from "@/web/i18n/en.deploy";
 import { tJob } from "@/web/i18n/en.job";
 import { tPanel } from "@/web/i18n/en.panel";
+import { tSiteSetup } from "@/web/i18n/en.site.setup";
 import { tSiteDetail } from "@/web/i18n/en.site-detail";
 import { problemService } from "@/web/panel/overview.problems";
 import { serviceToStart } from "@/web/site/job.failure";
@@ -47,8 +48,8 @@ describe("interrupted job steps (QA M4)", () => {
   });
 });
 
-describe("site missing from pm2 (D-W9-3, QA M7)", () => {
-  type Facts = Parameters<typeof missingFromPm2>[0];
+describe("site without a service (D-W9-3, QA M7)", () => {
+  type Facts = Parameters<typeof missingService>[0];
   const facts = (over: Partial<Facts> = {}): Facts => ({
     appStatus: "not_deployed",
     managed: true,
@@ -58,12 +59,12 @@ describe("site missing from pm2 (D-W9-3, QA M7)", () => {
   const deployed = (status: string) =>
     ({ at: "2026-11-27T09:00:00Z", kind: "deploy", status, actorName: null }) as Site["lastDeploy"];
 
-  test("no pm2 process + successful deploy, live binary or adopted → missing (danger), Start again allowed", () => {
-    expect(missingFromPm2(facts({ lastDeploy: deployed("succeeded") }))).toBe(true);
-    expect(missingFromPm2(facts({ lastDeploy: deployed("rolled_back") }))).toBe(true);
+  test("no service + successful deploy, live binary or adopted → missing (danger), Start again allowed", () => {
+    expect(missingService(facts({ lastDeploy: deployed("succeeded") }))).toBe(true);
+    expect(missingService(facts({ lastDeploy: deployed("rolled_back") }))).toBe(true);
     const binary = { live: { sizeBytes: 1, modifiedAt: "2026-11-27T09:00:00Z" }, previous: null } as Facts["binary"];
-    expect(missingFromPm2(facts({ binary }))).toBe(true);
-    expect(missingFromPm2(facts({ managed: false }))).toBe(true);
+    expect(missingService(facts({ binary }))).toBe(true);
+    expect(missingService(facts({ managed: false }))).toBe(true);
     expect(siteRowTone(facts({ lastDeploy: deployed("succeeded") }))).toBe("danger");
     expect(canRestart(facts({ lastDeploy: deployed("succeeded") }))).toBe(true);
     // PLAN/06 §6.3: an adopted app is loaded from its ecosystem.config.js entry by the same restart job
@@ -71,9 +72,9 @@ describe("site missing from pm2 (D-W9-3, QA M7)", () => {
   });
 
   test("'Never deployed' only without a successful deploy and without a binary", () => {
-    expect(missingFromPm2(facts())).toBe(false);
-    expect(missingFromPm2(facts({ lastDeploy: deployed("failed") }))).toBe(false);
-    expect(missingFromPm2(facts({ appStatus: "online", lastDeploy: deployed("succeeded") }))).toBe(false);
+    expect(missingService(facts())).toBe(false);
+    expect(missingService(facts({ lastDeploy: deployed("failed") }))).toBe(false);
+    expect(missingService(facts({ appStatus: "online", lastDeploy: deployed("succeeded") }))).toBe(false);
     expect(canRestart(facts())).toBe(false);
   });
 });
@@ -97,24 +98,22 @@ describe("finalReason (QA N7)", () => {
   });
 });
 
-describe("in-UI start of pm2/postgres instead of manual commands (PLAN/06 §6.1, criterion 8)", () => {
+describe("in-UI start of postgres instead of manual commands (PLAN/06 §6.1, criterion 8)", () => {
   const err = (code: string) => ({ error: { code, params: {}, detail: null } });
 
   test("failed job offers the service its error needs", () => {
-    expect(serviceToStart(err("pm2_not_running"))).toBe("pm2");
     expect(serviceToStart(err("database_failed"))).toBe("postgres");
-    expect(serviceToStart(err("pm2_failed"))).toBeNull();
+    expect(serviceToStart(err("app_failed"))).toBeNull();
+    expect(serviceToStart(err("pm2_present"))).toBeNull(); // a refusal is fixed in Setup, not by a Start button
     expect(serviceToStart({ error: null })).toBeNull();
   });
 
-  test("Overview problem rows offer the button for pm2/postgres down only", () => {
+  test("Overview problem rows offer the button for postgres down only", () => {
     const p = (code: Problem["code"], target: string, params: Problem["params"] = {}) => ({ code, target, params });
-    expect(problemService(p("service_down", "pm2"))).toBe("pm2");
     expect(problemService(p("service_down", "postgres"))).toBe("postgres");
     expect(problemService(p("service_down", "sshd"))).toBeNull();
-    expect(problemService(p("pm2_unavailable", "pm2", { reason: "service_down" }))).toBe("pm2");
-    // runit runs pm2 but its daemon is gone: `sv up` would do nothing
-    expect(problemService(p("pm2_unavailable", "pm2", { reason: "no_daemon" }))).toBeNull();
+    // the site services can't be read: Setup says why, a Start button would do nothing
+    expect(problemService(p("apps_unavailable", "apps"))).toBeNull();
   });
 
   test("no `sv up` or ssh instruction left in the P1 copy", () => {
@@ -122,13 +121,11 @@ describe("in-UI start of pm2/postgres instead of manual commands (PLAN/06 §6.1,
       JSON.stringify(d, (_k, v) => (typeof v === "function" ? v({}) : v)),
     );
     for (const text of texts) expect(text).not.toContain("sv up");
-    expect(tJob.outcomes.pm2_not_running()).toBe(
-      "The pm2 service isn't running, so every site has stopped too. Start pm2, then try again.",
-    );
+    expect(tJob.outcomes.pm2_present()).toBe(tSiteSetup.refused.pm2_present);
     const site = JSON.stringify(tSiteDetail.header);
     expect(site).not.toContain("ssh");
-    expect(detail({ code: "pm2_unavailable", target: "pm2", params: {} })).not.toMatch(/start the service|sv up/i);
+    expect(detail({ code: "apps_unavailable", target: "apps", params: {} })).not.toMatch(/start the service|sv up/i);
     expect(tJob.outcomes.dns_wrong_zone({ fqdn: "a.b.contoh.com" })).toContain("(a.b.contoh.com)");
-    expect(tJob.outcomes.app_not_in_ecosystem({ name: "shop" })).toContain("shop");
+    expect(tJob.outcomes.app_not_loaded({ name: "shop" })).toContain("shop");
   });
 });

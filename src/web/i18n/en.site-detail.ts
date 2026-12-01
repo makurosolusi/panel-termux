@@ -1,8 +1,9 @@
 import { msg } from "@/shared/i18n";
-import type { SiteRuntime } from "@/shared/site.types";
+import type { SiteRefusedReason, SiteRuntime } from "@/shared/site.types";
 import { tAndroid } from "./en.android";
+import { tSiteSetup } from "./en.site.setup";
 
-type DeployBlocker = "integration" | "no_folder" | "pm2_not_running" | "child_process";
+type DeployBlocker = "integration" | "no_folder" | "child_process" | SiteRefusedReason;
 
 /** UI strings of /panel/sites/:name: header, anchors, banners, info, domains, env (+ paste), settings, delete. */
 export const tSiteDetail = msg("site-detail", {
@@ -28,15 +29,14 @@ export const tSiteDetail = msg("site-detail", {
     unhealthy: (status: number, path: string) => `Unhealthy: ${path} answered ${status}. Check the app log.`,
     noAnswer: (path: string) => `Unhealthy: ${path} didn't answer. Check the app log.`,
     healthFailed: "The health check couldn't run. Try again in a moment.",
-    pm2Unknown: "The app status can't be read from pm2.",
-    missingFromPm2Help:
-      "pm2 isn't running this site. Press Start again; the panel reloads it from the panel's site list.",
-    missingFromPm2Adopted: "pm2 isn't running this app. Press Start again to load it from `ecosystem.config.js`.",
-    /** Label of the restart button while pm2 does not run the app (PLAN/06 §6.3). */
+    statusUnknown: "The app status can't be read: the site supervisor (runit) isn't running.",
+    missingServiceHelp:
+      "This site has no service yet. Press Start again; the panel sets it up from the panel's site list.",
+    missingServiceAdopted: "This app has no service yet. Press Start again to set it up from its entry in `apps.json`.",
+    /** Label of the restart button while the site has no service (PLAN/06 §6.3). */
     runAgain: "Start again",
-    pm2Down: "The pm2 service isn't running. Start pm2 first, then press the button below.",
     runAgainTitle: (name: string) => `Start the ${name} app again?`,
-    runAgainBody: "The panel loads this app into pm2 again. The site opens once its app is running.",
+    runAgainBody: "The panel sets up this site's service again. The site opens once its app is running.",
   },
   anchors: {
     label: "Page sections",
@@ -57,14 +57,14 @@ export const tSiteDetail = msg("site-detail", {
     restartPending:
       "The environment variables are saved, but the app hasn't restarted yet. The new values apply after a restart.",
     blockers: {
-      integration: "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page, then deploy.",
-      pm2_not_running: "The pm2 service isn't running, so every site has stopped too.",
+      integration: "The panel isn't ready to run sites yet. Finish setup on the Sites page, then deploy.",
+      ...tSiteSetup.refused,
       child_process: tAndroid.blocked,
     } satisfies Record<Exclude<DeployBlocker, "no_folder">, string>, // no_folder: tDeploy.noFolder
     toSites: "Open the Sites page",
   },
   info: {
-    app: "pm2 app",
+    app: "App",
     port: "Port",
     runtime: "Runtime",
     runtimes: { native: "Android native", grun: "glibc through grun" } satisfies Record<SiteRuntime, string>,
@@ -73,7 +73,7 @@ export const tSiteDetail = msg("site-detail", {
     dir: "Folder",
     managed: "Managed",
     managedYes: "Created by the panel",
-    managedNo: "Adopted (pm2 entry written by hand)",
+    managedNo: "Adopted (its apps.json entry was written by hand)",
     createdAt: "Created",
   },
   domains: {
@@ -121,13 +121,13 @@ export const tSiteDetail = msg("site-detail", {
     hide: "Hide value",
     badges: {
       locked: "Set by the panel",
-      pm2: "Set by pm2",
+      entry: "Set in apps.json",
       replace: "Will be replaced",
       new: "New",
       unset: "Will be removed",
     },
     lockedHelp: "Written by the panel itself and can't be changed here.",
-    pm2Help: "The value in ecosystem.config.js wins; changing it here has no effect.",
+    entryHelp: "The value in apps.json wins; changing it here has no effect.",
     errors: {
       invalid: "Use only letters, digits and _ (up to 128), and don't start with a digit.",
       reserved: "Filled in by the panel.",
@@ -161,7 +161,7 @@ export const tSiteDetail = msg("site-detail", {
     problems: {
       invalid: "Invalid name.",
       locked: "Set by the panel; can't be changed.",
-      pm2: "Set by pm2: the value in ecosystem.config.js wins.",
+      entry: "Set in apps.json: that value wins.",
       duplicate: "Written again further down; the last line is used.",
       multiline: "Multi-line values aren't supported yet.",
       quote: "This combination of quotes can't be saved.",
@@ -191,16 +191,16 @@ export const tSiteDetail = msg("site-detail", {
   remove: {
     zone: "Danger zone",
     zoneBody: "Deleting a site can't be undone.",
-    zoneBodyAdopted: "Only this site's record in the panel is deleted. The folder, pm2 app, domains and database stay.",
+    zoneBodyAdopted: "Only this site's record in the panel is deleted. The folder, service, domains and database stay.",
     button: "Delete site",
     title: (name: string) => `Delete site ${name}?`,
     stops: (hosts: string) => `These domains stop opening: ${hosts}.`,
-    removes: (dir: string, app: string) => `This deletes the pm2 app ${app} and the folder ${dir}, including data/.`,
+    removes: (dir: string, app: string) => `This deletes the service of ${app} and the folder ${dir}, including data/.`,
     removesNoFolder: (dir: string, app: string) =>
-      `This deletes the pm2 app ${app}. The folder ${dir} is already gone from the phone.`,
+      `This deletes the service of ${app}. The folder ${dir} is already gone from the phone.`,
     removesDb: (db: string) => `The ${db} database and its role are deleted too, unless you choose to keep them.`,
     adopted:
-      "This site was adopted, so only its record in the panel is deleted. Its folder, pm2 app, domains and database aren't touched.",
+      "This site was adopted, so only its record in the panel is deleted. Its folder, service, domains and database aren't touched.",
     backup: (db: string, at: string) => `Last backup of the ${db} database: ${at}.`,
     noBackup: (db: string) => `The ${db} database has never been backed up.`,
     backupUnknown: "Backup info can't be loaded. Check the Backups page before you delete.",
@@ -223,8 +223,7 @@ export const tSiteDetail = msg("site-detail", {
     invalid_settings: "The health check settings are invalid. Check the path and the timeout.",
     invalid_hostname: "A domain is invalid. Check its spelling, then try again.",
     no_folder: "This site's folder isn't on the phone, so .env can't be written.",
-    pm2_not_running:
-      "The pm2 service isn't running, so every site has stopped too. Close this dialog, press Start pm2 at the top of the page, then try again.",
+    ...tSiteSetup.refused,
   },
   /** Copy-ready DNS record while no API token is set (PLAN/06 §6.4 A, dns.manual.tsx). */
   dnsManual: {

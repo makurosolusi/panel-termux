@@ -1,7 +1,7 @@
 import { ExternalLinkIcon, MoreHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { type JobAccepted, missingFromPm2, type Site, type SiteAppStatus, type SiteDetail } from "@/shared/site.types";
+import { type JobAccepted, missingService, type Site, type SiteAppStatus, type SiteDetail } from "@/shared/site.types";
 import { ConfirmAction } from "@/web/components/confirm-action";
 import type { DataColumn } from "@/web/components/data-table";
 import { RelativeTime } from "@/web/components/relative-time";
@@ -26,34 +26,32 @@ const t = tSite.list;
 const APP_STATUS_KEY: Readonly<Record<SiteAppStatus, StatusKey>> = {
   online: "running",
   launching: "starting",
-  errored: "errored",
   stopped: "stopped",
   unknown: "unknown",
   not_deployed: "not_deployed",
 };
 
-/** Canonical status of a site's pm2 app ("unknown" when pm2 is unavailable). */
+/** Canonical status of a site's app ("unknown" when the site supervisor can't be read). */
 export const siteStatusKey = (status: SiteAppStatus): StatusKey => APP_STATUS_KEY[status];
 
 const ROW_TONE: Partial<Record<SiteAppStatus, StatusTone>> = {
-  errored: "danger",
   stopped: "warning",
   launching: "warning",
 };
 
 type StatusFacts = Pick<Site, "appStatus" | "managed" | "lastDeploy"> & Partial<Pick<SiteDetail, "binary">>;
 
-/** Restart has an app to act on: pm2 knows it, or its entry can be loaded again (apps.json or ecosystem.config.js). */
-export const canRestart = (s: StatusFacts): boolean => s.appStatus !== "not_deployed" || missingFromPm2(s);
+/** Restart has an app to act on: its service exists, or it can be set up again from apps.json. */
+export const canRestart = (s: StatusFacts): boolean => s.appStatus !== "not_deployed" || missingService(s);
 
 /** Row edge tone: only sites whose app needs a look get one. */
 export const siteRowTone = (s: StatusFacts): StatusTone | undefined =>
-  missingFromPm2(s) ? "danger" : ROW_TONE[s.appStatus];
+  missingService(s) ? "danger" : ROW_TONE[s.appStatus];
 
-/** pm2 status badge of a site's app: "Not running in pm2" (danger) when it should be there. */
+/** Status badge of a site's app: "No site service" (danger) when it should have one. */
 export function SiteAppBadge({ site }: { site: StatusFacts }) {
-  return missingFromPm2(site) ? (
-    <StatusBadge state="down" label={t.missingFromPm2} />
+  return missingService(site) ? (
+    <StatusBadge state="down" label={t.missingService} />
   ) : (
     <StatusBadge state={siteStatusKey(site.appStatus)} />
   );

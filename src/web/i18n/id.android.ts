@@ -5,7 +5,7 @@ import type { tAndroid } from "./en.android";
 export const idAndroid: Messages<typeof tAndroid> = {
   banner: {
     title: "Android bisa mematikan server Anda kapan saja",
-    body: "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa menghentikan sshd, pm2, dan runit. Situs baru tidak bisa dibuat atau di-deploy sampai menyala.",
+    body: "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa menghentikan sshd, situs, dan runit. Situs baru tidak bisa dibuat atau di-deploy sampai menyala.",
     guide: "Lihat langkahnya",
     recheck: "Periksa lagi",
     checking: "Memeriksa…",

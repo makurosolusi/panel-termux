@@ -28,16 +28,14 @@ import { TOUCH_HIT } from "./panel.touch";
 const t = tOverview;
 const ICON = { danger: OctagonXIcon, warning: TriangleAlertIcon, info: InfoIcon } as const;
 const LINK = cn(TOUCH_HIT, "font-medium underline-offset-4 hover:underline");
-// Lazy: the Overview is on the initial /panel chunk, the button (and its panel copy) only loads with a pm2/postgres problem.
+// Lazy: the Overview is on the initial /panel chunk, the button (and its panel copy) only loads with a postgres problem.
 const ServiceStartButton = lazy(() =>
   import("@/web/shared/service-start").then((m) => ({ default: m.ServiceStartButton })),
 );
 
-/** Core service a problem row offers "Start …" for (PLAN/06 §6.1), or null (pm2 daemon gone while runit runs it). */
-export function problemService(p: Pick<Problem, "code" | "target" | "params">): "pm2" | "postgres" | null {
-  if (p.code === "pm2_unavailable") return p.params.reason === "service_down" ? "pm2" : null;
-  if (p.code === "service_down" && (p.target === "pm2" || p.target === "postgres")) return p.target;
-  return null;
+/** Core service a problem row offers "Start …" for (PLAN/06 §6.1), or null. */
+export function problemService(p: Pick<Problem, "code" | "target">): "postgres" | null {
+  return p.code === "service_down" && p.target === "postgres" ? "postgres" : null;
 }
 
 function ProblemRow({

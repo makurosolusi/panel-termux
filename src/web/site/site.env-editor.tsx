@@ -33,7 +33,7 @@ const t = tSiteDetail.env;
 
 const BADGE_CLASS: Record<EnvKeyBadge | "new", string> = {
   locked: "border-border text-muted-foreground",
-  pm2: "border-warning/25 bg-warning-subtle text-warning",
+  entry: "border-warning/25 bg-warning-subtle text-warning",
   replace: "border-info/25 bg-info-subtle text-info",
   new: "border-success/25 bg-success-subtle text-success",
   unset: "border-danger/25 bg-danger-subtle text-danger",
@@ -89,7 +89,7 @@ export function ExistingKeyRow(props: {
               <span className="sr-only">{name}</span>
             </Button>
           </div>
-          {badges.includes("pm2") && <p className="text-xs text-warning">{t.pm2Help}</p>}
+          {badges.includes("entry") && <p className="text-xs text-warning">{t.entryHelp}</p>}
           {error && <p className="text-xs text-danger">{t.errors[error]}</p>}
         </div>
       )}
@@ -109,7 +109,7 @@ export function SiteEnvEditor({ site, busy, codes, onSaved }: EditorProps) {
   const [draft, setDraft] = useState<EnvDraft>(emptyEnvDraft);
   const [pending, setPending] = useState(false);
   const locked = lockedKeysOf(site);
-  const pm2 = site.pm2EnvKeys ?? [];
+  const entry = site.entryEnvKeys ?? [];
   const counts = envDraftCounts(draft);
   const dirty = counts.replaced + counts.added + counts.unset > 0 || draft.rows.length > 0;
   const savable = !busy && !pending && envDraftSavable(draft, site.envKeys, locked);
@@ -139,7 +139,7 @@ export function SiteEnvEditor({ site, busy, codes, onSaved }: EditorProps) {
         <EnvPasteDialog
           existing={site.envKeys}
           locked={locked}
-          pm2={pm2}
+          entry={entry}
           onApply={setDraft}
           trigger={
             <Button type="button" variant="outline" size="sm" disabled={busy}>
@@ -157,7 +157,7 @@ export function SiteEnvEditor({ site, busy, codes, onSaved }: EditorProps) {
             <ExistingKeyRow
               key={key}
               name={key}
-              badges={envKeyBadges(key, draft, locked, pm2)}
+              badges={envKeyBadges(key, draft, locked, entry)}
               value={draft.replaced[key] ?? ""}
               error={valueErrors[key]}
               disabled={busy}

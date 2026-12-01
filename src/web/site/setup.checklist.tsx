@@ -15,8 +15,7 @@ import { panelUrl } from "@/web/panel/panel.api";
 import { TOUCH_BOX } from "@/web/panel/panel.touch";
 import { useMe } from "@/web/session/use-me";
 import { apiFetch } from "@/web/shared/api.client";
-import { ServiceStartButton } from "@/web/shared/service-start";
-import { checkText, isPm2Unsupervised, rowBlocked, rowFix, visibleChecks } from "./site.adopt";
+import { checkText, rowBlocked, rowFix, visibleChecks } from "./site.adopt";
 
 const t = tSite.setup;
 const CHECK_STATE: Record<IntegrationCheck["state"], StatusKey> = { ok: "done", warning: "attention", error: "failed" };
@@ -52,7 +51,7 @@ function AndroidAction({ check, onVerified }: { check: IntegrationCheck; onVerif
   );
 }
 
-/** Action of a failing row: Fix, Start pm2, or the plain reason the panel cannot fix it. */
+/** Action of a failing row: Fix, the Android guide, or the plain reason the panel cannot fix it. The supervisor row has none: its text says what to do in Termux. */
 function RowAction({
   integration,
   check,
@@ -67,9 +66,6 @@ function RowAction({
   const fix = rowFix(integration, check);
   const blocked = rowBlocked(integration, check);
   if (check.key === "child_process_restrictions") return <AndroidAction check={check} onVerified={onVerified} />;
-  if (isPm2Unsupervised(check)) return null; // the row text says what to do; starting pm2 now cannot work
-  if (check.key === "pm2_runtime" && check.state === "error")
-    return <ServiceStartButton service="pm2" onStarted={onVerified} />;
   if (fix)
     return (
       <Button size="sm" variant="outline" onClick={() => onFix([fix])} aria-label={t.fixLabel(checkText(check))}>
@@ -114,7 +110,7 @@ export function SetupChecklist({
               )}
             </span>
             {c.state !== "ok" && c.detail && (
-              // e.g. pm2's own load error of a broken ecosystem (QA fix-04 MINOR-9)
+              // e.g. the key that makes apps.json invalid (never a value)
               <code className="max-w-full font-mono text-xs break-all whitespace-pre-wrap text-muted-foreground">
                 {c.detail}
               </code>

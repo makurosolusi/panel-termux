@@ -4,7 +4,7 @@ import { tSite } from "@/web/i18n/en.site";
 
 const t = tSite.setup;
 
-/** Compact "pm2 is not ready" notice for the wizard; the full Setup card lives on /panel/sites. */
+/** Compact "the panel is not ready to run sites" notice for the wizard; the full Setup card lives on /panel/sites. */
 export function IntegrationBanner() {
   return (
     <div

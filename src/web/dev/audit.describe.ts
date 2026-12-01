@@ -58,8 +58,8 @@ function sessionRevoke(c: Ctx): string {
 
 /** Target "app:<name>:<out|err>" / "service:<name>" (panel.service logFile) → readable; older rows hold a bare name. */
 function logDownload(c: Ctx): string {
-  const [kind, name, stream] = c.target.split(":");
-  if (kind === "app" && name) return s.logDownloadApp(c.a, name, stream === "err");
+  const [kind, name] = c.target.split(":");
+  if (kind === "app" && name) return s.logDownloadApp(c.a, name);
   if (kind === "service" && name) return s.logDownloadService(c.a, name);
   return s.logDownload(c.a, c.target);
 }
@@ -69,11 +69,6 @@ const fixFile = (c: Ctx): string => {
   const k = str(c.m.file, str(c.m.key, "?"));
   return t.fixFiles[k] ?? k;
 };
-
-function pm2Restart(c: Ctx): string {
-  const missing = num(c.m.missing);
-  return missing ? s.integrationRestartMissing(c.a, missing) : s.integrationRestart(c.a);
-}
 
 const SENTENCES = {
   "auth.sign_in": (c) => s.signIn(c.a),
@@ -123,7 +118,6 @@ const SENTENCES = {
   "setup.update": (c) => s.setupUpdate(c.a, setupLabel(c.target), c.m.done ? t.done : t.notDone),
   "integration.fix": (c) => s.integrationFix(c.a, fixFile(c)),
   "integration.restore": (c) => s.integrationRestore(c.a, fixFile(c)),
-  "integration.pm2_restart": pm2Restart,
 } satisfies Record<AuditAction, (c: Ctx) => string>;
 
 /** Actions worth a coloured edge: destructive or security-relevant. */
@@ -140,7 +134,6 @@ const TONES: Partial<Record<AuditAction, StatusTone>> = {
 
 function tone(e: DevAuditEntry, m: Record<string, unknown>): StatusTone {
   if (e.action === "backup.run" && m.status === "failed") return "danger";
-  if (e.action === "integration.pm2_restart" && num(m.missing) > 0) return "warning";
   if ((e.action === "backup.verify" || e.action === "cloudflare.verify") && m.ok === false) return "warning";
   return TONES[e.action as AuditAction] ?? "neutral";
 }

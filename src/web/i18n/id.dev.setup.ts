@@ -45,8 +45,8 @@ export const idDevSetup: Messages<typeof tDevSetup> = {
       action: "Isi token",
     },
     apps_json: {
-      title: "Hubungkan `apps.json` ke pm2",
-      body: "Agar situs buatan panel tetap jalan setelah HP dinyalakan ulang.",
+      title: "Siapkan persiapan situs",
+      body: "Agar situs buatan panel berjalan sendiri dan menyala lagi setelah HP dinyalakan ulang.",
       action: "Perbaiki di Situs",
     },
     first_site: {

@@ -108,7 +108,7 @@ export function EnvPasteDialog({
   trigger: ReactElement;
   existing: readonly string[];
   locked: readonly string[];
-  pm2: readonly string[];
+  entry: readonly string[];
   onApply: (merge: (draft: EnvDraft) => EnvDraft) => void;
 }) {
   const [open, setOpen] = useState(false);

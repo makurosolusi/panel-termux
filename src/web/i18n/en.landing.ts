@@ -112,7 +112,7 @@ export const tLanding = msg("landing", {
       },
       services: {
         caption: "Services on a phone",
-        alt: "List of the sshd, postgres, pm2 and cloudflared services with restart buttons on a phone screen",
+        alt: "List of the sshd, postgres and cloudflared services with restart buttons on a phone screen",
       },
     },
   },
@@ -144,8 +144,8 @@ export const tLanding = msg("landing", {
     items: [
       {
         title: "Site wizard",
-        body: "One flow creates the folder, PostgreSQL database, .env, pm2 entry, Cloudflare Tunnel route and DNS. If a step fails, the earlier steps are undone for you. Existing sites can be adopted.",
-        steps: ["folder", "postgres", ".env", "pm2", "tunnel", "dns"],
+        body: "One flow creates the folder, PostgreSQL database, .env, site service, Cloudflare Tunnel route and DNS. If a step fails, the earlier steps are undone for you. Existing sites can be adopted.",
+        steps: ["folder", "postgres", ".env", "service", "tunnel", "dns"],
       },
       {
         title: "Deploy from the browser",
@@ -157,7 +157,7 @@ export const tLanding = msg("landing", {
       },
       {
         title: "Services & apps",
-        body: "Start, stop and restart runit services (sshd, postgres, pm2, cloudflared) and pm2 apps, with logs.",
+        body: "Start, stop and restart runit services (sshd, postgres, cloudflared) and site apps, with logs.",
       },
       {
         title: "Off-phone backups",
@@ -228,7 +228,7 @@ export const tLanding = msg("landing", {
       },
       {
         title: "No root, no Docker",
-        body: "Apps must be Bun binaries (or processes pm2 can run). Containers are not supported.",
+        body: "Apps must be Bun binaries (or any process runit can run). Containers are not supported.",
       },
       {
         title: "Admin = full control",
@@ -267,7 +267,7 @@ export const tLanding = msg("landing", {
       },
       {
         q: "Which apps can run?",
-        a: "Bun web apps compiled into a single binary. The bun-linux-arm64-android target runs directly; the bun-linux-arm64 (glibc) target runs through grun. Each site can have its own PostgreSQL database and is run by pm2.",
+        a: "Bun web apps compiled into a single binary. The bun-linux-arm64-android target runs directly; the bun-linux-arm64 (glibc) target runs through grun. Each site can have its own PostgreSQL database and runs as its own runit service.",
       },
       {
         q: "What about the battery?",

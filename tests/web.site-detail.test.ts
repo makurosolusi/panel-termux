@@ -50,7 +50,7 @@ const site = (over: Partial<SiteDetail> = {}): SiteDetail => ({
   ...over,
 });
 const draft = (over: Partial<EnvDraft> = {}): EnvDraft => ({ ...emptyEnvDraft(), ...over });
-const ctx = { existing: ["API_KEY", "PORT"], locked: ["PORT"], pm2: ["NODE_ENV"] };
+const ctx = { existing: ["API_KEY", "PORT"], locked: ["PORT"], entry: ["NODE_ENV"] };
 const good = (kind: BackupLastGood["kind"], name: string, at: string): BackupLastGood => ({
   kind,
   name,
@@ -82,7 +82,7 @@ describe("env rows", () => {
   test("badges: owner first, then what the draft does; unset wins over a replacement", () => {
     expect(envKeyBadges("PORT", draft(), ["PORT"], [])).toEqual(["locked"]);
     expect(envKeyBadges("NODE_ENV", draft({ replaced: { NODE_ENV: "x" } }), [], ["NODE_ENV"])).toEqual([
-      "pm2",
+      "entry",
       "replace",
     ]);
     const d = toggleUnset(draft({ replaced: { API_KEY: "new" } }), "API_KEY");
@@ -130,9 +130,9 @@ describe("Tempel .env", () => {
     expect(byLine(5)).toMatchObject({ key: "NEW", value: "last wins", action: "new" });
   });
 
-  test("flags locked, pm2, $ expansion (not \\$), invalid keys and lines, multi-line values", () => {
+  test("flags locked, entry, $ expansion (not \\$), invalid keys and lines, multi-line values", () => {
     expect(byLine(6)).toMatchObject({ action: "skip", problems: ["locked"] });
-    expect(byLine(7)).toMatchObject({ action: "new", problems: ["pm2"] });
+    expect(byLine(7)).toMatchObject({ action: "new", problems: ["entry"] });
     expect(byLine(8)).toMatchObject({ value: "http://$HOST/x", action: "new", problems: ["dollar"] });
     expect(byLine(9)).toMatchObject({ value: "a$b", problems: [] });
     expect(byLine(10)).toMatchObject({ action: "skip", problems: ["invalid"] });
@@ -168,7 +168,7 @@ describe("site detail decisions", () => {
     expect(siteBanners(site(), job())).toEqual(["interrupted"]);
     expect(siteBanners(site(), job({ resolvedBy: "j2" }))).toEqual([]);
     expect(siteBanners(site(), job({ recoverMode: null }))).toEqual([]);
-    expect(siteBanners(site({ restartPending: true, deployBlocker: "pm2_not_running" }), null)).toEqual([
+    expect(siteBanners(site({ restartPending: true, deployBlocker: "pm2_present" }), null)).toEqual([
       "restart_pending",
       "blocker",
     ]);
@@ -274,10 +274,10 @@ describe("DNS record card without a token (PLAN/06 §6.4 A)", () => {
     expect(hostsNeedingRecord(dns)).toEqual(["ok.contoh.com", "down.contoh.com", "new.contoh.com"]);
   });
 
-  test("missing-from-pm2 copy offers Start again, not ssh", () => {
+  test("missing-service copy offers Start again, not ssh", () => {
     const h = tSiteDetail.header;
     expect(h.runAgain).toBe("Start again");
-    for (const text of [h.missingFromPm2Help, h.missingFromPm2Adopted]) {
+    for (const text of [h.missingServiceHelp, h.missingServiceAdopted]) {
       expect(text).toContain("Start again");
       expect(text).not.toContain("ssh");
     }

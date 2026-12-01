@@ -20,7 +20,7 @@ export const idDevAudit: Messages<typeof tDevAudit> = {
     "service.": "Layanan",
     "app.": "Aplikasi",
     "backup.": "Cadangan",
-    "integration.": "Persiapan pm2",
+    "integration.": "Persiapan situs",
   },
   time: "Waktu",
   action: "Aksi",
@@ -103,21 +103,16 @@ export const idDevAudit: Messages<typeof tDevAudit> = {
     auditPrune: (n: number) => `Sistem menghapus ${n} entri audit lama`,
     auditExport: (a: string) => `${a} mengunduh audit sebagai CSV`,
     logDownload: (a: string, name: string) => `${a} mengunduh log ${name}`,
-    logDownloadApp: (a: string, name: string, err: boolean) =>
-      `${a} mengunduh log ${err ? "error " : ""}aplikasi ${name}`,
+    logDownloadApp: (a: string, name: string) => `${a} mengunduh log aplikasi ${name}`,
     logDownloadService: (a: string, name: string) => `${a} mengunduh log layanan ${name}`,
     jobRecover: (a: string, target: string) => `${a} memulihkan perubahan yang terputus pada ${target}`,
     setupUpdate: (a: string, item: string, state: string) => `${a} menandai "${item}" ${state}`,
-    integrationFix: (a: string, file: string) => `${a} memperbaiki integrasi pm2 (${file})`,
+    integrationFix: (a: string, file: string) => `${a} memperbaiki persiapan situs (${file})`,
     integrationRestore: (a: string, file: string) => `${a} membatalkan perbaikan ${file}`,
-    integrationRestart: (a: string) => `${a} memulai ulang pm2 dari kartu Persiapan`,
-    integrationRestartMissing: (a: string, n: number) =>
-      `${a} memulai ulang pm2 dari kartu Persiapan, ${n} aplikasi tidak berjalan lagi`,
   },
   /** File of an integration fix (audit meta `file` / `key`). */
   fixFiles: {
-    ecosystem: "ecosystem.config.js",
-    pm2_run: "run script pm2",
+    apps_json: "apps.json",
     sites_dir_create: "folder situs",
   } as Record<string, string>,
 } as const;
