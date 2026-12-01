@@ -1,24 +1,24 @@
-// Post-restart health check (PLAN/03 D16 / §4.8): pm2 `online` alone proves nothing (E3: online with no pid and a dead
-// port), so healthy = the port answers as expected twice in a row AND pm2 shows the same valid pid with no new
-// restarts, still true after a settle window.
+// Post-restart health check (PLAN/03 D16 / §4.8): `online` alone proves nothing (a dead port), so healthy = the port
+// answers as expected twice in a row AND the service shows the same pid with no new restarts, still true after a settle
+// window.
 import type { HealthExpect, JobParams } from "../../shared/site.types";
 import { StepError, type StepOutcome } from "../sites/job.step";
 import type { AppsAdapter, NetAdapter } from "../system/system.types";
 
 /** Probe cadence; tests shrink it. */
-export type HealthTiming = { pollMs: number; pm2EveryMs: number; settleMs: number; probeTimeoutMs: number };
-/** PLAN/03 §4.8: probe every 1 s, read pm2 every 10 s, confirm again after 5 s, 5 s per HTTP probe. */
-export const HEALTH_TIMING: HealthTiming = { pollMs: 1000, pm2EveryMs: 10_000, settleMs: 5000, probeTimeoutMs: 5000 };
-/** Consecutive passing probes before pm2 is asked to confirm. */
+export type HealthTiming = { pollMs: number; procsEveryMs: number; settleMs: number; probeTimeoutMs: number };
+/** PLAN/03 §4.8: probe every 1 s, read the service every 10 s, confirm again after 5 s, 5 s per HTTP probe. */
+export const HEALTH_TIMING: HealthTiming = { pollMs: 1000, procsEveryMs: 10_000, settleMs: 5000, probeTimeoutMs: 5000 };
+/** Consecutive passing probes before the service is asked to confirm. */
 const STREAK_NEEDED = 2;
 const HTTP_OK_MIN = 200;
 const HTTP_REDIRECT_END = 400;
 const HTTP_SERVER_ERROR = 500;
 const MS_PER_SEC = 1000;
 
-/** pm2 state right after the restart; `pid` null = not known yet (taken from the first valid one). */
+/** Service state right after the restart; `pid` null = not known yet (taken from the first valid one). */
 export type HealthBaseline = { pid: number | null; restarts: number };
-/** What to probe: pm2 app, local port, the site's health settings and its main hostname (sent as Host). */
+/** What to probe: app, local port, the site's health settings and its main hostname (sent as Host). */
 export type HealthTarget = {
   app: string;
   port: number;
@@ -35,9 +35,9 @@ const validPid = (pid: number | null | undefined): pid is number => typeof pid =
 export const passes = (code: number | null, expect: HealthExpect): boolean =>
   code !== null && (expect === "lt500" ? code < HTTP_SERVER_ERROR : code >= HTTP_OK_MIN && code < HTTP_REDIRECT_END);
 
-/** pm2 pid/restarts of `app` now (one jlist); null when pm2 has no such app. */
-export async function baselineOf(pm2: AppsAdapter, app: string): Promise<HealthBaseline | null> {
-  const p = (await pm2.procs()).find((a) => a.name === app);
+/** pid/restarts of `app` now; null when there is no such app. */
+export async function baselineOf(apps: AppsAdapter, app: string): Promise<HealthBaseline | null> {
+  const p = (await apps.procs()).find((a) => a.name === app);
   return p ? { pid: validPid(p.pid) ? p.pid : null, restarts: p.restarts } : null;
 }
 
@@ -52,7 +52,7 @@ export async function waitHealthy(
   const base: HealthBaseline = baseline ? { ...baseline } : { pid: null, restarts: 0 };
   const name: JobParams = { name: t.app };
   let last: string | number = "refused";
-  let lastPm2 = t0;
+  let lastProcs = t0;
 
   const probe = async (): Promise<{ ok: boolean; code: number | null; ms: number }> => {
     const s = Date.now();
@@ -64,16 +64,19 @@ export async function waitHealthy(
     last = code ?? "no_answer";
     return { ok: passes(code, t.expect), code, ms: Date.now() - s };
   };
-  /** One jlist: errored → app_errored; pid lost/changed or new restarts → app_no_pid/app_unstable. */
+  /** One read: pid lost/changed or new restarts → app_no_pid/app_unstable. */
   const confirm = async (requirePid: boolean) => {
     const p = (await sys.apps.procs()).find((a) => a.name === t.app);
-    if (!p) throw new StepError("app_no_pid", name, `pm2 no longer lists ${t.app}`);
-    if (p.status === "errored") throw new StepError("app_errored", name, `pm2 reports ${t.app} errored`);
+    if (!p) throw new StepError("app_no_pid", name, `${t.app} is no longer listed`);
     if (p.restarts > base.restarts) {
-      throw new StepError("app_unstable", { restarts: p.restarts - base.restarts }, `${t.app} restarted by pm2`);
+      throw new StepError(
+        "app_unstable",
+        { restarts: p.restarts - base.restarts },
+        `${t.app} crashed and was started again`,
+      );
     }
     if (!validPid(p.pid)) {
-      if (requirePid) throw new StepError("app_no_pid", name, `pm2 shows ${t.app} ${p.status} without a pid`);
+      if (requirePid) throw new StepError("app_no_pid", name, `${t.app} is ${p.status} without a pid`);
       return;
     }
     if (base.pid === null) base.pid = p.pid;
@@ -84,8 +87,8 @@ export async function waitHealthy(
 
   let streak = 0;
   for (;;) {
-    if (Date.now() - lastPm2 >= timing.pm2EveryMs) {
-      lastPm2 = Date.now();
+    if (Date.now() - lastProcs >= timing.procsEveryMs) {
+      lastProcs = Date.now();
       await confirm(false);
     }
     const r = await probe();

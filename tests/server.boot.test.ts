@@ -38,7 +38,9 @@ const starts = () => {
 /** Boots, checks /api/health over HTTP, then shuts down gracefully (marker written, DB closed). */
 async function bootOnce() {
   const exits: number[] = [];
-  const { server, shutdown } = await bootPanel(env, { system: createFakeSystem({ home }), exit: (c) => exits.push(c) });
+  const system = createFakeSystem({ home });
+  rmSync(join(home, "sites", "apps.json"));
+  const { server, shutdown } = await bootPanel(env, { system, exit: (c) => exits.push(c) });
   const health = (await (await fetch(`http://127.0.0.1:${server.port}/api/health`)).json()) as { bootId: string };
   const anon = await fetch(`http://127.0.0.1:${server.port}/api/panel/overview`);
   await shutdown("SIGTERM");

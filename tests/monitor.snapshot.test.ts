@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createSnapshotCache, MAX_STALE_MS, type SnapshotSources } from "@/server/monitor/monitor.snapshot";
 import { KeyMismatchError } from "@/server/settings.service";
-import { type AppProc, AppsUnavailableError } from "@/server/system/system.types";
+import { type AppProc, SystemError } from "@/server/system/system.types";
 import type { BackupStatus } from "@/shared/backup.types";
 import type { DeviceInfo, Service } from "@/shared/panel.types";
 import type { SecurityStatus } from "@/shared/security.types";
@@ -43,7 +43,7 @@ function harness() {
     hangApps: () => {
       appsImpl = () =>
         new Promise((r) => {
-          release = () => r([proc("blog", "errored")]);
+          release = () => r([proc("blog", "launching")]);
         });
     },
     release: () => release?.(),
@@ -65,25 +65,25 @@ describe("snapshot cache", () => {
     const h = harness();
     const s = await h.cache.get();
     for (const sec of Object.values(s)) expect(sec).toMatchObject({ ok: true, at: h.now() });
-    h.advance(6_000); // past the 5 s TTL, not the 15 s pm2 TTL
+    h.advance(6_000); // past the 5 s TTL, not the 15 s apps TTL
     const s2 = await h.cache.get();
     expect(h.calls).toEqual({ apps: 1, services: 2 });
     expect(s2.services.at).toBe(h.now());
     expect(s2.apps.at).toBe(s.apps.at);
   });
 
-  test("single-flight: concurrent reads and refreshAll share one pm2 call", async () => {
+  test("single-flight: concurrent reads and refreshAll share one read", async () => {
     const h = harness();
     await h.cache.get();
     h.hangApps();
     h.advance(16_000);
     const reads = [h.cache.get(), h.cache.get(), h.cache.refreshAll()];
-    const [first] = await Promise.all(reads.slice(0, 2)); // UI reads never wait for the hung jlist
+    const [first] = await Promise.all(reads.slice(0, 2)); // UI reads never wait for the hung read
     expect(first?.apps).toMatchObject({ ok: true, value: [{ status: "online" }] });
     expect(h.calls.apps).toBe(2);
     h.release();
     const after = await reads[2];
-    expect(after?.apps).toMatchObject({ ok: true, value: [{ status: "errored" }], at: h.now() });
+    expect(after?.apps).toMatchObject({ ok: true, value: [{ status: "launching" }], at: h.now() });
     expect(h.calls.apps).toBe(2);
   });
 
@@ -105,25 +105,25 @@ describe("snapshot cache", () => {
     expect(h.cache.current().apps).toMatchObject({ value: [{ status: "online" }] });
   });
 
-  test("failures keep the last value as stale; apps error names the pm2 reason, backup the error class", async () => {
+  test("failures keep the last value as stale; apps error keeps its text, backup the error class", async () => {
     const h = harness();
     await h.cache.get();
-    h.failApps(new AppsUnavailableError("service_down"));
+    h.failApps(new SystemError("list sites: EACCES"));
     h.failBackup(new KeyMismatchError("getSetting backup.s3_secret: bad tag"));
     const at = h.now();
     h.advance(20_000);
     const s = await h.cache.refreshAll();
     expect(s.apps).toMatchObject({ ok: false, at, stale: [{ name: "blog" }] });
-    expect(s.apps.ok === false && s.apps.error).toContain("service_down");
+    expect(s.apps.ok === false && s.apps.error).toContain("list sites: EACCES");
     expect(s.backup.ok === false && s.backup.error).toContain("KeyMismatchError");
     expect(await h.cache.appProcs()).toMatchObject([{ name: "blog" }]); // stale list still served
   });
 
   test("appProcs rethrows the adapter error when nothing was ever read", async () => {
     const h = harness();
-    h.failApps(new AppsUnavailableError("no_daemon"));
-    await expect(h.cache.appProcs()).rejects.toBeInstanceOf(AppsUnavailableError);
+    h.failApps(new SystemError("list sites: EIO"));
+    await expect(h.cache.appProcs()).rejects.toBeInstanceOf(SystemError);
     const s = await h.cache.get();
-    expect(s.apps).toMatchObject({ ok: false, at: null, stale: null, error: "Pm2UnavailableError: no_daemon" });
+    expect(s.apps).toMatchObject({ ok: false, at: null, stale: null, error: "Error: list sites: EIO" });
   });
 });

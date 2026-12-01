@@ -1,17 +1,11 @@
-// GET /sites/discovered: ingress rules and real pm2 apps that belong to no site, with what blocks adopting them (D7–D9).
+// GET /sites/discovered: ingress rules and apps.json entries that belong to no site, with what blocks adopting them (D7–D9).
 import { existsSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
-import {
-  type AdoptCandidateApp,
-  type Discovered,
-  type DiscoveredIngress,
-  PM2_GUARD_NAME,
-  type SiteRuntime,
-} from "../../shared/site.types";
+import type { AdoptCandidateApp, Discovered, DiscoveredIngress, SiteRuntime } from "../../shared/site.types";
 import { site, siteHostname } from "../db/schema";
 import { BinaryError, detectRuntime } from "../deploy/elf.runtime";
 import { scriptRuntimeOf } from "../deploy/run.script";
-import { portFromArgs } from "../system/pm2.termux";
+import { portFromArgs } from "../system/app.port";
 import type { AppProc, IngressRule } from "../system/system.types";
 import { envPort } from "./env.file";
 import { SITE_NAME_RE, type SiteCtx, sitePaths } from "./site.checks";
@@ -25,12 +19,11 @@ const real = (p: string): string | null => {
   }
 };
 
-/** Adopt view of one pm2 app; `sitesReal` = realpath of sites.dir. Ports: pm2 env → args → .env PORT (D7/D8). */
+/** Adopt view of one app; `sitesReal` = realpath of sites.dir. Ports: entry env → args → .env PORT (D7/D8). */
 export function candidateOf(p: AppProc, sitesReal: string | null, ingressPorts: Set<number>): AdoptCandidateApp {
   const blockers: AdoptCandidateApp["blockers"] = [];
   const warnings: AdoptCandidateApp["warnings"] = [];
   const cwd = p.cwd ? real(p.cwd) : null;
-  if (p.module) blockers.push("pm2_module");
   if (!SITE_NAME_RE.test(p.name)) blockers.push("name_invalid");
   let runtime: SiteRuntime | null = null;
   if (!cwd || !sitesReal || !cwd.startsWith(sitesReal + sep)) blockers.push("outside_sites_dir");
@@ -48,7 +41,7 @@ export function candidateOf(p: AppProc, sitesReal: string | null, ingressPorts: 
   else if (runtime && runtime !== scriptRuntime) warnings.push("runtime_script_mismatch");
   let port = p.port;
   let portSource: AdoptCandidateApp["portSource"] = null;
-  if (port !== null) portSource = portFromArgs(p.args) === port ? "pm2_args" : "pm2_env";
+  if (port !== null) portSource = portFromArgs(p.args) === port ? "entry_args" : "entry_env";
   else if (cwd) {
     port = envPort(readTextOrNull(join(cwd, ".env")) ?? "");
     if (port !== null) portSource = "dotenv";
@@ -69,7 +62,7 @@ export function ingressOf(ctx: SiteCtx, r: IngressRule, apps: AdoptCandidateApp[
   return { hostname: r.hostname, port: r.port, app: match, self, match, blockers };
 }
 
-/** Unclaimed ingress rules + pm2 apps (modules and `pm2-guard` hidden, B24). Throws AppsUnavailableError. */
+/** Unclaimed ingress rules + apps. */
 export async function discover(ctx: SiteCtx): Promise<Discovered> {
   const [ingress, procs] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.apps.procs()]);
   const known = new Set(
@@ -89,8 +82,6 @@ export async function discover(ctx: SiteCtx): Promise<Discovered> {
   const free = ingress.filter((r) => !known.has(r.hostname));
   const ports = new Set(free.flatMap((r) => (r.port === null ? [] : [r.port])));
   const sitesReal = real(sitePaths(ctx).sitesDir);
-  const apps = procs
-    .filter((p) => !p.module && p.name !== PM2_GUARD_NAME && !taken.has(p.name))
-    .map((p) => candidateOf(p, sitesReal, ports));
+  const apps = procs.filter((p) => !taken.has(p.name)).map((p) => candidateOf(p, sitesReal, ports));
   return { ingress: free.map((r) => ingressOf(ctx, r, apps)), apps };
 }

@@ -8,17 +8,16 @@ import { assertChildProcessOk, childProcessStatus, isRequired } from "../android
 import { recordAudit } from "../audit.service";
 import { site, siteHostname } from "../db/schema";
 import { siteBinaries } from "../deploy/binary.identity";
-import { folderRecreatable, isFirstDeploy } from "../deploy/deploy.checks";
+import { assertChangeable, folderRecreatable, isFirstDeploy } from "../deploy/deploy.checks";
 import { appName } from "../deploy/deploy.steps";
 import { scriptRuntimeOf } from "../deploy/run.script";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
-import { type AppProc, AppsUnavailableError } from "../system/system.types";
+import { SiteRefusedError } from "../system/system.types";
 import { discover } from "./adopt.candidates";
 import { ensureAppsJson } from "./apps.file";
 import { envKeys } from "./env.file";
-import { removeFixCandidate } from "./fix.plan";
-import { createIntegrationFixes, type Pm2RestartPoll } from "./integration.fix";
+import { createIntegrationFixes } from "./integration.fix";
 import { createIntegration } from "./integration.service";
 import { recoverJob } from "./job.recovery";
 import { createJobRunner, type JobRunnerDeps } from "./job.runner";
@@ -28,6 +27,7 @@ import { deleteSiteJob } from "./site.delete.job";
 import { envInput, lockedEnvKeys, restartPending, saveEnv } from "./site.env.service";
 import { readTextOrNull } from "./site.files";
 import { addHostnamesJob, createSiteJob, type JobCtx, removeHostnameJob, restartSiteJob } from "./site.jobs";
+import { reconcileSites } from "./site.reconcile";
 import { siteSecretsFor } from "./site.secrets";
 import { probeHealth } from "./site.steps";
 import { toSites, troubled } from "./site.view";
@@ -40,8 +40,6 @@ export type SiteDeps = Omit<SiteCtx, "panel"> & { panel?: PanelSelf } & Omit<Job
   JobRunnerDeps & {
     /** Panel data dir: integration fix backups (PLAN/06 F6). */
     dataDir: string;
-    /** Checked pm2 restart timing (tests shorten it). */
-    pm2RestartPoll?: Pm2RestartPoll;
   };
 
 const MAX_HOSTNAMES = 5;
@@ -77,9 +75,7 @@ export function createSiteService(deps: SiteDeps) {
     ctx,
     jobs,
     backupBusy: deps.backupBusy,
-    monitor: deps.monitor,
     integration: integ,
-    poll: deps.pm2RestartPoll,
   });
 
   const siteRow = (name: string) => {
@@ -89,21 +85,11 @@ export function createSiteService(deps: SiteDeps) {
     return s;
   };
   const hostsOf = (name: string) => db.select().from(siteHostname).where(eq(siteHostname.siteName, name)).all();
-  /** pm2 processes, or null when pm2 is not running (statuses then read "unknown"). */
-  const procsOrNull = async (): Promise<AppProc[] | null> =>
-    system.apps.procs().catch((e: unknown) => {
-      if (!(e instanceof AppsUnavailableError)) throw e;
-      return null;
-    });
-  const assertPm2 = async () => {
-    if ((await procsOrNull()) === null) throw new ApiError(409, "pm2_not_running", "pm2 is not running");
-  };
-
   async function detail(name: string): Promise<SiteDetail> {
     const s = siteRow(name);
-    const procs = await procsOrNull();
+    const procs = await system.apps.procs();
     const [base] = toSites(db, [s], procs) as [Site];
-    const proc = procs?.find((p) => p.name === appName(s));
+    const proc = procs.find((p) => p.name === appName(s));
     const ready = s.managed && !existsSync(join(s.dir, "app")) ? (await integ.get()).ready : true;
     // Same rule as the deploy guard: only a managed site that never ran is held back.
     const firstDeployBlocked = isFirstDeploy(db, s) && isRequired((await childProcessStatus(ctx)).state);
@@ -112,7 +98,7 @@ export function createSiteService(deps: SiteDeps) {
       dir: s.dir,
       envKeys: envKeys(readTextOrNull(join(s.dir, ".env")) ?? ""),
       lockedEnvKeys: lockedEnvKeys(s),
-      pm2EnvKeys: s.managed ? [] : await integ.envKeysOf(appName(s)),
+      entryEnvKeys: s.managed ? [] : integ.envKeysOf(appName(s)),
       restartPending: restartPending(s, proc),
       dns: hostsOf(name).map((h) => ({
         hostname: h.hostname,
@@ -124,13 +110,11 @@ export function createSiteService(deps: SiteDeps) {
       scriptRuntime: proc ? scriptRuntimeOf(proc) : null,
       deployBlocker: !(existsSync(s.dir) || folderRecreatable(s))
         ? "no_folder"
-        : procs === null
-          ? "pm2_not_running"
-          : !ready
-            ? "integration"
-            : firstDeployBlocked
-              ? "child_process"
-              : null,
+        : !ready
+          ? "integration"
+          : firstDeployBlocked
+            ? "child_process"
+            : system.apps.refusal(appName(s)),
       activeJob: jobs.active(),
     };
   }
@@ -140,11 +124,11 @@ export function createSiteService(deps: SiteDeps) {
     detail,
 
     list: async () =>
-      toSites(db, db.select().from(site).orderBy(site.name).all(), await procsOrNull()).sort(
+      toSites(db, db.select().from(site).orderBy(site.name).all(), await system.apps.procs()).sort(
         (a, b) => Number(troubled(b)) - Number(troubled(a)),
       ),
 
-    /** Unclaimed ingress + pm2 apps; AppsUnavailableError → 503 `pm2_unavailable` in the routes. */
+    /** Unclaimed ingress + apps. */
     discovered: () => discover(ctx),
 
     async suggestPort(): Promise<{ port: number }> {
@@ -215,7 +199,7 @@ export function createSiteService(deps: SiteDeps) {
     async restart(actorId: string, name: string): Promise<{ jobId: string }> {
       jobs.assertIdle();
       const s = siteRow(name);
-      await assertPm2();
+      assertChangeable(system, s);
       const jobId = jobs.start(restartSiteJob(ctx, actorId, s));
       recordAudit(db, { actorId, action: "site.restart", target: name, meta: { jobId } });
       return { jobId };
@@ -262,6 +246,9 @@ export function createSiteService(deps: SiteDeps) {
       if (s.managed && confirm !== name) throw bad("confirm_mismatch", `confirm must be the site name ${name}`);
       if (s.managed && s.database && !keep.database && deps.backupBusy?.())
         throw new ApiError(409, "busy_backup", "a backup run or restore is in progress");
+      // pm2 only stands in the way of starting a site
+      const refusal = s.managed ? system.apps.refusal(appName(s)) : null;
+      if (refusal && refusal !== "pm2_present") throw new SiteRefusedError(refusal, `site-${appName(s)}`);
       const jobId = jobs.start(deleteSiteJob(ctx, actorId, s, hostsOf(name), keep));
       recordAudit(db, {
         actorId,
@@ -280,15 +267,15 @@ export function createSiteService(deps: SiteDeps) {
       jobs.assertIdle();
       return integ.verify();
     },
-    /** Integration fixes: preview, apply, restore, checked pm2 restart (PLAN/06 §5.2). */
+    /** Integration fixes: preview, apply, restore (PLAN/06 §5.2). */
     fixes,
-    /** Boot: removes a fix candidate left by a crash (it can hold env secrets, debat C13). */
-    removeFixCandidate: () => removeFixCandidate(ctx),
-    /** Sync status for /dev/setup (`ecosystemIncludesAppsJson`), from the last check. */
-    integration: () => integ.snapshot(),
+    /** What /dev/setup asks about apps.json. */
+    integration: integ,
+    /** Boot: services of apps.json entries that have none (PLAN/11 §5). */
+    reconcile: () => reconcileSites(ctx),
     /** Boot: writes apps.json `[]` when sites.dir exists and it does not (D3). */
     ensureAppsJson: () => ensureAppsJson(ctx),
-    /** .env values of the site run by pm2 app `app` (log redaction, B22). */
+    /** .env values of the site run by app `app` (log redaction, B22). */
     secretsFor: (app: string) => siteSecretsFor(db, app),
   };
 }

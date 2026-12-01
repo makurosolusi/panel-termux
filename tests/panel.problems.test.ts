@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { MonitorSnapshot, MonitorState, SnapshotSection } from "@/server/monitor/monitor.contract";
 import { observe, recordProbe } from "@/server/monitor/monitor.state";
 import { BACKUP_STALE_MS, computeProblems, type ProblemContext } from "@/server/panel/overview.problems";
-import type { AppProc } from "@/server/system/pm2.termux";
-import type { IngressRule } from "@/server/system/system.types";
+import type { AppProc, IngressRule } from "@/server/system/system.types";
 import type { BackupRun, BackupStatus } from "@/shared/backup.types";
 import type { Battery, DeviceInfo, Service } from "@/shared/panel.types";
 import type { SecurityStatus } from "@/shared/security.types";
@@ -34,8 +33,8 @@ const device = (o: Partial<DeviceInfo> = {}): DeviceInfo =>
 const SVC = { state: "run", pid: 100, uptimeSec: 5000, wantUp: true, protected: false } as const;
 const svc = (name: string, o: Partial<Service> = {}): Service => ({ name, ...SVC, ...o });
 const APP = { status: "online", pid: 1, memoryMb: 10, cpu: null, restarts: 0, uptimeSec: 100, port: null } as const;
-const PM2 = { outLog: null, errLog: null, cwd: null, execPath: null, args: [], startedAtMs: null, module: false };
-const app = (name: string, o: Partial<AppProc> = {}): AppProc => ({ name, ...APP, ...PM2, ...o });
+const INTERNAL = { cwd: null, execPath: null, args: [], startedAtMs: null };
+const app = (name: string, o: Partial<AppProc> = {}): AppProc => ({ name, ...APP, ...INTERNAL, ...o });
 const RUN = { id: "r1", trigger: "schedule", finishedAt: null, error: null, errorCode: null } as const;
 const run = (status: BackupRun["status"], ageMs = 0, items: BackupRun["items"] = []): BackupRun => ({
   ...RUN,
@@ -126,36 +125,33 @@ describe("computeProblems", () => {
     ]);
   });
 
-  test("app errored + its domain 502 → one problem; other domains still shown", () => {
-    const apps = ok([app("blog", { status: "errored", port: 3001, restarts: 15 }), app("shop", { port: 3002 })]);
+  test("app in a crash loop + its domain 502 → one problem; other domains still shown", () => {
+    const apps = ok([app("blog", { status: "launching", port: 3001, restarts: 15 }), app("shop", { port: 3002 })]);
     const ingress = ok([rule("blog.t", 3001), rule("shop.t", 3002)]);
-    const r = compute({ apps, ingress }, {}, failingDomains(502, "blog.t", "shop.t"));
-    expect(r.problems.map((p) => p.id)).toEqual(["app_errored:blog", "domain_http_error:shop.t"]);
-    expect(r.problems[0]?.href).toBe("/panel/apps/blog/log?stream=err");
+    const state = failingDomains(502, "blog.t", "shop.t");
+    state.appRestarts.set("blog", [
+      { at: NOW - 60_000, restarts: 12 },
+      { at: NOW, restarts: 15 },
+    ]);
+    const r = compute({ apps, ingress }, {}, state);
+    expect(r.problems.map((p) => p.id)).toEqual(["app_crash_loop:blog", "domain_http_error:shop.t"]);
+    expect(r.problems[0]?.href).toBe("/panel/apps/blog/log");
     expect(r.suppressed.map((p) => p.id)).toEqual(["domain_http_error:blog.t"]);
   });
 
-  test("pm2_unavailable: app kind unknown, hides service_down:pm2 and domains of pm2 apps", () => {
+  test("apps unreadable for 2 ticks: app kind unknown, hides domains of apps; 1 tick → only unknown", () => {
     const apps: SnapshotSection<AppProc[]> = {
       ok: false,
-      error: "Pm2UnavailableError: service_down",
-      at: NOW,
+      error: "EIO",
+      at: NOW - 120_000,
       stale: [app("blog", { port: 3001 })],
     };
-    const services = ok([svc("pm2", { state: "down" })]);
     const ingress = ok([rule("blog.t", 3001), rule("other.t", 9)]);
-    const r = compute({ apps, services, ingress }, {}, failingDomains(null, "blog.t", "other.t"));
-    expect(r.problems.map((p) => `${p.id}:${p.params.reason ?? ""}`)).toEqual([
-      "pm2_unavailable:pm2:service_down",
-      "domain_unreachable:other.t:",
-    ]);
-    expect(r.suppressed.map((p) => p.id)).toEqual(["service_down:pm2", "domain_unreachable:blog.t"]);
+    const r = compute({ apps, ingress }, {}, failingDomains(null, "blog.t", "other.t"));
+    expect(r.problems.map((p) => p.id)).toEqual(["apps_unavailable:apps", "domain_unreachable:other.t"]);
+    expect(r.suppressed.map((p) => p.id)).toEqual(["domain_unreachable:blog.t"]);
     expect(r.unknownKinds.has("app")).toBe(true);
-  });
-
-  test("jlist failing: 1 tick → only unknown, 2 ticks → pm2_unavailable jlist_failed", () => {
     expect(compute({ apps: failed("timeout", NOW - 60_000) }).problems).toEqual([]);
-    expect(ids({ apps: failed("timeout", NOW - 120_000) })).toEqual(["pm2_unavailable:pm2:danger"]);
   });
 
   test("app stopped → no problem, and its domain is not a problem either (K5)", () => {
@@ -253,7 +249,7 @@ describe("computeProblems", () => {
     expect(tick(0, 0)).toEqual([]);
     expect(tick(2, 60_000)).toEqual([]);
     expect(tick(3, 120_000)).toEqual(["app_crash_loop:blog:3"]);
-    expect(tick(1, 180_000)).toEqual([]); // counter dropped (pm2 reset) → ring reset
+    expect(tick(1, 180_000)).toEqual([]); // counter dropped (reset by a start) → ring reset
     state.intentional.set("app:blog", NOW + 300_000);
     expect(tick(5, 240_000)).toEqual([]); // manual restarts within the grace
     expect(tick(6, 360_000)).toEqual([]);

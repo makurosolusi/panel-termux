@@ -89,7 +89,7 @@ describe("coded reasons (API invalid_binary.reason) from a buffer", () => {
   });
 });
 
-describe("run script and the fixed pm2 entry (D6)", () => {
+describe("run script and the fixed entry (D6)", () => {
   test("run text from the runtime", () => {
     expect(runScriptText("native", "/p")).toBe(
       '#!/p/bin/sh\n# Panel Termux: written from the ELF header of ./app (native) on every deploy.\nexec ./app "$@"\n',
@@ -122,7 +122,7 @@ describe("run script and the fixed pm2 entry (D6)", () => {
     expect(() => ensureAppsEntry("{", "shop", "/s")).toThrow(/not valid JSON/);
   });
 
-  test("scriptRuntimeOf a hand-written pm2 entry", () => {
+  test("scriptRuntimeOf a hand-written entry", () => {
     expect(scriptRuntimeOf({ execPath: "/p/bin/grun", cwd: "/s/x" })).toBe("grun");
     expect(scriptRuntimeOf({ execPath: "/s/x/app", cwd: "/s/x" })).toBe("native");
     expect(scriptRuntimeOf({ execPath: "/p/bin/php", cwd: "/s/x" })).toBe("other");

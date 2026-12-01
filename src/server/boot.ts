@@ -16,7 +16,7 @@ import { log } from "./log.service";
 import { PROCESS_BOOT_ID } from "./panel/panel.service";
 import { createApiRoutes } from "./routes/api.routes";
 import { loadOrCreateSecret } from "./secret";
-import { getSetting } from "./settings.service";
+import { describeSetting, getSetting } from "./settings.service";
 import { consumeCleanShutdownMarker, createShutdown } from "./shutdown";
 import { FAKE_HOME_DIR } from "./system/system.fake";
 import { selectSystem } from "./system/system.select";
@@ -91,7 +91,7 @@ export type BootOpts = { system?: SystemAdapters; exit?: (code: number) => void 
 
 /**
  * Boots the panel from a parsed env (PLAN/04 F6/F7 order): instance guard (skipped for PORT 0) → secret → DB → pre-migration snapshot → migrations →
- * panel_version → data-key check → clean-shutdown marker → services → apps.json + orphan fix candidate → monitor → backup scheduler →
+ * panel_version → data-key check → clean-shutdown marker → services → apps.json + missing site services → monitor → backup scheduler →
  * HTTP server. Returns the server and the graceful shutdown handler (not yet bound to signals).
  */
 export async function bootPanel(env: Env, opts: BootOpts = {}) {
@@ -117,7 +117,12 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
   });
 
   let adminSeen = false;
-  const system = opts.system ?? selectSystem({ fakeHome: join(dataDir, FAKE_HOME_DIR) });
+  const system =
+    opts.system ??
+    selectSystem({
+      fakeHome: join(dataDir, FAKE_HOME_DIR),
+      sitesDir: () => describeSetting(db, "sites.dir").value,
+    });
   const routes = createApiRoutes(
     createAuth({ db, env, secret }),
     {
@@ -136,7 +141,11 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
   );
   const { siteJobs, monitor, backup } = routes.decorator;
   routes.decorator.sites.ensureAppsJson();
-  routes.decorator.sites.removeFixCandidate();
+  // In the background: a new service waits for runsvdir's rescan, and the panel must not. Shutdown waits for it: a
+  // service is installed stopped, so one cut off before its start would stay stopped.
+  const reconciled = routes.decorator.sites
+    .reconcile()
+    .catch((e: unknown) => log.error(`[sites] boot reconcile failed: ${(e as Error).message}`));
   const api = new Elysia().use(app).use(routes);
   const stopMonitor = monitor.start();
   const stopBackup = backup.startScheduler();
@@ -159,7 +168,7 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
       stopMonitor();
       stopBackup();
     },
-    idle: [() => siteJobs.idle(), () => backup.idle(), () => monitor.idle()],
+    idle: [() => reconciled, () => siteJobs.idle(), () => backup.idle(), () => monitor.idle()],
     closeDb: () => db.$client.close(),
     dataDir,
     exit: opts.exit,

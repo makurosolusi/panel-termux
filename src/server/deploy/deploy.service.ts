@@ -14,6 +14,7 @@ import { errMsg } from "../sites/job.step";
 import { SITE_NAME_RE, type SiteCtx } from "../sites/site.checks";
 import { identityOf, rowFor, siteBinaries } from "./binary.identity";
 import {
+  assertChangeable,
   assertChildProcess,
   assertIntegration,
   assertRuntime,
@@ -119,7 +120,7 @@ export function createDeployService(deps: DeployDeps) {
           if (done) log.warn(`[deploy] ${s.name}: ${done} after rollback`);
         } catch (e) {
           finish(id, "failed");
-          throw new Error(`reverting pm2 app of ${s.name}: ${errMsg(e)}`, { cause: e });
+          throw new Error(`reverting the app of ${s.name}: ${errMsg(e)}`, { cause: e });
         }
         finish(id, st.swapped && !st.undoFailed ? "rolled_back" : "failed");
       },
@@ -159,17 +160,12 @@ export function createDeployService(deps: DeployDeps) {
     /** GET /uploads/:id. */
     getUpload: (id: string): UploadState => uploads.view(uploads.get(id)),
 
-    /** PUT /uploads/:id/chunks/:index; chunk 0 of an adopted site must match what its pm2 entry runs. */
+    /** PUT /uploads/:id/chunks/:index; chunk 0 of an adopted site must match what its entry runs. */
     putChunk: (id: string, index: string, body: Uint8Array, sha: string | null): Promise<ChunkReceived> =>
       uploads.putChunk(id, index, body, sha, async (name, runtime) => {
         const s = siteRow(name);
         if (s.managed) return;
-        try {
-          assertRuntime(await scriptRuntime(deps.system, s), runtime);
-        } catch (e) {
-          if (e instanceof ApiError && e.code === "pm2_not_running") return; // checked again at complete
-          throw e;
-        }
+        assertRuntime(await scriptRuntime(deps.system, s), runtime);
       }),
 
     /** DELETE /uploads/:id. */
@@ -190,6 +186,7 @@ export function createDeployService(deps: DeployDeps) {
       }
       const s = siteRow(u.site);
       jobs.assertIdle();
+      assertChangeable(deps.system, s);
       const expected = await scriptRuntime(deps.system, s);
       const runtime = u.runtime;
       if (!runtime) throw new ApiError(400, "incomplete", "chunk 0 was not received", { missing: [0] });
@@ -242,6 +239,7 @@ export function createDeployService(deps: DeployDeps) {
     async rollback(actorId: string, name: string): Promise<{ jobId: string }> {
       const s = siteRow(name);
       jobs.assertIdle();
+      assertChangeable(deps.system, s);
       const p = binsOf(s);
       if (!existsSync(p.prev)) throw new ApiError(409, "no_previous", `${name} has no previous binary (app.prev)`);
       if (!existsSync(p.app)) throw new ApiError(409, "no_current", `${name} has no live binary (app)`);

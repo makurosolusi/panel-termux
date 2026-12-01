@@ -1,5 +1,5 @@
 // Android "Disable child process restrictions" (Developer options): without it Android SIGKILLs Termux children
-// (runsvdir, runsv, pm2, sshd). Shared by the server check, the API, the monitor and the web.
+// (runsvdir, runsv, sites, sshd). Shared by the server check, the API, the monitor and the web.
 
 /**
  * `ok` = the setting is on; `required` = it is off; `confirmed` = the owner confirmed it by hand (Android 12-13 only,

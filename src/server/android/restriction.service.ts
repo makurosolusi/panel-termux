@@ -1,5 +1,5 @@
 // "Disable child process restrictions" (Developer options): the check, its manual confirmation and the guard that
-// refuses new sites while it is off. Without the setting Android SIGKILLs Termux's children (runsvdir, pm2, sshd).
+// refuses new sites while it is off. Without the setting Android SIGKILLs Termux's children (runsvdir, sites, sshd).
 import { eq } from "drizzle-orm";
 import { CHILD_PROCESS_REQUIRED, type ChildProcessState, type ChildProcessStatus } from "../../shared/android.types";
 import { recordAudit } from "../audit.service";

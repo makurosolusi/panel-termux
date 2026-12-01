@@ -11,7 +11,7 @@ import { newState } from "../deploy/deploy.steps";
 import { passes } from "../deploy/health.check";
 import { log } from "../log.service";
 import { type CloudflaredAdapter, DnsWrongZoneError, type RunitAdapter } from "../system/system.types";
-import { parseApps, removeApp } from "./apps.file";
+import { APPS_MODE, parseApps, removeApp } from "./apps.file";
 import { IngressEditError } from "./ingress.editor";
 import { type StepDef, StepError, type StepOutcome } from "./job.runner";
 import { type SiteCtx, sitePaths } from "./site.checks";
@@ -245,11 +245,11 @@ export function appsRemoveStep(ctx: SiteCtx, name: string, managed: boolean): St
         throw new StepError("apps_json_invalid", {}, (e as Error).message);
       }
       if (!apps.some((a) => a.name === name)) return { code: "apps_absent", skipped: true };
-      writeAtomic(appsJson, removeApp(prev, name), { backup: true });
+      writeAtomic(appsJson, removeApp(prev, name), { backup: true, mode: APPS_MODE });
       return { code: "apps_removed", params: { name } };
     },
     async undo() {
-      if (prev !== null) restoreText(appsJson, prev);
+      if (prev !== null) restoreText(appsJson, prev, APPS_MODE);
     },
   };
 }

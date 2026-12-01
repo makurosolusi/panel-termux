@@ -2,7 +2,6 @@ import type { JobKind, JobStatus } from "../../shared/site.types";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import type { SiteService } from "../sites/site.service";
-import { AppsUnavailableError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 import { panelOnError } from "./panel.routes";
 
@@ -19,7 +18,6 @@ const KINDS: JobKind[] = [
   "job.cleanup",
 ];
 const STATUSES: JobStatus[] = ["running", "succeeded", "failed", "rolled_back", "interrupted"];
-const HTTP_UNAVAILABLE = 503;
 
 /** `?kind=`/`?status=` value from `allowed`, or 400 `invalid_filter`. */
 function oneOf<T extends string>(v: string | undefined, allowed: readonly T[], name: string): T | undefined {
@@ -29,20 +27,11 @@ function oneOf<T extends string>(v: string | undefined, allowed: readonly T[], n
   return v as T;
 }
 
-type ErrorCtx = Parameters<typeof panelOnError>[0];
-/** Like panelOnError, but keeps ApiError `extra` (409 busy carries `job`) and maps pm2-down to 503. */
-function sitesOnError(c: ErrorCtx) {
-  if (c.error instanceof ApiError) return c.status(c.error.status, c.error.body);
-  if (c.error instanceof AppsUnavailableError)
-    return c.status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: c.error.message, reason: c.error.reason });
-  return panelOnError(c);
-}
-
 /** admin site management API under /panel: sites, jobs (+ recover), integration status and fixes. */
 export function createSiteRoutes(auth: Auth, sites: SiteService) {
   return (
     roleGuard(auth, "/panel", "admin")
-      .onError(sitesOnError as never)
+      .onError(panelOnError as never)
       .get("/sites", () => sites.list())
       .get("/sites/discovered", () => sites.discovered())
       .get("/sites/suggest-port", () => sites.suggestPort())
@@ -94,6 +83,5 @@ export function createSiteRoutes(auth: Auth, sites: SiteService) {
       .post("/integration/backups/:id/restore", ({ params, body, user }) =>
         sites.fixes.restore(user.id, params.id, body),
       )
-      .post("/integration/pm2/restart", ({ user }) => sites.fixes.restartPm2(user.id))
   );
 }

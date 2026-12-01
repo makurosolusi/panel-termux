@@ -7,7 +7,6 @@ import {
   HEALTH_TIMEOUT_MAX_SEC,
   HEALTH_TIMEOUT_MIN_SEC,
   type HealthExpect,
-  PM2_GUARD_NAME,
   type SiteIssue,
   type SiteIssueCode,
   type SiteNote,
@@ -21,14 +20,14 @@ import { describeSetting } from "../settings.service";
 import type { SystemAdapters } from "../system/system.types";
 import { appNames, parseApps } from "./apps.file";
 import { readTunnelId } from "./ingress.editor";
-import { readTextOrNull } from "./site.files";
+import { readTextOrNull, sitesDirPath } from "./site.files";
 
 /** The panel's own address: its hostname/port are never offered to sites (D9). */
 export type PanelSelf = { hostname: string | null; port: number | null };
 /** What site checks/jobs need. */
 export type SiteCtx = { db: Db; secret: string; system: SystemAdapters; panel?: PanelSelf };
 
-/** Site name: also its folder, pm2 app name and (with `-` → `_`) its postgres role/database. */
+/** Site name: also its folder, the name of its service and (with `-` → `_`) its postgres role/database. */
 export const SITE_NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 const PORT_RANGE_RE = /^(\d+)-(\d+)$/;
 
@@ -36,19 +35,17 @@ const PORT_RANGE_RE = /^(\d+)-(\d+)$/;
 export const dbNameFor = (siteName: string) => siteName.replaceAll("-", "_");
 
 /** Files the site jobs touch. */
-export type SitePaths = { sitesDir: string; appsJson: string; ecosystem: string; cfConfig: string };
+export type SitePaths = { sitesDir: string; appsJson: string; cfConfig: string };
 
 /**
  * Paths from setting `sites.dir`, with `~` expanded against the adapters' HOME (a sandbox in fake mode,
  * so dev/tests never touch the developer's real ~/sites).
  */
 export function sitePaths({ db, system }: SiteCtx): SitePaths {
-  const raw = describeSetting(db, "sites.dir").value ?? "~/sites";
-  const sitesDir = raw === "~" ? system.home : raw.startsWith("~/") ? join(system.home, raw.slice(2)) : raw;
+  const sitesDir = sitesDirPath(describeSetting(db, "sites.dir").value, system.home);
   return {
     sitesDir,
     appsJson: join(sitesDir, "apps.json"),
-    ecosystem: join(sitesDir, "ecosystem.config.js"),
     cfConfig: system.cloudflared.configPath,
   };
 }
@@ -66,7 +63,7 @@ export function portRange({ db }: SiteCtx): [number, number] {
   return [Number(m[1]), Number(m[2])];
 }
 
-/** Ports taken by sites, ingress rules, pm2 apps, apps.json entries and the panel (not counting live listeners). */
+/** Ports taken by sites, ingress rules, apps, apps.json entries and the panel (not counting live listeners). */
 export async function usedPorts(ctx: SiteCtx): Promise<Set<number>> {
   const [ingress, apps] = await Promise.all([ctx.system.cloudflared.listIngress(), ctx.system.apps.list()]);
   const used = new Set<number>(
@@ -108,8 +105,7 @@ export type SiteCheckInput = {
 // 0.2.x English text per code, still shown by the 0.2.x web (W7: removed with SiteIssue.message).
 const MESSAGES: Record<SiteIssueCode, string> = {
   name_invalid: "name must be 2-31 chars: a-z first, then a-z, 0-9 or -",
-  name_taken: "name is already used by a site or pm2 app",
-  name_reserved: "name is reserved by the panel",
+  name_taken: "name is already used by a site or app",
   name_folder_exists: "a folder with this name already exists",
   name_database_exists: "a database with this name already exists",
   name_leftover: "an earlier create of this name was cut off; recover it first",
@@ -154,11 +150,10 @@ export async function checkSite(
 
   if (input.scope !== "hostname") {
     if (typeof name !== "string" || !SITE_NAME_RE.test(name)) add("name", "name_invalid");
-    else if (name === PM2_GUARD_NAME) add("name", "name_reserved", { name });
     else {
       const sites = ctx.db.select({ name: site.name, app: site.app }).from(site).all();
-      const pm2 = (await ctx.system.apps.list()).map((a) => a.name);
-      const taken = [...sites.flatMap((s) => [s.name, s.app]), ...pm2, ...appNames(readTextOrNull(paths.appsJson))];
+      const running = (await ctx.system.apps.list()).map((a) => a.name);
+      const taken = [...sites.flatMap((s) => [s.name, s.app]), ...running, ...appNames(readTextOrNull(paths.appsJson))];
       const leftover = leftoverJob(ctx.db, name);
       if (taken.includes(name)) add("name", "name_taken", { name });
       else if (leftover) add("name", "name_leftover", { jobId: leftover.id });

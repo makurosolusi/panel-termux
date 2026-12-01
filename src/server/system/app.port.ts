@@ -8,10 +8,7 @@ export function portOf(raw: unknown): number | null {
   return Number.isInteger(p) && p > 0 && p <= MAX_PORT ? p : null;
 }
 
-/**
- * Port from app args: `-S 127.0.0.1:8080` (php), `--port 3000`, `--port=3000`, `-p 3000`.
- * TODO(runit-sites): pm2.termux.ts keeps its own copy until PLAN/11 W2 deletes that file.
- */
+/** Port from app args: `-S 127.0.0.1:8080` (php), `--port 3000`, `--port=3000`, `-p 3000`. */
 export function portFromArgs(args: readonly string[]): number | null {
   for (const [i, a] of args.entries()) {
     const m = a.match(HOST_PORT_ARG) ?? a.match(PORT_EQ_ARG);

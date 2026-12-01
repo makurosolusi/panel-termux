@@ -63,6 +63,26 @@ export const pm2Present = (svdir: string): boolean =>
   statSync(join(svdir, "pm2"), { throwIfNoEntry: false })?.isDirectory() === true &&
   statOrNull(join(svdir, "pm2", "down")) === null;
 
+/**
+ * Whether a runsvdir process of this user runs (it gives a new service its runsv). Without a readable /proc the answer
+ * is unknown and counts as yes: installing a service then reports it.
+ */
+export function runsvdirAlive(procRoot: string): boolean {
+  let pids: string[];
+  try {
+    pids = readdirSync(procRoot).filter((n) => /^\d+$/.test(n));
+  } catch {
+    return true;
+  }
+  return pids.some((pid) => {
+    try {
+      return readFileSync(join(procRoot, pid, "comm"), "utf8").trim() === "runsvdir";
+    } catch {
+      return false; // ended meanwhile
+    }
+  });
+}
+
 /** Removes half-built and half-removed `.site-*` folders (boot); one with a live runsv waits for the next boot. */
 export function cleanSiteLeftovers(svdir: string): void {
   for (const name of readdirSync(svdir)) {
@@ -110,7 +130,6 @@ export function createSiteState({ runit, appsJson, prefix, procRoot }: SiteState
   }
 
   function unknown(name: string): AppProc {
-    const file = join(logDirOf(name), "current");
     return {
       name,
       status: "unknown",
@@ -120,9 +139,6 @@ export function createSiteState({ runit, appsJson, prefix, procRoot }: SiteState
       restarts: 0,
       uptimeSec: null,
       port: null,
-      module: false,
-      outLog: file,
-      errLog: file,
       cwd: null,
       execPath: null,
       args: [],

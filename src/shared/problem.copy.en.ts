@@ -60,21 +60,16 @@ export const tProblem = msg("problem", {
     child_process_restrictions: {
       title: () => "Android is set to kill background processes",
       detail: () =>
-        "Developer options → Disable child process restrictions is off, so Android can stop sshd, pm2 and runit at any time. Turn it on (steps: Sites → Setup), then press Check again.",
+        "Developer options → Disable child process restrictions is off, so Android can stop sshd, runit and the sites at any time. Turn it on (steps: Sites → Setup), then press Check again.",
     },
-    pm2_unavailable: {
-      title: () => "pm2 isn't running",
-      detail: () => "The pm2 service isn't running, so every site is down.",
-    },
-    app_errored: {
-      title: (target: string) => `App ${target} errored`,
-      detail: (_target: string, params: ProblemParams) =>
-        `pm2 gave up after ${n0(params.restarts)} failed attempts. Check the stderr log.`,
+    apps_unavailable: {
+      title: () => "Site status can't be read",
+      detail: () => "The panel can't read the site services, so it doesn't know whether the sites run.",
     },
     app_crash_loop: {
       title: (target: string) => `App ${target} keeps restarting`,
       detail: (_target: string, params: ProblemParams) =>
-        `${n0(params.restarts10m)}× in the last 10 min. Check the stderr log.`,
+        `${n0(params.restarts10m)}× in the last 10 min. Check the app log.`,
     },
     domain_unreachable: { title: (target: string) => `${target} is unreachable`, detail: domainReason },
     domain_http_error: {

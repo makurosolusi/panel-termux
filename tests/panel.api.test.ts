@@ -32,6 +32,8 @@ const BASE = "http://localhost:3200";
 const SECRET = "0123456789abcdef".repeat(4);
 const env = { APP_BASE_URL: BASE, GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "csecret", SUPER_ADMIN_EMAILS: [] };
 const FAKE_DELAY_MS = 30;
+/** Child process restrictions not disabled: one danger problem. */
+const RESTRICTED = { "persist.sys.fflag.override.settings_enable_monitor_phantom_procs": "true" };
 const SITE_SECRET = "demo line 1"; // test-only: an .env value that occurs in the fake adminneo log
 
 const dir = mkdtempSync(join(tmpdir(), "panel-api-"));
@@ -42,6 +44,7 @@ let userCookie: string;
 let adminId: string;
 type Api = { handle(r: Request): Promise<Response> };
 let api: Api;
+let system: ReturnType<typeof createFakeSystem>;
 const gate = { jobActive: false, jobLocked: false, backupBusy: false };
 const restarts: number[] = [];
 let seq = 0;
@@ -70,7 +73,7 @@ async function cookieFor(userId: string): Promise<string> {
 
 /** Panel routes over a fresh fake system and monitor (one tick done). */
 async function makeApi(fake: FakeOptions = {}): Promise<Api> {
-  const system = createFakeSystem({ delayMs: FAKE_DELAY_MS, home: mkdtempSync(join(dir, "home-")), ...fake });
+  system = createFakeSystem({ delayMs: FAKE_DELAY_MS, home: mkdtempSync(join(dir, "home-")), ...fake });
   const backup = backupServiceFor({ db, secret: SECRET, dataDir: dir, system });
   const monitor = createMonitor({
     db,
@@ -138,7 +141,7 @@ beforeAll(async () => {
   adminId = addUser("admin@x.io", "admin");
   admin = await cookieFor(adminId);
   userCookie = await cookieFor(addUser("plain@x.io", "user"));
-  api = await makeApi({ panelPid: process.pid });
+  api = await makeApi({ panelPid: process.pid, androidProps: RESTRICTED });
 });
 afterAll(() => {
   db.$client.close();
@@ -183,7 +186,7 @@ describe("monitoring reads", () => {
       health: "GOOD",
     });
     const ids = o.problems.map((p) => `${p.id}:${p.severity}`);
-    expect(ids).toContain("app_errored:kasir-lama:danger");
+    expect(ids).toContain("child_process_restrictions:android:danger");
     expect(ids).toContain("backup_not_configured:backup:info");
     expect(ids.some((k) => k.startsWith("service_down:crond"))).toBe(false); // crond is intentionally down
     expect(o.problems.every((p) => p.kind !== "host")).toBe(true);
@@ -195,9 +198,8 @@ describe("monitoring reads", () => {
     expect(o.alerts).toEqual({ state: "not_configured", lastError: null });
     expect(o.recentActivity.length).toBeLessThanOrEqual(5);
     const neo = o.apps.find((a) => a.name === "adminneo") as App & Record<string, unknown>;
-    expect(neo).toMatchObject({ site: "neo", cpu: null, module: false });
-    for (const k of ["outLog", "errLog", "cwd", "execPath", "args"]) expect(neo[k]).toBeUndefined();
-    expect(o.apps.some((a) => a.name === "pm2-guard")).toBe(false); // D-W9-1: hidden even from "Modul pm2"
+    expect(neo).toMatchObject({ site: "neo", cpu: null });
+    for (const k of ["cwd", "execPath", "args", "startedAtMs"]) expect(neo[k]).toBeUndefined();
     expect(o.services.find((s) => s.name === "panel")).toMatchObject({ lockout: true, protected: true });
   });
 
@@ -218,7 +220,7 @@ describe("monitoring reads", () => {
     expect(await json(await call("GET", "/metrics?range=1y"), 400)).toMatchObject({ error: "invalid_range" });
     const h = await json<Page<ProblemEvent>>(await call("GET", "/problems/history?pageSize=500"));
     expect(h.pageSize).toBe(100);
-    expect(h.items.some((e) => e.code === "app_errored")).toBe(true);
+    expect(h.items.some((e) => e.code === "child_process_restrictions")).toBe(true);
     expect(h.items.every((e) => e.severity !== "info" && e.kind !== "host")).toBe(true);
     expect(await json(await call("GET", "/problems/history?page=0"), 400)).toMatchObject({
       error: "invalid_pagination",
@@ -262,11 +264,49 @@ describe("monitoring reads", () => {
     await call("POST", "/services/postgres/start");
   });
 
-  test("pm2 not running → 503 pm2_unavailable with reason", async () => {
-    const down = await makeApi({ supervisorDown: true });
-    const want = { error: "pm2_unavailable", reason: "service_down" };
-    expect(await json(await call("GET", "/apps", { on: down }), 503)).toMatchObject(want);
-    expect(await json(await call("POST", "/apps/adminneo/restart", { on: down }), 503)).toMatchObject(want);
+  test("site-* services are apps only: hidden in /services, 404 for control, log and download", async () => {
+    const main = system;
+    const on = await makeApi();
+    const { list } = system.runit;
+    const own = (await list())[0] as Awaited<ReturnType<typeof list>>[number];
+    system.runit.list = async () => [...(await list()), { ...own, name: "site-adminneo" }];
+    expect((await json<Service[]>(await call("GET", "/services", { on }))).map((s) => s.name)).toEqual(
+      (await list()).map((s) => s.name),
+    );
+    system.runit.list = list;
+    system = main;
+    for (const [method, path] of [
+      ["POST", "/services/site-adminneo/restart"],
+      ["GET", "/services/site-adminneo/log"],
+      ["GET", "/services/site-adminneo/log/download"],
+    ] as const)
+      expect(await json(await call(method, path, { on }), 404)).toMatchObject({ error: "not_found" });
+  });
+
+  test.each(["pm2_present", "tools_missing"] as const)("a refused app change → 409 %s", async (reason) => {
+    const { appsHooks } = system;
+    appsHooks.setSupervisor(reason);
+    try {
+      expect(await json(await call("POST", "/apps/adminneo/restart"), 409)).toMatchObject({
+        error: reason,
+        service: "site-adminneo",
+      });
+    } finally {
+      appsHooks.setSupervisor(null);
+    }
+  });
+
+  test("a site without runsv → 409 unsupervised for every action", async () => {
+    const { appsHooks } = system;
+    appsHooks.unsupervise("makuro-solusi");
+    try {
+      for (const action of ["start", "stop", "restart"])
+        expect(await json(await call("POST", `/apps/makuro-solusi/${action}`), 409)).toMatchObject({
+          error: "unsupervised",
+        });
+    } finally {
+      appsHooks.runtimeStarted();
+    }
   });
 });
 
@@ -376,26 +416,23 @@ describe("logs", () => {
     expect(await json(next)).toMatchObject({ lines: [], reset: false, cursor: first.cursor });
   });
 
-  test("app log: stream tag and the site's .env values redacted", async () => {
-    const c = await json<LogChunk & { redacted: number }>(await call("GET", "/apps/adminneo/log?stream=err&lines=3"));
-    expect(c.lines.map((l) => l.stream)).toEqual(["err", "err", "err"]);
+  test("app log: the site's .env values redacted", async () => {
+    const c = await json<LogChunk & { redacted: number }>(await call("GET", "/apps/adminneo/log?lines=3"));
+    expect(c.lines).toHaveLength(3);
     expect(c.lines[0]?.text).toContain("***");
     expect(c.lines[0]?.text).not.toContain(SITE_SECRET);
     expect(c.redacted).toBeGreaterThan(0);
-    expect(await json(await call("GET", "/apps/adminneo/log?stream=x"), 400)).toMatchObject({
-      error: "invalid_stream",
-    });
   });
 
   test("download: text/plain attachment, redacted, audited log.download", async () => {
-    const res = await call("GET", "/apps/adminneo/log/download?stream=err");
+    const res = await call("GET", "/apps/adminneo/log/download");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="adminneo-stderr-\d{8}-\d{4}\.log"$/);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="adminneo-\d{8}-\d{4}\.log"$/);
     expect(await res.text()).not.toContain(SITE_SECRET);
     expect((await call("GET", "/services/sshd/log/download")).status).toBe(200);
     const targets = audits("log.download").map((r) => r.target);
-    expect(targets).toEqual(expect.arrayContaining(["app:adminneo:err", "service:sshd"]));
+    expect(targets).toEqual(expect.arrayContaining(["app:adminneo", "service:sshd"]));
     expect((await call("GET", "/services/nope/log/download")).status).toBe(404);
   });
 });

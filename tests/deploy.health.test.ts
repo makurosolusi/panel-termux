@@ -4,7 +4,7 @@ import { StepError } from "@/server/sites/job.step";
 import type { AppProc, AppsAdapter, NetAdapter } from "@/server/system/system.types";
 import { FAST_TIMING } from "./deploy.fixture";
 
-/** One pm2 app whose fields the test changes between jlists; `jlists` counts reads. */
+/** One app whose fields the test changes between reads; `jlists` counts reads. */
 function fakeApps(init: Partial<AppProc>) {
   const proc = { name: "shop", status: "online", pid: 4242, restarts: 0, ...init } as AppProc;
   let jlists = 0;
@@ -77,7 +77,7 @@ describe("waitHealthy", () => {
     expect(out.code).toBe("healthy");
   });
 
-  test("E3: pm2 online without pid while something answers → app_no_pid, never healthy", async () => {
+  test("online without pid while something answers → app_no_pid, never healthy", async () => {
     const { apps } = fakeApps({ pid: null });
     const r = await fails(waitHealthy({ apps, net: fakeNet([200]).net }, target(), null, FAST_TIMING));
     expect(r).toEqual({ code: "app_no_pid", params: { name: "shop" } });
@@ -106,7 +106,7 @@ describe("waitHealthy", () => {
     expect(r).toMatchObject({ code: "health_timeout", params: { last: 404 } });
   });
 
-  test("pm2 restarted the app during the settle window → app_unstable", async () => {
+  test("the app crashed during the settle window → app_unstable", async () => {
     const f = fakeApps({});
     f.onRead.push((n) => {
       if (n >= 2) f.proc.restarts = 1;
@@ -125,12 +125,12 @@ describe("waitHealthy", () => {
     expect(r.code).toBe("app_unstable");
   });
 
-  test("errored at a periodic pm2 read → app_errored even before the port answers", async () => {
-    const { apps } = fakeApps({ status: "errored" });
+  test("crashed at a periodic read → app_unstable even before the port answers", async () => {
+    const { apps } = fakeApps({ status: "launching", pid: null, restarts: 1 });
     const r = await fails(
       waitHealthy({ apps, net: fakeNet([null], false).net }, target({ timeoutMs: 1000 }), null, FAST_TIMING),
     );
-    expect(r).toEqual({ code: "app_errored", params: { name: "shop" } });
+    expect(r).toEqual({ code: "app_unstable", params: { restarts: 1 } });
   });
 
   test("a failed answer after the settle window resets the streak (flapping app)", async () => {

@@ -68,12 +68,12 @@ test.each(["flock", "setsid"])(
     };
     const a = adapter();
     rmSync(path);
-    await refused(() => a.load("", "blog"));
+    await refused(() => a.load("blog"));
     installed();
     const all = [
       () => a.control("blog", "start"),
       () => a.control("blog", "restart"),
-      () => a.load("", "blog"),
+      () => a.load("blog"),
       () => a.remove("blog"),
     ];
     await refused(...all);

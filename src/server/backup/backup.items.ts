@@ -22,8 +22,7 @@ export function freeBytesIn(dir: string): number {
 }
 
 /**
- * tar entries of the sites archive (K20, no glob): every top-level file of `sitesDir` (apps.json,
- * ecosystem.config.js, …) and each site folder's children except SITE_SKIP and temp files. The skip is
+ * tar entries of the sites archive (K20, no glob): every top-level file of `sitesDir` (apps.json, …) and each site folder's children except SITE_SKIP and temp files. The skip is
  * anchored at the site root only, so `<site>/data/app` or `<site>/web/node_modules` stay in.
  */
 export function sitesEntries(sitesDir: string): string[] {

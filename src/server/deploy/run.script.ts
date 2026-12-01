@@ -1,5 +1,5 @@
-// How pm2 runs a panel site (PLAN/03 D6): a fixed apps.json entry `script: "./run"` and a `run` sh script derived
-// from the ELF header of `app` on every deploy/rollback/cleanup, so a runtime change never needs a new pm2 entry.
+// How a panel site is run (PLAN/03 D6): a fixed apps.json entry `script: "./run"` and a `run` sh script derived
+// from the ELF header of `app` on every deploy/rollback/cleanup, so a runtime change never needs a new entry.
 import { chmodSync, existsSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { ScriptRuntime, SiteRuntime } from "../../shared/site.types";
@@ -11,8 +11,6 @@ import type { AppProc } from "../system/system.types";
 /** Script of every panel apps.json entry. */
 export const RUN_SCRIPT = "./run";
 const RUN_MODE = 0o755;
-/** pm2 restart back-off of panel entries (ms). */
-const RESTART_DELAY_MS = 1000;
 const GRUN_NAMES = new Set(["grun", "glibc-runner"]);
 
 /** Text of `run` for a runtime: `exec ./app` or `exec $PREFIX/bin/grun ./app`. */
@@ -54,8 +52,6 @@ export const panelAppEntry = (name: string, cwd: string) => ({
   name,
   cwd,
   script: RUN_SCRIPT,
-  interpreter: "none",
-  exp_backoff_restart_delay: RESTART_DELAY_MS,
 });
 
 /** Result of ensureAppsEntry: new apps.json text (null = unchanged) and the outcome code. */
@@ -72,7 +68,7 @@ export function ensureAppsEntry(text: string | null, name: string, cwd: string):
   return { text: `${JSON.stringify(apps, null, 2)}\n`, code: i === -1 ? "apps_registered" : "apps_migrated" };
 }
 
-/** What a hand-written pm2 entry runs: grun/glibc-runner, the binary `<cwd>/app` itself, or something else. */
+/** What a hand-written entry runs: grun/glibc-runner, the binary `<cwd>/app` itself, or something else. */
 export function scriptRuntimeOf(proc: Pick<AppProc, "execPath" | "cwd">): ScriptRuntime {
   const exec = proc.execPath;
   if (!exec) return "other";

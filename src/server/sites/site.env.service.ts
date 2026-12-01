@@ -3,10 +3,11 @@ import { copyFileSync, existsSync, renameSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path";
 import type { JobAccepted, SiteEnvSaved } from "../../shared/site.types";
 import { recordAudit } from "../audit.service";
+import { assertChangeable } from "../deploy/deploy.checks";
 import { appName } from "../deploy/deploy.steps";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
-import { type AppProc, AppsUnavailableError } from "../system/system.types";
+import type { AppProc } from "../system/system.types";
 import { assertEnvEntries, ENV_KEY_RE, EnvInputError, envKeys, updateEnv } from "./env.file";
 import { type JobRunner, type JobSpec, type StepDef, StepError } from "./job.runner";
 import type { SiteCtx } from "./site.checks";
@@ -116,6 +117,7 @@ export async function saveEnv(
   jobs.assertIdle();
   const meta = { set: Object.keys(set), unset, restart: b.restart === true };
   if (b.restart === true) {
+    assertChangeable(ctx.system, s);
     const jobId = jobs.start(envJob(ctx, actorId, s, set, unset as string[]));
     recordAudit(ctx.db, { actorId, action: "site.env_update", target: s.name, meta: { ...meta, jobId } });
     return { jobId };
@@ -125,12 +127,6 @@ export async function saveEnv(
   writeAtomic(path, next, { mode: ENV_MODE });
   recordAudit(ctx.db, { actorId, action: "site.env_update", target: s.name, meta });
   log.info(`[sites] env of ${s.name} saved by ${actorId} (restart pending)`);
-  const proc = await ctx.system.apps.procs().then(
-    (ps) => ps.find((p) => p.name === appName(s)),
-    (e: unknown) => {
-      if (e instanceof AppsUnavailableError) return undefined; // pm2 down: nothing running, nothing pending
-      throw e;
-    },
-  );
+  const proc = (await ctx.system.apps.procs()).find((p) => p.name === appName(s));
   return { envKeys: envKeys(next), restartPending: restartPending(s, proc) };
 }

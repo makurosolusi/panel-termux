@@ -101,6 +101,6 @@ export type Job = {
   resolvedBy?: string | null;
   /** 0.3.0. job.cleanup only. */
   cleans?: string | null;
-  /** 0.3.0. pm2 app whose stderr the failure box shows (null = none). */
+  /** 0.3.0. app whose log the failure box shows (null = none). */
   appLogApp?: string | null;
 };

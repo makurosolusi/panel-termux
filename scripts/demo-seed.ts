@@ -82,7 +82,7 @@ const step = (key: string, status: S, code: string | null, params: P = {}): JobS
 const ok = (key: string, code: string, params: P = {}) => step(key, "done", code, params);
 const err = (code: string, params: P = {}) => JSON.stringify({ code, params, detail: null });
 
-/** Site name → [port, database, runtime, managed, hosts]; makuro-solusi = the fake pm2 app + ingress, adopted. */
+/** Site name → [port, database, runtime, managed, hosts]; makuro-solusi = the fake app + ingress, adopted. */
 const SITES = {
   "toko-kopi": [3010, "toko_kopi", "native", true, ["toko-kopi.contoh.com"]],
   blog: [3011, null, "grun", true, ["blog.contoh.com", "blog.contoh.test"]],
@@ -255,7 +255,7 @@ function seedAudit(tx: Tx, ago: (h: number) => Date): void {
       { scope: "user", userId: "demo-user2", revoked: 2, targetEmail: "tamu@contoh.com" },
     ],
     ["demo-super", "audit.export", null, { rows: 120 }],
-    ["demo-admin", "log.download", "app:makuro-solusi:out", null],
+    ["demo-admin", "log.download", "app:makuro-solusi", null],
     ["demo-super", "site.settings_update", "blog", { healthPath: "/health" }],
   ];
   const byId = new Map(USERS.map((u) => [u.id, u]));

@@ -227,6 +227,9 @@ describe("job.cleanup of an interrupted deploy (POST /jobs/:id/recover path)", (
     rmSync(p.app, { force: true });
     const { fakeElf } = await import("./deploy.fixture");
     writeFileSync(p.next, fakeElf({ fill: 4 }));
+    const appsJson = join(h.home, "sites", "apps.json");
+    writeFileSync(appsJson, JSON.stringify([{ name: "fresh", cwd: dir, script: "./run" }]));
+    await h.system.apps.load("fresh");
     const id = "j-first";
     const input = { site: "fresh", sha256: sha256(fakeElf({ fill: 4 })), fromSha256: null, firstDeploy: true };
     h.db
@@ -245,6 +248,9 @@ describe("job.cleanup of an interrupted deploy (POST /jobs/:id/recover path)", (
     const j = await h.waitJob(h.deploys.recover(h.adminId, { jobId: id, kind: "site.deploy", target: "fresh", input }));
     expect(j.steps.find((s) => s.key === "swap")).toMatchObject({ code: "swap_nothing_live", params: { row: "S3" } });
     expect(existsSync(p.next)).toBe(false);
+    expect(j.steps.find((s) => s.key === "app_restart")?.code).toBe("app_removed");
+    expect(await h.system.apps.readLog("fresh", 1)).toBeNull(); // the service too, although its entry went first
+    expect(readFileSync(appsJson, "utf8")).not.toContain("fresh");
   });
 
   test("site gone → inspect_nothing, still resolves", async () => {

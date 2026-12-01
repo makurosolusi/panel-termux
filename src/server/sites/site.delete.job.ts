@@ -2,9 +2,9 @@
 import { existsSync, rmSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { site } from "../db/schema";
+import { appsCall } from "../deploy/deploy.restart";
 import { appName } from "../deploy/deploy.steps";
 import { log } from "../log.service";
-import { AppsUnavailableError } from "../system/system.types";
 import { removeIngressRule } from "./ingress.editor";
 import { type JobSpec, type StepDef, StepError } from "./job.runner";
 import type { HostRow, JobCtx, SiteRow } from "./site.jobs";
@@ -52,15 +52,10 @@ export function deleteSiteJob(ctx: JobCtx, actorId: string, s: SiteRow, hosts: H
       actorId,
     ),
     managedOnly("app_remove", s, "app", async () => {
-      try {
-        const removed = await ctx.system.apps.remove(appName(s));
-        return removed
-          ? { code: "app_removed", params: { name: appName(s) } }
-          : { code: "app_not_deployed", skipped: true };
-      } catch (e) {
-        if (e instanceof AppsUnavailableError) throw new StepError("pm2_not_running", { reason: e.reason });
-        throw new StepError("pm2_failed", {}, (e as Error).message);
-      }
+      const removed = await appsCall(() => ctx.system.apps.remove(appName(s)));
+      return removed
+        ? { code: "app_removed", params: { name: appName(s) } }
+        : { code: "app_not_deployed", skipped: true };
     }),
     managedOnly("database_drop", s, "database", async () => {
       if (!s.database) return { code: "database_none", skipped: true };

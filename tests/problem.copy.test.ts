@@ -24,9 +24,8 @@ const CODES = {
   service_down: 1,
   service_crash_loop: 1,
   service_unsupervised: 1,
-  pm2_unavailable: 1,
+  apps_unavailable: 1,
   child_process_restrictions: 1,
-  app_errored: 1,
   app_crash_loop: 1,
   domain_unreachable: 1,
   domain_http_error: 1,
@@ -102,8 +101,8 @@ describe("problem copy", () => {
     expect(en.recovered({ code: "internet_down", target: "internet", params }, 60)).toBe(
       "The phone was offline for 1 min",
     );
-    expect(en.recoveredWhileOffline({ code: "pm2_unavailable", target: "pm2", params }, 3600)).toBe(
-      "pm2 isn't running · recovered while the panel wasn't running (last seen 1 h ago)",
+    expect(en.recoveredWhileOffline({ code: "apps_unavailable", target: "apps", params }, 3600)).toBe(
+      "Site status can't be read · recovered while the panel wasn't running (last seen 1 h ago)",
     );
   });
 
@@ -126,12 +125,12 @@ describe("problem copy", () => {
     const id = problemCopy("id");
     const disk = { code: "disk_low" as const, target: "disk", params };
     const hot = { code: "battery_hot" as const, target: "battery", params };
-    const errored = { code: "app_errored" as const, target: "blog", params };
+    const loop = { code: "app_crash_loop" as const, target: "blog", params: { restarts10m: 1500 } };
     expect(en.detail(disk)).toBe("Only 4.5% (2.0 GB) free.");
     expect(id.detail(disk)).toBe("Tinggal 4,5% (2,0 GB) bebas.");
     expect(en.title(hot)).toBe("Battery is hot (46.5 °C)");
     expect(id.title(hot)).toBe("Baterai panas (46,5 °C)");
-    expect(en.detail(errored)).toBe("pm2 gave up after 1,500 failed attempts. Check the stderr log.");
-    expect(id.detail(errored)).toBe("pm2 berhenti mencoba setelah 1.500× gagal. Lihat log stderr.");
+    expect(en.detail(loop)).toBe("1,500× in the last 10 min. Check the app log.");
+    expect(id.detail(loop)).toBe("1.500× dalam 10 mnt terakhir. Lihat log aplikasi.");
   });
 });

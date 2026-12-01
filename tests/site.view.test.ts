@@ -59,14 +59,14 @@ test("toSites batches deploy + hostname lookups and keeps the per-site output", 
   }) as typeof db.$client.prepare;
   let out: ReturnType<typeof toSites>;
   try {
-    out = toSites(db, rows, null);
+    out = toSites(db, rows, []);
   } finally {
     db.$client.prepare = prepare;
   }
   expect(queries).toBe(2); // hostnames + latest deploys, independent of N
   expect(out).toHaveLength(N);
   expect(out[0]?.lastDeploy).toBeNull();
-  expect(out[0]?.appStatus).toBe("unknown");
+  expect(out[0]?.appStatus).toBe("not_deployed");
   expect(out[7]?.hostnames).toEqual(["s07.example.com"]);
   expect(out[7]?.lastDeploy).toEqual({
     at: new Date(1_000_000 + 7 * 1000 + 7).toISOString(),
@@ -79,5 +79,5 @@ test("toSites batches deploy + hostname lookups and keeps the per-site output", 
 });
 
 test("toSites with no rows runs no query", () => {
-  expect(toSites(db, [], null)).toEqual([]);
+  expect(toSites(db, [], [])).toEqual([]);
 });

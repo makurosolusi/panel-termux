@@ -67,25 +67,20 @@ describe("check + suggest-port", () => {
     ]);
   });
 
-  test("pm2-guard reserved; panel host/port refused; duplicates in one request", async () => {
+  test("panel host/port refused; duplicates in one request", async () => {
     const r = await check({
-      name: "pm2-guard",
+      name: "fresh",
       hostname: "panel.example.test",
       extraHostnames: ["a.example.test", "A.example.test"],
       port: 3002,
     });
-    expect(issues(r)).toEqual([
-      "name:name_reserved",
-      "hostname:hostname_self",
-      "hostname:hostname_duplicate",
-      "port:port_panel",
-    ]);
-    expect(r.issues[2]?.hostname).toBe("a.example.test");
+    expect(issues(r)).toEqual(["hostname:hostname_self", "hostname:hostname_duplicate", "port:port_panel"]);
+    expect(r.issues[1]?.hostname).toBe("a.example.test");
     expect(issues(await check({ scope: "hostname", hostname: "new.example.test" }))).toEqual([]);
   });
 
-  test("suggestion skips the panel's port, ingress/pm2 ports and live listeners", async () => {
-    // 3001 listening (fake), 3002 = panel PORT, 3005/3006/3007/3999 taken by ingress/pm2.
+  test("suggestion skips the panel's port, ingress/app ports and live listeners", async () => {
+    // 3001 listening (fake), 3002 = panel PORT, 3005/3006/3007/3999 taken by ingress/apps.
     expect(await json(await call("GET", "/sites/suggest-port"))).toEqual({ port: 3003 });
   });
 });
@@ -181,12 +176,12 @@ describe("create job", () => {
     expect(d).toMatchObject({
       envKeys: ["API_SECRET", "QUOTE", "PORT", "DATABASE_URL"],
       lockedEnvKeys: ["PORT", "DATABASE_URL"],
-      pm2EnvKeys: [],
+      entryEnvKeys: [],
       restartPending: false,
       health: { path: "/", expect: "lt500", timeoutSec: 60 },
       binary: { live: null, previous: null },
       scriptRuntime: null,
-      deployBlocker: "integration", // the sandbox ecosystem still has the 0.2.x spread
+      deployBlocker: null, // the sandbox ecosystem still has the 0.2.x spread
       activeJob: null,
     });
     expect(text).not.toContain("s3cr3t");

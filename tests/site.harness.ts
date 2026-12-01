@@ -10,7 +10,6 @@ import { type Db, openDb } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
 import { user } from "@/server/db/schema";
 import { createApiRoutes } from "@/server/routes/api.routes";
-import type { Pm2RestartPoll } from "@/server/sites/integration.fix";
 import { createFakeSystem, type FakeOptions } from "@/server/system/system.fake";
 import type { DatabaseInfo } from "@/shared/panel.types";
 import type { Role } from "@/shared/roles";
@@ -26,12 +25,10 @@ export const SECRET_VALUE = "s3cr3t $value with spaces";
 /**
  * Shared setup of the site API tests: temp DB + fake system in a sandbox HOME (fake ports: 3001 listening),
  * fake DNS provider whose "configured" state can be toggled. `fake` = extra fake-system options (e.g. integration
- * scenario), `pm2RestartPoll` = checked pm2 restart timing, `defaultDns` = no test DNS stub. Call once at the top level of a test file.
+ * scenario), `defaultDns` = no test DNS stub. Call once at the top level of a test file.
  */
-export function siteHarness(
-  opts: { healthTimeoutMs?: number; fake?: FakeOptions; pm2RestartPoll?: Pm2RestartPoll; defaultDns?: boolean } = {},
-) {
-  const { fake, pm2RestartPoll, defaultDns, ...deployOpts } = opts;
+export function siteHarness(opts: { healthTimeoutMs?: number; fake?: FakeOptions; defaultDns?: boolean } = {}) {
+  const { fake, defaultDns, ...deployOpts } = opts;
   const dir = mkdtempSync(join(tmpdir(), "panel-site-api-"));
   const home = join(dir, "home");
   const system = createFakeSystem({ home, delayMs: 20, listeningPorts: [3001], ...fake });
@@ -136,7 +133,7 @@ export function siteHarness(
     db = openDb(dir);
     runMigrations(db);
     auth = createAuth({ db, env, secret: SECRET });
-    const dev = { db, secret: SECRET, superAdmins: SUPER, dataDir: dir, pm2RestartPoll };
+    const dev = { db, secret: SECRET, superAdmins: SUPER, dataDir: dir };
     // `defaultDns`: the DNS provider boot would pick (fake `offline` → the token-gated offline fake).
     api = createApiRoutes(auth, dev, system, defaultDns ? undefined : dns, deployOpts);
     admin = await cookieFor(addUser("admin@x.io", "admin"));

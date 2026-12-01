@@ -20,14 +20,14 @@ export type ManualKey = (typeof MANUAL_KEYS)[number];
 /** Type guard for the `:key` route param. */
 export const isManualKey = (k: string): k is ManualKey => (MANUAL_KEYS as readonly string[]).includes(k);
 
-/** What the checklist reads. `integration` is the sites integration (apps.json spread check). */
+/** What the checklist reads. `integration` is the sites integration (apps.json check). */
 export type SetupDeps = {
   db: Db;
   secret: string;
   appBaseUrl: string;
   createdThisBoot: boolean;
   backup: Pick<BackupService, "status">;
-  integration: Pick<IntegrationService, "snapshot">;
+  integration: Pick<IntegrationService, "appsJsonOk">;
 };
 
 /**
@@ -79,7 +79,7 @@ export function getSetup(deps: SetupDeps): DevSetup {
     item("secret_saved", sec.dataKey.exportedAt !== null, secretTicked),
     item("backup", configured && hasGoodRun, false, { needsFirstRun: configured && !hasGoodRun }),
     item("cloudflare_token", describeSetting(db, "cloudflare.api_token").isSet),
-    item("apps_json", deps.integration.snapshot().ecosystemIncludesAppsJson),
+    item("apps_json", deps.integration.appsJsonOk()),
     item("first_site", n(db.select({ n: count() }).from(site).get()) > 0),
     item("admins", n(db.select({ n: count() }).from(user).where(eq(user.role, "admin")).get()) > 0),
   ];

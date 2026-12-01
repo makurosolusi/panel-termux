@@ -76,6 +76,7 @@ export function writeAtomic(
   try {
     if (backup && existsSync(path)) {
       copyFileSync(path, `${path}.bak`);
+      chmodSync(`${path}.bak`, mode); // an older copy may be wider than the file now is
       fsyncPath(`${path}.bak`);
     }
     writeFileSynced(tmp, data, mode);
@@ -91,4 +92,10 @@ export function writeAtomic(
 export function restoreText(path: string, previous: string | null, mode = 0o644): void {
   if (previous === null) rmSync(path, { force: true });
   else writeAtomic(path, previous, { mode });
+}
+
+/** Folder of setting `sites.dir` (default `~/sites`), with `~` = `home` (a sandbox in fake mode). */
+export function sitesDirPath(raw: string | null | undefined, home: string): string {
+  const dir = raw ?? "~/sites";
+  return dir === "~" ? home : dir.startsWith("~/") ? join(home, dir.slice(2)) : dir;
 }

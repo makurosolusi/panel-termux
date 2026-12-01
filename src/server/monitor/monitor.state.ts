@@ -18,7 +18,7 @@ export function recordProbe(state: MonitorState, hostname: string, last: DomainH
 
 const intentional = (state: MonitorState, key: string, now: number) => (state.intentional.get(key) ?? 0) > now;
 
-/** Sampler, once per tick before computeProblems: advances the runit and pm2 restart rings. */
+/** Sampler, once per tick before computeProblems: advances the service and app restart rings. */
 export function observe(state: MonitorState, snap: MonitorSnapshot, now: number, intervalSec: number): void {
   for (const [k, until] of state.intentional) if (until <= now) state.intentional.delete(k);
   if (snap.services.ok) {

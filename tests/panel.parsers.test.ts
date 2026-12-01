@@ -3,13 +3,28 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDomains, siteApps } from "@/server/panel/domain.health";
+import { portFromArgs } from "@/server/system/app.port";
 import { parseIngress } from "@/server/system/cloudflared.termux";
 import { parseBattery, parseMeminfo } from "@/server/system/device.termux";
 import { tailFile } from "@/server/system/file.tail";
-import { type AppProc, parsePm2Jlist, portFromArgs, toApp } from "@/server/system/pm2.termux";
 import { parsePsqlDatabases } from "@/server/system/postgres.termux";
 import { parseSuperviseStat, parseSvStatus } from "@/server/system/runit.termux";
+import { type AppProc, toApp } from "@/server/system/system.types";
 
+const proc = (name: string, port: number | null): AppProc => ({
+  name,
+  status: "online",
+  pid: 1,
+  memoryMb: 1,
+  cpu: null,
+  restarts: 0,
+  uptimeSec: 1,
+  port,
+  cwd: "/s",
+  execPath: "/s/run",
+  args: [],
+  startedAtMs: 1,
+});
 const dir = mkdtempSync(join(tmpdir(), "panel-parse-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -62,92 +77,12 @@ test("portFromArgs", () => {
   expect(portFromArgs(["./server", "C:/x", "-p", "abc"])).toBeNull();
 });
 
-describe("parsePm2Jlist", () => {
-  const NOW = 1_800_000_000_000;
-  // Sanitized capture: real jlist has many more fields, incl. full env (secrets) that must be dropped.
-  const proc = (name: string, status: string, extra: Record<string, unknown> = {}) => ({
-    name,
-    pid: status === "online" ? 4242 : 0,
-    pm_id: 1,
-    monit: { memory: 64 * 1024 * 1024, cpu: 1.5 },
-    pm2_env: {
-      status,
-      restart_time: 3,
-      pm_uptime: NOW - 90_000,
-      pm_out_log_path: `/h/.pm2/logs/${name}-out.log`,
-      pm_err_log_path: `/h/.pm2/logs/${name}-error.log`,
-      DATABASE_URL: "postgres://u:hunter2@127.0.0.1/db", // test-only fake secret
-      env: { PORT: "3005", API_TOKEN: "tok_test_only" },
-      ...extra,
-    },
-  });
-  const jlist = `[PM2] Spawning PM2 daemon\n${JSON.stringify([
-    proc("solusi", "online"),
-    proc("idle", "stopped", { env: {} }),
-    proc("weird", "one-launch-status", { env: {}, PORT: 4000 }),
-    proc("php", "online", { env: {}, args: ["-S", "127.0.0.1:8080", "/srv"] }),
-    // Field shapes captured from POCO's jlist (pm2 7.1.2): module, glibc site via grun, guard app.
-    proc("pm2-logrotate", "online", { env: {}, pmx_module: true, pm_cwd: "/h/.pm2/modules/pm2-logrotate" }),
-    proc("makuro-solusi", "online", {
-      pm_cwd: "/h/sites/makuro-solusi",
-      pm_exec_path: "/usr/bin/grun",
-      args: ["./app", 7],
-    }),
-    proc("pm2-guard", "online", { env: {}, pm_exec_path: "/usr/bin/sleep", args: ["infinity"] }),
-  ])}\n`;
-
-  test("keeps only whitelisted fields", () => {
-    const [a, b, c, d, mod, grun, guard] = parsePm2Jlist(jlist, NOW);
-    expect(d?.port).toBe(8080);
-    expect(a).toEqual({
-      name: "solusi",
-      status: "online",
-      pid: 4242,
-      memoryMb: 64,
-      cpu: null, // pm2's cpu is meaningless on Android
-      restarts: 3,
-      uptimeSec: 90,
-      port: 3005,
-      module: false,
-      outLog: "/h/.pm2/logs/solusi-out.log",
-      errLog: "/h/.pm2/logs/solusi-error.log",
-      cwd: null,
-      execPath: null,
-      args: [],
-      startedAtMs: NOW - 90_000,
-    });
-    expect(mod).toMatchObject({ module: true, cwd: "/h/.pm2/modules/pm2-logrotate" });
-    expect(grun).toMatchObject({
-      module: false,
-      cwd: "/h/sites/makuro-solusi",
-      execPath: "/usr/bin/grun",
-      args: ["./app"],
-    });
-    expect(guard).toMatchObject({ module: true, args: ["infinity"] });
-    expect(b).toMatchObject({ status: "stopped", pid: null, memoryMb: null, cpu: null, uptimeSec: null, port: null });
-    expect(c).toMatchObject({ status: "unknown", port: 4000 });
-    expect(JSON.stringify([a, b, c])).not.toMatch(/hunter2|tok_test_only|DATABASE_URL/);
-  });
-
+describe("toApp", () => {
   test("toApp drops internal fields", () => {
-    const [a] = parsePm2Jlist(jlist, NOW);
-    expect(Object.keys(toApp(a as AppProc)).sort()).toEqual(
-      ["cpu", "memoryMb", "module", "name", "pid", "port", "restarts", "status", "uptimeSec"].sort(),
+    const a = proc("blog", 3000);
+    expect(Object.keys(toApp({ ...a, args: ["hunter2"] })).sort()).toEqual(
+      ["cpu", "memoryMb", "name", "pid", "port", "restarts", "status", "uptimeSec"].sort(),
     );
-  });
-
-  test("empty list and garbage", () => {
-    expect(parsePm2Jlist("[]\n")).toEqual([]);
-    expect(() => parsePm2Jlist("no json")).toThrow("no JSON array");
-    const err = (() => {
-      try {
-        parsePm2Jlist('[{"secret":"hunter2"');
-      } catch (e) {
-        return (e as Error).message;
-      }
-    })();
-    expect(err).toContain("invalid JSON");
-    expect(err).not.toContain("hunter2");
   });
 });
 
@@ -184,21 +119,15 @@ test("parsePsqlDatabases", () => {
   expect(() => parsePsqlDatabases("broken\n")).toThrow("unexpected");
 });
 
-test("siteApps: guard hidden, site joined, a panel site's app takes the site port so its domain links (QA N8)", () => {
-  const procs = parsePm2Jlist(
-    JSON.stringify([
-      { name: "toko-kopi", pid: 1, monit: {}, pm2_env: { status: "online", env: {} } },
-      { name: "solusi", pid: 2, monit: {}, pm2_env: { status: "online", env: { PORT: "3005" } } },
-      { name: "pm2-guard", pid: 3, monit: {}, pm2_env: { status: "online", env: {} } },
-    ]),
-  );
+test("siteApps: site joined, a panel site's app takes the site port so its domain links (QA N8)", () => {
+  const procs = [proc("toko-kopi", null), proc("solusi", 3005)];
   const apps = siteApps(procs, [
     { name: "toko-kopi", app: null, port: 3010 },
     { name: "web", app: "solusi", port: 3999 },
   ]);
   expect(apps.map((a) => [a.name, a.port, a.site])).toEqual([
     ["toko-kopi", 3010, "toko-kopi"],
-    ["solusi", 3005, "web"], // pm2's own port wins
+    ["solusi", 3005, "web"], // its own port wins
   ]);
   const [d] = buildDomains([{ hostname: "kopi.x.co", service: "http://localhost:3010", port: 3010 }], apps, [], 3200);
   expect(d).toMatchObject({ app: "toko-kopi", site: "toko-kopi", target: "app" });

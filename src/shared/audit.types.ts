@@ -55,5 +55,4 @@ export type AuditAction =
   | "user.self_delete"
   // PLAN/06
   | "integration.fix"
-  | "integration.restore"
-  | "integration.pm2_restart";
+  | "integration.restore";

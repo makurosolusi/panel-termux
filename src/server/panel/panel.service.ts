@@ -10,7 +10,6 @@ import type {
   DeferredRestart,
   Domain,
   LogChunk,
-  LogStream,
   PanelOverview,
   Service,
 } from "../../shared/panel.types";
@@ -26,6 +25,7 @@ import { ApiError } from "../routes/http.error";
 import { getSetting } from "../settings.service";
 import type { JobRunner } from "../sites/job.runner";
 import { siteSecretsFor } from "../sites/site.secrets";
+import { SITE_PREFIX } from "../system/apps.runit.state";
 import { redactLines } from "../system/log.redact";
 import { type AppProc, type SystemAdapters, SystemError } from "../system/system.types";
 import { createActionLocks } from "./action.lock";
@@ -58,7 +58,7 @@ const DOWNLOAD_LINES = 20_000;
 const ANCHOR_LINES = 3;
 const RECENT_ACTIVITY = 5;
 /** Services whose `start` also removes their runit `down` file, so they come back after a reboot (PLAN/06 F8). */
-const BOOT_SERVICES: ReadonlySet<string> = new Set(["pm2", "postgres"]);
+const BOOT_SERVICES: ReadonlySet<string> = new Set(["postgres"]);
 
 // ponytail: the cursor anchors on a hash of the last lines of the window the adapters return (no inode/offset
 // reader exists yet); a burst larger than the window, or identical repeated lines, reads as `reset`. Upgrade: an
@@ -82,7 +82,6 @@ export function logChunk(
   window: number,
   after: { anchor: string } | null,
   secrets: string[],
-  stream?: LogStream,
 ): LogChunk & { redacted: number } {
   let fresh = raw;
   let reset = false;
@@ -93,7 +92,7 @@ export function logChunk(
     else fresh = raw.slice(end);
   }
   const { lines, redacted } = redactLines(fresh, secrets);
-  const view = lines.map((l) => ({ ...splitLogTimestamp(l), ...(stream ? { stream } : {}) }));
+  const view = lines.map(splitLogTimestamp);
   return { lines: view, cursor: encodeCursor(window, raw), reset, truncated: false, redacted };
 }
 
@@ -107,12 +106,15 @@ const SECTION_OF: Record<keyof MonitorSnapshot, OverviewSection> = {
   security: "security",
 };
 
-/** A section's value for a list endpoint: pm2 down → 503 `pm2_unavailable` (+reason), other failures → 502. */
+/** A section's value for a list endpoint; a failed one → 502. */
 function required<T>(s: SnapshotSection<T>, label: string): T {
   if (s.ok) return s.value;
-  const pm2 = /^Pm2UnavailableError: (\w+)/.exec(s.error);
-  if (pm2) throw new ApiError(503, "pm2_unavailable", "pm2 is not running", { reason: pm2[1] });
   throw new SystemError(`${label}: ${s.error}`);
+}
+
+/** A site's service is controlled as an app only, with its guards (PLAN/11 §4): 404 here. */
+function assertService(name: string): void {
+  if (name.startsWith(SITE_PREFIX)) throw new ApiError(404, "not_found", `unknown service ${name}`);
 }
 
 /** Monitoring + control operations behind /api/panel. */
@@ -224,6 +226,7 @@ export function createPanelService(deps: PanelDeps) {
       action: ControlAction,
       body?: ControlBody,
     ): Promise<Service | DeferredRestart> {
+      assertService(name);
       const lockout = LOCKOUT_SERVICES.includes(name);
       if (action === "stop" && lockout)
         throw new ApiError(409, "lockout", `service ${name} cannot be stopped from the panel`);
@@ -270,34 +273,28 @@ export function createPanelService(deps: PanelDeps) {
     },
 
     async serviceLog(name: string, lines: number, after?: string) {
+      assertService(name);
       const cur = after === undefined ? null : decodeCursor(after);
       const raw = await system.runit.readLog(name, cur?.window ?? lines);
       if (!raw) throw new ApiError(404, "not_found", `unknown service ${name}`);
       return logChunk(raw, cur?.window ?? lines, cur, []);
     },
 
-    async appLog(name: string, stream: LogStream, lines: number, after?: string) {
+    async appLog(name: string, lines: number, after?: string) {
       const cur = after === undefined ? null : decodeCursor(after);
-      const raw = await system.apps.readLog(name, stream, cur?.window ?? lines);
+      const raw = await system.apps.readLog(name, cur?.window ?? lines);
       if (!raw) throw new ApiError(404, "not_found", `unknown app ${name}`);
-      return logChunk(raw, cur?.window ?? lines, cur, siteSecretsFor(db, name), stream);
+      return logChunk(raw, cur?.window ?? lines, cur, siteSecretsFor(db, name));
     },
 
-    /** Redacted log file for download (audited `log.download`); `stream` set = pm2 app, else runit service. */
-    async logFile(actorId: string, name: string, stream?: LogStream): Promise<{ filename: string; text: string }> {
-      const raw = stream
-        ? await system.apps.readLog(name, stream, DOWNLOAD_LINES)
-        : await system.runit.readLog(name, DOWNLOAD_LINES);
-      if (!raw) throw new ApiError(404, "not_found", `unknown ${stream ? "app" : "service"} ${name}`);
-      const { lines } = redactLines(raw, stream ? siteSecretsFor(db, name) : []);
-      const target = stream ? `app:${name}:${stream}` : `service:${name}`;
-      recordAudit(db, { actorId, action: "log.download", target });
-      // stderr gets its own name so both streams can be downloaded side by side (QA #14)
-      const suffix = stream === "err" ? "-stderr" : "";
-      return {
-        filename: `${name}${suffix}-${stamp(new Date())}.log`,
-        text: lines.length ? `${lines.join("\n")}\n` : "",
-      };
+    /** Redacted log file for download (audited `log.download`). */
+    async logFile(actorId: string, kind: "app" | "service", name: string): Promise<{ filename: string; text: string }> {
+      if (kind === "service") assertService(name);
+      const raw = await (kind === "app" ? system.apps : system.runit).readLog(name, DOWNLOAD_LINES);
+      if (!raw) throw new ApiError(404, "not_found", `unknown ${kind} ${name}`);
+      const { lines } = redactLines(raw, kind === "app" ? siteSecretsFor(db, name) : []);
+      recordAudit(db, { actorId, action: "log.download", target: `${kind}:${name}` });
+      return { filename: `${name}-${stamp(new Date())}.log`, text: lines.length ? `${lines.join("\n")}\n` : "" };
     },
   };
 }

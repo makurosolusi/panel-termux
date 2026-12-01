@@ -11,8 +11,8 @@ import { user } from "@/server/db/schema";
 import { BATTERY_DANGER_PERCENT } from "@/server/panel/overview.problems";
 import { SETTINGS } from "@/server/settings.registry";
 import { candidateOf } from "@/server/sites/adopt.candidates";
-import { snippetCurrent } from "@/server/sites/integration.service";
 import { FAKE_S3_DIR } from "@/server/system/external.fake";
+import { parseSiteEntries } from "@/server/system/service.script";
 import { createFakeSystem, FAKE_HOME_DIR, FAKE_SCENARIO_FILE } from "@/server/system/system.fake";
 import { COOKIE_FILE, DEMO_SUPER_ADMIN_EMAIL, seedDemo } from "../scripts/demo-seed";
 import { DEMO_BUCKET } from "../scripts/demo-seed.sandbox";
@@ -88,17 +88,23 @@ describe("scripts/demo-seed", () => {
       revoked: 2,
       targetEmail: "tamu@contoh.com",
     });
-    expect(rows.find((r) => r.action === "log.download")?.target).toMatch(/^app:[\w-]+:(out|err)$/);
+    expect(rows.find((r) => r.action === "log.download")?.target).toMatch(/^app:[\w-]+$/);
   });
 
-  test("fake HOME matches the rows: pm2 runs toko-kopi on its port, rollback has app.prev, pm2 setup passes", async () => {
+  test("fake HOME matches the rows: toko-kopi runs on its port, rollback has app.prev, apps.json is valid", async () => {
     const home = join(dir, FAKE_HOME_DIR);
     const sys = createFakeSystem({ home, offline: true }); // what boot builds for this data dir
     expect((await sys.apps.list()).find((a) => a.name === "toko-kopi")).toMatchObject({ status: "online" });
     expect(await sys.net.isListening(3010)).toBe(true); // deploy/restart health checks can pass
     expect(await sys.net.isListening(3011)).toBe(false); // blog was never deployed
     expect(existsSync(join(home, "sites", "toko-kopi", "app.prev"))).toBe(true);
-    expect(snippetCurrent(readFileSync(join(home, "sites", "ecosystem.config.js"), "utf8"))).toBe(true);
+    expect(parseSiteEntries(readFileSync(join(home, "sites", "apps.json"), "utf8")).map((e) => e.name)).toEqual([
+      "adminneo",
+      "demo-api",
+      "kasir-lama",
+      "makuro-solusi",
+      "toko-kopi",
+    ]);
     const db = openDb(dir);
     try {
       const live = db.$client.query("SELECT bin_ino AS ino FROM deploy WHERE id = 'dep-demo-05'").get() as {
@@ -112,19 +118,19 @@ describe("scripts/demo-seed", () => {
     }
   });
 
-  test("PLAN/02 §6 scenario: battery 22 % warning, held failing domain, adoptable app", async () => {
+  test("PLAN/02 §6 scenario: battery 22 % warning, failing domain, adoptable app", async () => {
     const sys = createFakeSystem({ home: join(dir, FAKE_HOME_DIR) });
     const battery = (await sys.device.read()).battery;
     expect(battery).toMatchObject({ percent: 22, charging: false, status: "discharging" });
     const warnAt = Number(SETTINGS["monitor.battery_warn_percent"].default);
     expect((battery?.percent ?? 0) < warnAt && (battery?.percent ?? 0) >= BATTERY_DANGER_PERCENT).toBe(true);
-    // old.contoh.test fails (502) and points at the errored kasir-lama → its problem is held behind the app's.
+    // old.contoh.test fails (502) and points at the crash-looping kasir-lama.
     const old = (await sys.cloudflared.listIngress()).find((r) => r.hostname === "old.contoh.test");
     const procs = await sys.apps.procs();
-    expect(procs.find((p) => p.port === old?.port)).toMatchObject({ name: "kasir-lama", status: "errored" });
+    expect(procs.find((p) => p.port === old?.port)).toMatchObject({ name: "kasir-lama", status: "launching" });
     expect((await sys.cloudflared.probe("old.contoh.test")).status).toBe(502);
     const api = procs.find((p) => p.name === "demo-api");
-    if (!api) throw new Error("demo-api missing from the fake pm2");
+    if (!api) throw new Error("demo-api missing from the fake");
     const cand = candidateOf(api, realpathSync(join(dir, FAKE_HOME_DIR, "sites")), new Set([3007]));
     expect(cand).toMatchObject({ blockers: [], runtime: "native", port: 3007 });
   });
@@ -171,16 +177,13 @@ describe("scripts/demo-seed", () => {
     expect(statSync(join(dir, COOKIE_FILE)).mode & 0o777).toBe(0o600);
   });
 
-  test("--integration poco: the fake HOME gets POCO's ecosystem and run script; no_sites_dir is refused", async () => {
+  test("--integration broken_apps: the fake HOME gets an apps.json that does not parse; no_sites_dir is refused", async () => {
     const pocoDir = join(root, "poco");
-    await seedDemo({ dataDir: pocoDir, baseUrl: BASE, integration: "poco" });
+    await seedDemo({ dataDir: pocoDir, baseUrl: BASE, integration: "broken_apps" });
     const home = join(pocoDir, FAKE_HOME_DIR);
-    expect(JSON.parse(readFileSync(join(home, FAKE_SCENARIO_FILE), "utf8")).integration).toBe("poco");
+    expect(JSON.parse(readFileSync(join(home, FAKE_SCENARIO_FILE), "utf8")).integration).toBe("broken_apps");
     createFakeSystem({ home, offline: true }); // boot writes the scenario's files
-    const eco = readFileSync(join(home, "sites", "ecosystem.config.js"), "utf8");
-    expect(eco).toContain("site('makuro-solusi')");
-    expect(eco).not.toMatch(/panelApps|apps\.json/);
-    expect(readFileSync(join(home, "usr", "var", "service", "pm2", "run"), "utf8")).not.toContain("--no-auto-exit");
+    expect(() => parseSiteEntries(readFileSync(join(home, "sites", "apps.json"), "utf8"))).toThrow("not valid JSON");
     const bad = join(root, "bad-scenario");
     await expect(seedDemo({ dataDir: bad, baseUrl: BASE, integration: "no_sites_dir" })).rejects.toThrow(
       /--integration/,

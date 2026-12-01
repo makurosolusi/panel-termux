@@ -3,8 +3,7 @@ import type { BackupStatus } from "../../shared/backup.types";
 import type { AlertStatus, LoadBaseline, Problem, ProblemKind } from "../../shared/monitor.types";
 import type { App, DeviceInfo, Domain, DomainHealth, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
-import type { AppProc } from "../system/pm2.termux";
-import type { IngressRule } from "../system/system.types";
+import type { AppProc, IngressRule } from "../system/system.types";
 
 /** Last result of one snapshot part; a failed refresh keeps the previous value as `stale`. `at` = epoch ms. */
 export type SnapshotSection<T> =
@@ -24,7 +23,7 @@ export type MonitorSnapshot = {
 /** Sampler memory (lost on restart, documented): domain fail/success streaks, restart rings, crash-loop streaks. */
 export type MonitorState = {
   domains: Map<string, { failures: number; last: DomainHealth }>;
-  /** Ring of pm2 restart counters, 10 min. */
+  /** Ring of app restart counters, 10 min. */
   appRestarts: Map<string, { at: number; restarts: number }[]>;
   /** Last 3 ticks per runit service. */
   serviceRuns: Map<string, { pid: number; at: number }[]>;

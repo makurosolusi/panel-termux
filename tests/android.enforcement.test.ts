@@ -19,7 +19,7 @@ const root = () => h.root; // the cookie exists only after the harness's beforeA
 const savedTiming = { ...HEALTH_TIMING };
 const realNet = { ...system.net };
 beforeAll(() => {
-  Object.assign(HEALTH_TIMING, { pollMs: 5, pm2EveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
+  Object.assign(HEALTH_TIMING, { pollMs: 5, procsEveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
   system.net.isListening = async (p) => p === 3005 || realNet.isListening(p);
   system.net.httpStatus = async (p, ...rest) => (p === 3005 ? 200 : realNet.httpStatus(p, ...rest));
   writeFileSync(join(home, "sites", "makuro-solusi", "app"), fakeElf({ interp: GLIBC_LINKER }));

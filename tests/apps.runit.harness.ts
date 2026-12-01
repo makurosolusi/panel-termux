@@ -115,6 +115,8 @@ export const adapter = (timing = TIMING): AppsAdapter => {
     readLog: (...x) => live(a.readLog(...x)),
     load: (...x) => live(a.load(...x)),
     remove: (...x) => live(a.remove(...x)),
+    refusal: (name) => a.refusal(name),
+    supervisor: () => a.supervisor(),
   };
 };
 export const failure = async (p: Promise<unknown>): Promise<Error> => {

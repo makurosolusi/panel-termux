@@ -39,7 +39,7 @@ if (firstSvc) {
   );
 }
 
-const apps = await step("pm2.list", sys.apps.list, (v) =>
+const apps = await step("apps.list", sys.apps.list, (v) =>
   v.map(
     (a) =>
       `${a.name}: ${a.status} pid=${a.pid ?? "-"} mem=${a.memoryMb ?? "-"}MB cpu=${a.cpu ?? "-"} ` +
@@ -48,13 +48,11 @@ const apps = await step("pm2.list", sys.apps.list, (v) =>
 );
 const firstApp = apps?.[0]?.name;
 if (firstApp) {
-  for (const stream of ["out", "err"] as const) {
-    await step(
-      `pm2.readLog(${firstApp}, ${stream}, ${LOG_SAMPLE_LINES})`,
-      () => sys.apps.readLog(firstApp, stream, LOG_SAMPLE_LINES),
-      (v) => [`lines=${v?.length ?? "null"}`],
-    );
-  }
+  await step(
+    `apps.readLog(${firstApp}, ${LOG_SAMPLE_LINES})`,
+    () => sys.apps.readLog(firstApp, LOG_SAMPLE_LINES),
+    (v) => [`lines=${v?.length ?? "null"}`],
+  );
 }
 
 const ingress = await step("cloudflared.listIngress", sys.cloudflared.listIngress, (v) =>

@@ -15,6 +15,7 @@ import { siteApps } from "../panel/domain.health";
 import { INTENTIONAL_RESTART_GRACE_MS, type ProblemContext } from "../panel/overview.problems";
 import { ApiError } from "../routes/http.error";
 import { getSetting, KeyMismatchError, SETTINGS, type SettingsDeps } from "../settings.service";
+import { SITE_PREFIX } from "../system/apps.runit.state";
 import type { SystemAdapters } from "../system/system.types";
 import type { Monitor, MonitorState, ProblemResult } from "./monitor.contract";
 import * as history from "./monitor.history";
@@ -107,11 +108,9 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       device: () => system.device.read(),
       services: async (): Promise<Service[]> => {
         const prot = protectedSet();
-        return (await system.runit.list()).map((s) => ({
-          ...s,
-          protected: prot.has(s.name),
-          lockout: LOCKOUT_SERVICES.includes(s.name),
-        }));
+        return (await system.runit.list())
+          .filter((s) => !s.name.startsWith(SITE_PREFIX)) // sites: section apps
+          .map((s) => ({ ...s, protected: prot.has(s.name), lockout: LOCKOUT_SERVICES.includes(s.name) }));
       },
       apps: () => system.apps.procs(),
       ingress: () => system.cloudflared.listIngress(),
@@ -250,8 +249,8 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       const health = { ...res, checkedAt: new Date(t).toISOString(), local };
       recordProbe(state, hostname, health);
       history.insertCheck(db, { hostname, at: t, status: res.status, ms: res.ms, localStatus: local });
-      const procs = await snapshot.appProcs().catch(() => []); // pm2 down: the domain still reports its own health
-      // Same join as GET /domains: a panel site's pm2 entry has no PORT, so match it through its site's port.
+      const procs = await snapshot.appProcs().catch(() => []); // apps unreadable: the domain still reports its own health
+      // Same join as GET /domains: a panel site's entry has no PORT, so match it through its site's port.
       const sites = db.select({ name: site.name, app: site.app, port: site.port }).from(site).all();
       const app = rule.port === null ? undefined : siteApps(procs, sites).find((a) => a.port === rule.port);
       const target = rule.port === null ? "none" : rule.port === deps.panelPort ? "panel" : app ? "app" : "other";

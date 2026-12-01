@@ -65,9 +65,8 @@ describe("status", () => {
     writeFileSync(join(root, "proc", String(PID), "status"), "Name:\tphp\nVmRSS:\t   51200 kB\n");
     writeFileSync(dir("exits"), "7\n");
     const [p] = await adapter().procs();
-    expect(p).toMatchObject({ memoryMb: 50, cpu: null, restarts: 7, port: 8080, module: false, cwd: site() });
+    expect(p).toMatchObject({ memoryMb: 50, cpu: null, restarts: 7, port: 8080, cwd: site() });
     expect(p).toMatchObject({ execPath: join(root, "usr/bin/php"), args: ["-S", "127.0.0.1:8080", "x y"] });
-    expect(p?.outLog).toBe(join(root, "usr/var/log/sv/site-blog/current"));
     expect(p?.uptimeSec).toBeGreaterThanOrEqual(100);
     expect(Math.abs(Date.now() - 100_000 - (p?.startedAtMs ?? 0))).toBeLessThan(5000);
     expect(JSON.stringify(await adapter().procs())).not.toContain("s3cr3t");
@@ -90,7 +89,7 @@ describe("status", () => {
         ["blog", "unknown"],
         ["other", "online"],
       ]);
-      expect((await failure(adapter().load("", "blog"))).message).not.toContain("s3cr3t");
+      expect((await failure(adapter().load("blog"))).message).not.toContain("s3cr3t");
     }
     apps(entry(), entry(), entry({ name: "other" }));
     expect((await adapter().list()).map((a) => a.status)).toEqual(["unknown", "online"]);
@@ -101,7 +100,7 @@ describe("status", () => {
     for (const text of ["broken s3cr3t", "{}"]) {
       writeFileSync(join(root, "sites", "apps.json"), text);
       expect(await adapter().procs()).toMatchObject([{ name: "blog", status: "online", pid: PID, cwd: site() }]);
-      const e = await failure(adapter().load("", "blog"));
+      const e = await failure(adapter().load("blog"));
       expect([e instanceof SystemError, Bun.inspect(e).includes("s3cr3t")]).toEqual([true, false]);
     }
   });
@@ -236,7 +235,7 @@ describe("control", () => {
     supervise("run", "u", other);
     stubSv({ delay: 0.3 });
     const a = adapter();
-    const bad = failure(a.load("", "blog").then(() => Promise.reject(new Error("loaded"))));
+    const bad = failure(a.load("blog").then(() => Promise.reject(new Error("loaded"))));
     rmSync(site("run"));
     const all = [a.control("blog", "stop"), a.control("blog", "start"), a.remove("other")];
     const [stopped, started] = await Promise.all([all[0], all[1], bad]);
@@ -256,7 +255,7 @@ describe("control", () => {
     const started = await failure(adapter().control("blog", "start"));
     rmSync(dir("exits"), { recursive: true });
     mkdirSync(join(root, "usr/var/log/sv/site-blog/current"), { recursive: true });
-    const read = await failure(adapter().readLog("blog", "out", 1));
+    const read = await failure(adapter().readLog("blog", 1));
     rmSync(join(root, "usr/bin/sv"));
     const stopped = await failure(adapter().control("blog", "stop"));
     for (const e of [started, read, stopped]) {
@@ -282,8 +281,8 @@ describe("control", () => {
     for (const name of ["nope", "..", "../panel", "blog/log", "Blog", "", "b"]) {
       const a = adapter();
       expect(await a.control(name, "stop")).toBeNull();
-      expect(await a.readLog(name, "out", 5)).toBeNull();
-      expect(await a.load("", name)).toBeNull();
+      expect(await a.readLog(name, 5)).toBeNull();
+      expect(await a.load(name)).toBeNull();
       expect(await a.remove(name)).toBe(false);
     }
     expect(log()).toEqual([]);
@@ -291,9 +290,9 @@ describe("control", () => {
 
   test("readLog reads the one combined log", async () => {
     installed();
-    expect(await adapter().readLog("blog", "out", 5)).toEqual([]);
+    expect(await adapter().readLog("blog", 5)).toEqual([]);
     mkdirSync(join(root, "usr/var/log/sv/site-blog"), { recursive: true });
     writeFileSync(join(root, "usr/var/log/sv/site-blog/current"), "a\nb\nc\n");
-    expect(await adapter().readLog("blog", "err", 2)).toEqual(["b", "c"]);
+    expect(await adapter().readLog("blog", 2)).toEqual(["b", "c"]);
   });
 });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { auditLog, job, siteHostname } from "@/server/db/schema";
 import { HEALTH_TIMING } from "@/server/deploy/health.check";
+import type { createFakeSystem } from "@/server/system/system.fake";
 import type { Page } from "@/shared/dev.types";
 import type { Job, Site, SiteDetail, SiteEnvSaved } from "@/shared/site.types";
 import { fakeElf, GLIBC_LINKER } from "./deploy.fixture";
@@ -23,7 +24,7 @@ const serve3005 = (status: number | null) => {
 };
 
 beforeAll(async () => {
-  Object.assign(HEALTH_TIMING, { pollMs: 5, pm2EveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
+  Object.assign(HEALTH_TIMING, { pollMs: 5, procsEveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
   const j = await startJob("POST", "/sites", {
     name: "shop",
     hostname: "shop.example.test",
@@ -105,10 +106,12 @@ describe("env", () => {
     const before = readFileSync(join(solusiDir, ".env"));
     serve3005(200);
     system.apps.procs = async () =>
-      (await realProcs()).map((p) => (p.name === "makuro-solusi" ? { ...p, status: "errored" as const } : p));
+      (await realProcs()).map((p) =>
+        p.name === "makuro-solusi" ? { ...p, pid: null, status: "launching" as const } : p,
+      );
     try {
       const j = await startJob("PUT", "/sites/solusi/env", { set: { FEATURE: "broken" }, unset: [], restart: true });
-      expect(j).toMatchObject({ status: "rolled_back", error: { code: "app_errored" }, appLogApp: "makuro-solusi" });
+      expect(j).toMatchObject({ status: "rolled_back", error: { code: "app_no_pid" }, appLogApp: "makuro-solusi" });
       expect(stepStatus(j)).toEqual({ env_write: "rolled_back", app_restart: "rolled_back", health: "failed" });
     } finally {
       Object.assign(system.net, realNet);
@@ -120,7 +123,7 @@ describe("env", () => {
 });
 
 describe("restart, settings, health", () => {
-  test("restart job + audit; pm2 down → 409 pm2_not_running and statuses unknown", async () => {
+  test("restart job + audit; no runsv → 409 unsupervised and status unknown", async () => {
     serve3005(200);
     try {
       const j = await startJob("POST", "/sites/solusi/restart");
@@ -130,17 +133,18 @@ describe("restart, settings, health", () => {
       Object.assign(system.net, realNet);
     }
     expect(h.db.select().from(auditLog).where(eq(auditLog.action, "site.restart")).all()).toHaveLength(1);
-    await system.runit.control("pm2", "stop");
+    const { appsHooks } = system as ReturnType<typeof createFakeSystem>;
+    appsHooks.unsupervise("makuro-solusi");
     try {
-      expect(await json(await call("POST", "/sites/solusi/restart"), 409)).toMatchObject({ error: "pm2_not_running" });
+      expect(await json(await call("POST", "/sites/solusi/restart"), 409)).toMatchObject({ error: "unsupervised" });
       const sites = await json<Site[]>(await call("GET", "/sites"));
-      expect(sites.map((s) => [s.name, s.appStatus, s.restarts])).toEqual([
-        ["shop", "unknown", null],
-        ["solusi", "unknown", null],
-      ]);
-      expect((await json<SiteDetail>(await call("GET", "/sites/solusi"))).deployBlocker).toBe("pm2_not_running");
+      expect(sites.find((s) => s.name === "solusi")).toMatchObject({ appStatus: "unknown" });
+      expect((await json<SiteDetail>(await call("GET", "/sites/solusi"))).deployBlocker).toBe("unsupervised");
+      const env = { set: { FEATURE: "never" }, unset: [], restart: true };
+      expect(await json(await call("PUT", "/sites/solusi/env", env), 409)).toMatchObject({ error: "unsupervised" });
+      expect(read(join(solusiDir, ".env"))).not.toContain("never");
     } finally {
-      await system.runit.control("pm2", "start");
+      appsHooks.runtimeStarted();
     }
   });
 
@@ -289,13 +293,13 @@ describe("delete", () => {
     });
   });
 
-  test("adopted: no typed confirm; hand-written rule, pm2 app and folder untouched", async () => {
+  test("adopted: no typed confirm; hand-written rule, app and folder untouched", async () => {
     const j = await startJob("DELETE", "/sites/solusi");
     expect(j.status).toBe("succeeded");
     expect(stepStatus(j)).toMatchObject({ apps_remove: "skipped", app_remove: "skipped", folder_remove: "skipped" });
     expect(read(cfg)).toContain("solusi.contoh.test");
     expect(existsSync(join(solusiDir, "app"))).toBe(true);
-    expect((await system.apps.list()).some((a) => a.name === "makuro-solusi")).toBe(true);
+    expect(await system.apps.readLog("makuro-solusi", 1)).toHaveLength(1);
   });
 });
 

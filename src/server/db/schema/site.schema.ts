@@ -5,7 +5,7 @@ import { user } from "./auth.schema";
 
 const createdAt = () => integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`);
 
-/** Hosted site. `managed` false = adopted (hand-written pm2 entry); `app` = its pm2 process name. */
+/** Hosted site. `managed` false = adopted (hand-written apps.json entry); `app` = its name there. */
 export const site = sqliteTable("site", {
   name: text("name").primaryKey(),
   port: integer("port").notNull().unique(),

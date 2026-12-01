@@ -45,7 +45,7 @@ const recover = async (id: string) =>
 const original = async (id: string) => json<Job>(await call("GET", `/jobs/${id}`));
 
 beforeAll(async () => {
-  Object.assign(HEALTH_TIMING, { pollMs: 5, pm2EveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
+  Object.assign(HEALTH_TIMING, { pollMs: 5, procsEveryMs: 40, settleMs: 10, probeTimeoutMs: 50 });
   const j = await startJob("POST", "/sites", { name: "shop", hostname: "shop.example.test", database: true });
   expect(j.status).toBe("succeeded");
   // Every local port answers 200 from here on, so restart/health steps of the cleanups pass.
@@ -141,6 +141,11 @@ describe("site.create cut off", () => {
 });
 
 describe("env, restart, hostname.add", () => {
+  beforeAll(() => {
+    const apps = JSON.parse(readFileSync(h.appsJson, "utf8"));
+    writeFileSync(h.appsJson, JSON.stringify([...apps, { name: "shop", cwd: shopDir, script: "./run" }]));
+  });
+
   test("site.env cut off: .env.panel-prev back to .env, restart, health", async () => {
     writeFileSync(join(shopDir, ".env.panel-prev"), "PORT=3002\nOLD=1\n");
     writeFileSync(join(shopDir, ".env"), "PORT=3002\nNEW=half-written\n");

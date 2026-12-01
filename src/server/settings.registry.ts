@@ -106,7 +106,7 @@ export const SETTINGS = {
   },
   "panel.protected_services": {
     secret: false,
-    default: "sshd,cloudflared,panel,pm2,postgres",
+    default: "sshd,cloudflared,panel,postgres",
     validate: (v) =>
       v.split(",").every((s) => SERVICE_NAME_RE.test(s.trim()))
         ? null

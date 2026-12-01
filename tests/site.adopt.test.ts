@@ -18,13 +18,13 @@ process.env.PORT = "3006";
 afterAll(() => Object.assign(process.env, savedEnv));
 
 const h = siteHarness();
-const { home, system, call, json } = h;
+const { home, call, json } = h;
 const sites = join(home, "sites");
 
 beforeAll(() => writeFileSync(join(sites, "makuro-solusi", "app"), fakeElf({ interp: GLIBC_LINKER })));
 
 describe("discovered", () => {
-  test("ingress: panel host/port flagged self; apps: modules and pm2-guard hidden", async () => {
+  test("ingress: panel host/port flagged self; apps: every apps.json entry", async () => {
     const d = await json<Discovered>(await call("GET", "/sites/discovered"));
     expect(d.ingress).toEqual([
       { hostname: "db.contoh.test", port: 3006, app: null, self: true, match: null, blockers: ["self"] },
@@ -45,7 +45,7 @@ describe("discovered", () => {
       status: "online",
       cwd: realpathSync(join(sites, "makuro-solusi")),
       port: 3005,
-      portSource: "pm2_env",
+      portSource: "entry_env",
       runtime: "grun",
       scriptRuntime: "grun",
       blockers: [],
@@ -53,45 +53,22 @@ describe("discovered", () => {
     });
     expect(app("adminneo")).toMatchObject({
       port: 3006,
-      portSource: "pm2_args",
+      portSource: "entry_args",
       scriptRuntime: "other",
       blockers: ["no_binary"],
       warnings: ["script_other"],
     });
     expect(app("kasir-lama")?.blockers).toEqual(["outside_sites_dir"]); // its folder does not exist
   });
-
-  test("pm2 down → 503 pm2_unavailable", async () => {
-    await system.runit.control("pm2", "stop");
-    try {
-      expect(await json(await call("GET", "/sites/discovered"), 503)).toMatchObject({
-        error: "pm2_unavailable",
-        reason: "service_down",
-      });
-      expect(
-        await json(await call("POST", "/sites/adopt", { hostname: "solusi.contoh.test", app: "makuro-solusi" }), 409),
-      ).toMatchObject({ error: "pm2_not_running" });
-    } finally {
-      await system.runit.control("pm2", "start");
-    }
-  });
 });
 
 describe("adopt", () => {
   const adopt = (body: object) => call("POST", "/sites/adopt", body);
 
-  test("refusals: self, guard, reserved name, unknown app, blocked app, hostname without rule", async () => {
+  test("refusals: self, unknown app, blocked app, hostname without rule", async () => {
     expect(await json(await adopt({ hostname: "old.contoh.test", app: "makuro-solusi" }), 409)).toMatchObject({
       error: "self_hostname",
     });
-    expect(
-      await json(await adopt({ hostname: "solusi.contoh.test", app: "pm2-guard", name: "guarded" }), 404),
-    ).toMatchObject({
-      error: "app_not_found",
-    });
-    expect(
-      await json(await adopt({ hostname: "solusi.contoh.test", app: "makuro-solusi", name: "pm2-guard" }), 400),
-    ).toMatchObject({ error: "name_reserved" });
     expect(await json(await adopt({ hostname: "solusi.contoh.test", app: "nope" }), 404)).toMatchObject({
       error: "app_not_found",
     });
@@ -104,7 +81,7 @@ describe("adopt", () => {
     });
   });
 
-  test("success: data from pm2 (dir = real cwd, runtime from ELF, port from ingress); name defaults to the app", async () => {
+  test("success: data from apps.json (dir = real cwd, runtime from ELF, port from ingress); name defaults to the app", async () => {
     const d = await json<SiteDetail>(await adopt({ hostname: "Solusi.Contoh.Test", app: "makuro-solusi" }), 201);
     expect(d).toMatchObject({
       name: "makuro-solusi",
@@ -143,9 +120,6 @@ describe("candidateOf", () => {
     restarts: 0,
     uptimeSec: 1,
     port: null,
-    module: false,
-    outLog: null,
-    errLog: null,
     cwd: join(root, "blog"),
     execPath: join(root, "blog", "app"),
     args: [],
@@ -169,18 +143,15 @@ describe("candidateOf", () => {
     expect(out).not.toContain("k3y-abcdef");
   });
 
-  test("glibc-runner → grun (mismatch with a native binary); other script; module; bad name; unknown port", () => {
+  test("glibc-runner → grun (mismatch with a native binary); other script; bad name; unknown port", () => {
     const runner = candidateOf(proc({ execPath: "/usr/bin/glibc-runner", port: 4200 }), root, new Set([4100]));
-    expect(runner).toMatchObject({ scriptRuntime: "grun", portSource: "pm2_env" });
+    expect(runner).toMatchObject({ scriptRuntime: "grun", portSource: "entry_env" });
     expect(runner.warnings).toEqual(["runtime_script_mismatch", "port_mismatch"]);
     expect(candidateOf(proc({ execPath: "/usr/bin/node" }), root, new Set([4100])).warnings).toEqual(["script_other"]);
-    expect(candidateOf(proc({ module: true, name: "Bad_Name" }), root, new Set()).blockers).toEqual([
-      "pm2_module",
-      "name_invalid",
-    ]);
+    expect(candidateOf(proc({ name: "Bad_Name" }), root, new Set()).blockers).toEqual(["name_invalid"]);
     expect(candidateOf(proc({ cwd: "/tmp", args: ["--port", "4300"], port: 4300 }), root, new Set())).toMatchObject({
       blockers: ["outside_sites_dir"],
-      portSource: "pm2_args",
+      portSource: "entry_args",
     });
     rmSync(join(root, "blog", ".env"));
     expect(candidateOf(proc({}), root, new Set()).warnings).toEqual(["port_unknown"]);

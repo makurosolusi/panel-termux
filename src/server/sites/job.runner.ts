@@ -17,7 +17,7 @@ export { StepError } from "./job.step";
 export type JobRunnerDeps = { monitor?: Pick<Monitor, "noteIntentionalRestart"> };
 
 /** Services locked while any job runs (D28: one global job lock). */
-const LOCKED_SERVICES = new Set(["cloudflared", "pm2", "postgres"]);
+const LOCKED_SERVICES = new Set(["cloudflared", "postgres"]);
 
 const nowIso = () => new Date().toISOString();
 type Current = { id: string; spec: JobSpec; steps: JobStep[]; active: ActiveJob; app: string };
@@ -150,7 +150,7 @@ export function createJobRunner(db: Db, deps: JobRunnerDeps = {}) {
     /** The job running now, or null. */
     active: (): ActiveJob | null => current?.active ?? null,
 
-    /** D28: while a job runs, cloudflared/pm2/postgres and the target's pm2 app are locked. */
+    /** D28: while a job runs, cloudflared/postgres and the target's app are locked. */
     isLocked({ kind, name }: { kind: "service" | "app"; name: string }): boolean {
       if (!current) return false;
       return kind === "service" ? LOCKED_SERVICES.has(name) : name === current.app;

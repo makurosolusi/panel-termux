@@ -1,18 +1,45 @@
-// apps_json_rebuild fix (R&D/07 #7): an apps.json that no longer parses is rebuilt from the panel's own site table.
-// Only managed sites whose `run` and `app` exist get an entry (D5), so pm2 never gets a script that is not there.
+// apps_json_rebuild fix (R&D/07 #7): an apps.json that no longer parses is rebuilt from apps.json.bak when that parses
+// (it also has the adopted and hand-written entries) plus the managed sites of the panel's site table it misses. Only
+// managed sites whose `run` and `app` exist get an entry (D5), so no service gets a program that is not there.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import type { FixChange } from "../../shared/fix.types";
 import { site } from "../db/schema";
 import { panelAppEntry } from "../deploy/run.script";
-import { redactLines } from "../system/log.redact";
+import { parseSiteEntries } from "../system/service.script";
 import { parseApps } from "./apps.file";
 import { type SiteCtx, sitePaths } from "./site.checks";
-import { readBytesOrNull } from "./site.files";
+import { readBytesOrNull, readTextOrNull } from "./site.files";
 
-/** What the rebuild would write: the current bytes, the new list and its plain diff; null = nothing to rebuild. */
-export type AppsRebuild = { path: string; original: Buffer; candidate: Buffer; changes: FixChange[]; names: string[] };
+/** What the rebuild would write: the current bytes, the new list and a preview of it. */
+export type AppsRebuild = {
+  path: string;
+  original: Buffer;
+  candidate: Buffer;
+  changes: FixChange[];
+  names: string[];
+  fromBackup: boolean;
+};
+
+/** Entries of apps.json.bak; null when there is none or it is not valid either. */
+function backupEntries(path: string): Record<string, unknown>[] | null {
+  const text = readTextOrNull(`${path}.bak`);
+  if (text === null) return null;
+  try {
+    parseSiteEntries(text);
+    return parseApps(text);
+  } catch {
+    return null; // no use as a source: rebuilt from the site table
+  }
+}
+
+const listText = (entries: readonly object[]) => `${JSON.stringify(entries, null, 2)}\n`;
+/** Env values are secrets: the preview shows the keys only. */
+const masked = (e: Record<string, unknown>) =>
+  typeof e.env === "object" && e.env !== null
+    ? { ...e, env: Object.fromEntries(Object.keys(e.env).map((k) => [k, "***"])) }
+    : e;
 
 /** The rebuild of apps.json, or null when the file is missing (D3 creates it) or still parses. */
 export function planAppsRebuild(ctx: SiteCtx): AppsRebuild | null {
@@ -26,25 +53,25 @@ export function planAppsRebuild(ctx: SiteCtx): AppsRebuild | null {
   } catch {
     // unparsable: rebuilt below
   }
-  const entries = ctx.db
+  const bak = backupEntries(path);
+  const entries = bak ?? [];
+  const managed = ctx.db
     .select()
     .from(site)
     .where(eq(site.managed, true))
     .all()
-    .filter((s) => existsSync(join(s.dir, "run")) && existsSync(join(s.dir, "app")))
-    .map((s) => panelAppEntry(s.app ?? s.name, s.dir));
-  const lines = JSON.stringify(entries, null, 2).split("\n");
-  // The old file may hold env values of 0.2.x entries: the preview shows them redacted.
-  const old = redactLines(text.replace(/\n$/, "").split("\n")).lines;
-  const changes: FixChange[] = [
-    ...old.map((t, i) => ({ kind: "remove" as const, line: i + 1, text: t })),
-    { kind: "add", afterLine: old.length, lines },
-  ];
+    .filter((s) => existsSync(join(s.dir, "run")) && existsSync(join(s.dir, "app")));
+  for (const s of managed) {
+    const name = s.app ?? s.name;
+    if (!entries.some((e) => e.name === name)) entries.push(panelAppEntry(name, s.dir));
+  }
   return {
     path,
     original,
-    candidate: Buffer.from(`${lines.join("\n")}\n`),
-    changes,
-    names: entries.map((e) => e.name),
+    candidate: Buffer.from(listText(entries)),
+    // The old text is not shown: it does not parse, so its env values cannot be told from the rest.
+    changes: [{ kind: "add", afterLine: 0, lines: listText(entries.map(masked)).trimEnd().split("\n") }],
+    names: entries.map((e) => e.name as string),
+    fromBackup: bak !== null,
   };
 }
