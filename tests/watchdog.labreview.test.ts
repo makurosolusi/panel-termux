@@ -19,7 +19,7 @@ let lab: string;
 beforeEach(() => {
   w = world("labreview");
   lab = join(w.home, "sites-lab3");
-  for (const t of ["awk", "cat", "cut", "dd", "grep", "readlink", "tail", "tee"])
+  for (const t of ["awk", "cat", "cut", "dd", "grep", "tail", "tee"])
     symlinkSync(Bun.which(t) as string, join(w.prefix, "bin", t));
 });
 afterEach(() => w.cleanup());
@@ -38,7 +38,7 @@ function sh(text: string, ...args: string[]) {
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 const isNum = cut("is_num() {", "\nfor t in 0");
-const readers = () => [isNum, cut("tick() (", "cmdline() ("), cut("cmdline() (", "# Lab processes")].join("\n");
+const readers = () => [isNum, cut("tick() (", "cmdline() ("), cut("cmdline() (", "\npid_of() (")].join("\n");
 
 describe("A1 no variable crosses a function", () => {
   const stubs = `NAMES="a"; PASS=0; SERVICES="panel sshd site-lab"; SV="$PWD/sv"; LAB="$PWD"

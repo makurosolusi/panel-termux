@@ -2,21 +2,22 @@
 # Starts runsvdir again after Android killed it (PLAN/11 §7). Run every 15 minutes by termux-job-scheduler.
 # Usage: panel-watchdog [--dry-run]. Exit 0 = nothing to do or repaired, 1 = refused or failed (one line in the log).
 #
+# Install only after every job that starts runsvdir blindly (server-termux `ensure-services`) is removed.
+#
 # It first PLANS for every service, and acts only when nothing objects. Cloudflared is stopped first: if that fails,
-# nothing else is touched. Once anything was stopped, runsvdir is always started, whatever fails after that.
+# nothing else is touched. Once anything was stopped, runsvdir is started even if a later stop fails. Only a /proc that
+# stays unreadable prevents that.
 # When every service still has its runsv, nothing is started ("degraded"): a second runsv per service would respawn
 # every second.
 #   site-*              nothing: their own run script reaps the orphan
 #   sshd                never touched
 #   has `down`          skipped
-#   panel, cloudflared  orphan gets TERM (that pid only, never its group, never KILL): their run scripts have no reap,
-#                       and a second copy would mean a port loop and a second tunnel connector
+#   panel, cloudflared  orphan gets TERM (that pid only, never KILL): else a port loop and a second tunnel connector
 #   postgres            pg_ctl stop -m fast, only with postmaster.pid proof
 #   anything else       a surviving main process means: do not start runsvdir
 #
-# Identity: runsv's supervise/status gives pid + wall-clock start, checked against /proc. A `proc` file ("pid
-# starttime") gives the exact start instead. Services started before `proc` files existed have none: status is enough
-# for them. If the clock was stepped since the start the two disagree, and we refuse rather than guess.
+# Identity: pid + wall-clock start of runsv's supervise/status, checked against /proc; or the exact start tick of a
+# `proc` file ("pid starttime"), which services started before those existed lack. A stepped clock means: refuse.
 TERMUX=/data/data/com.termux/files
 # Inherited paths count only in tests: a stray SVDIR must never point this at another tree.
 if [ "${PANEL_WATCHDOG_TEST:-}" != 1 ]; then
@@ -242,24 +243,24 @@ plan_service() {
       refuse "$n" "unrecorded orphan $o"
       return
     fi
-    [ "$n" = pm2 ] || continue
-    for site in "$HOME"/sites/*/; do # pm2's run script would end and restart these
-      if cwd_is "$o" "$site"; then refuse pm2 "orphan app $o"; return; fi
-    done
+    if [ "$n" = pm2 ] && [ -d "$PROC_ROOT/$o" ]; then # its run script ends every such process, at any depth
+      case "$(readlink "$PROC_ROOT/$o/cwd" || echo unreadable)" in
+        "$HOME"/sites/* | unreadable) refuse pm2 "orphan app $o"; return ;;
+      esac
+    fi
   done
   if [ "$rec_pid" = 0 ] || [ ! -d "$PROC_ROOT/$rec_pid" ]; then say "$n: none, not running"; return; fi
-  if ! read_stat "$rec_pid"; then
-    [ ! -d "$PROC_ROOT/$rec_pid" ] || refuse "$n" "cannot read process $rec_pid"
-    return
-  fi
+  read_stat "$rec_pid" || { refuse "$n" "cannot read process $rec_pid"; return; }
   if [ "$st_state" = Z ]; then say "$n: none, not running"; return; fi
   start=$st_start
   if [ -n "$rec_tick" ]; then same=$([ "$rec_tick" = "$start" ] && echo y); else
     same=$(near "$rec_start" "$(epoch_of "$start")" && echo y)
   fi
   if [ -z "$same" ]; then
-    # Recycled, unless it still resembles the service (clock step): then nobody can tell.
-    if [ "$st_ppid" = 1 ] && { cwd_is "$rec_pid" "$s" || resembles "$n" "$rec_pid"; }; then
+    # Recycled, or the clock was stepped. Nobody can tell when it still resembles the service; what an unknown service
+    # looks like is not known, so there any orphan counts.
+    case "$n" in panel | cloudflared | postgres) known=1 ;; *) known=0 ;; esac
+    if [ "$st_ppid" = 1 ] && { [ $known = 0 ] || cwd_is "$rec_pid" "$s" || resembles "$n" "$rec_pid"; }; then
       refuse "$n" "process $rec_pid has another start time"
     else
       say "$n: none, pid $rec_pid was recycled"
@@ -268,16 +269,15 @@ plan_service() {
   fi
   if [ "$rec_state" != 01 ]; then refuse "$n" "orphan $rec_pid is in a finish script or unknown state"; return; fi
   case "$n" in
-    panel)
-      proven "$n" "$rec_pid" "$start" || { refuse "$n" "orphan $rec_pid is not proven"; return; }
-      T_PANEL="$rec_pid $start"; say "$n: TERM orphan $rec_pid" ;;
-    cloudflared)
-      proven "$n" "$rec_pid" "$start" || { refuse "$n" "orphan $rec_pid is not proven"; return; }
-      T_CLOUDFLARED="$rec_pid $start"; say "$n: TERM orphan $rec_pid" ;;
-    postgres)
-      pg_proven "$rec_pid" "$start" >/dev/null || { refuse "$n" "orphan $rec_pid is not proven"; return; }
-      T_POSTGRES="$rec_pid $start"; say "$n: pg_ctl stop -m fast orphan $rec_pid" ;;
-    *) refuse "$n" "orphan $rec_pid" ;;
+    panel | cloudflared) how=TERM; proven "$n" "$rec_pid" "$start" ;;
+    postgres) how="pg_ctl stop -m fast"; pg_proven "$rec_pid" "$start" >/dev/null ;;
+    *) refuse "$n" "orphan $rec_pid"; return ;;
+  esac || { refuse "$n" "orphan $rec_pid is not proven"; return; }
+  say "$n: $how orphan $rec_pid"
+  case "$n" in
+    panel) T_PANEL="$rec_pid $start" ;;
+    cloudflared) T_CLOUDFLARED="$rec_pid $start" ;;
+    postgres) T_POSTGRES="$rec_pid $start" ;;
   esac
 }
 
@@ -334,11 +334,10 @@ stop_postgres() {
   DID="$DID postgres $1"
 }
 
-# Waits until a runsvdir is visible. In the act phase an unreadable /proc is only a reason to look again.
-wait_runsvdir() {
+# Scans until a runsvdir is visible or, with $1 = quiet, nobody is starting one. False after START_POLLS.
+wait_scan() {
   i=0
-  while :; do
-    scan && [ -n "$RUNSVDIR" ] && return 0
+  until scan && { [ -n "$RUNSVDIR" ] || { [ "$1" = quiet ] && [ -z "$BUSY" ]; }; }; do
     [ $i -lt $START_POLLS ] || return 1
     i=$((i + 1)); sleep 0.5
   done
@@ -387,15 +386,13 @@ trap : HUP INT TERM PIPE
   if [ -n "$T_PANEL" ]; then stop_by_term panel $T_PANEL; fi
   if [ -n "$T_POSTGRES" ]; then stop_postgres $T_POSTGRES; fi
 }
-# A login shell may have started one meanwhile, or be about to.
-scan
-if [ -z "$RUNSVDIR" ] && [ -n "$BUSY" ]; then wait_runsvdir; fi
+AFTER="${DID:+ (stopped orphans:$DID)}${DEGRADED:+, degraded: $DEGRADED}"
+# A login shell may have started one meanwhile, or be about to. Never start one without seeing.
+wait_scan quiet
+[ -z "$SCAN_ERR" ] || fail "$SCAN_ERR$AFTER"
 if [ -z "$RUNSVDIR" ]; then
   setsid service-daemon start </dev/null >/dev/null 2>&1 # its exit code is unreliable; what counts is the process
-  wait_runsvdir || {
-    log "runsvdir NOT started: service-daemon start did not bring it up${DID:+ (stopped:$DID)}${DEGRADED:+; $DEGRADED}"
-    exit 1
-  }
+  wait_scan up || fail "service-daemon start did not bring it up$AFTER"
 fi
-log "runsvdir was dead, now running as $RUNSVDIR${DID:+ (stopped orphans:$DID)}${DEGRADED:+, degraded: $DEGRADED}"
+log "runsvdir was dead, now running as $RUNSVDIR$AFTER"
 [ -z "$DEGRADED" ]

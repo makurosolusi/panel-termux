@@ -5,6 +5,8 @@
 #   setsid nohup sh watchdog-lab.sh --run <path of panel-watchdog> > ~/watchdog-lab.out 2>&1 < /dev/null &
 # After "STOP" the lab's processes are left running on purpose. Look at the output first, then: sh watchdog-lab.sh
 # --cleanup. It ends lab processes only, through lab_kill (and lab_pg_stop for the throwaway postgres).
+# Add `--reaper <PLAN/debate/11-runit-lab2-results.md>` for step 9: a site with the real run, finish and reap of lab 02.
+# It needs watchdog-lab.reaper.sh next to this script.
 # Everything is isolated in ~/sites-lab3: own PREFIX, HOME, SVDIR, logs, pid file and a throwaway postgres cluster
 # without a TCP port. The stand-ins are copies of dash named panel, cloudflared, ... The real server is only read: its
 # pids are recorded first and compared before and after every step; the first difference stops the lab.
@@ -17,7 +19,7 @@ PG=$LAB/usr/var/lib/postgresql
 SERVICES="panel cloudflared postgres sshd site-lab"
 umask 077
 
-NAMES="$SERVICES mine pm2"
+NAMES="$SERVICES mine pm2 site-real"
 is_num() { case "$1" in '' | *[!0-9]* | 0?*) return 1 ;; esac; [ "${#1}" -le 15 ]; }
 for t in 0 1 42 4194304; do is_num "$t" || { echo "is_num is broken: rejects $t" >&2; exit 2; }; done
 for t in '' -1 +1 01 1a a1 '1 2' '*' 0x1 1234567890123456; do
@@ -28,10 +30,14 @@ preflight_android() (
   v=$(/system/bin/getprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs) || v=unreadable
   [ "$v" = false ] || { echo "child process restrictions are not disabled (got '$v'): not running the lab" >&2; exit 2; }
 )
-MODE=
+MODE='' REAPER=''
+if [ "$#:${1:-}:${3:-}" = 4:--run:--reaper ] && [ -f "$4" ]; then REAPER=$4; set -- "$1" "$2"; fi
 case "$#:${1:-}" in 2:--run) [ -f "$2" ] && MODE=run ;; 1:--cleanup) MODE=cleanup ;; esac
-[ -n "$MODE" ] || { echo "usage: sh watchdog-lab.sh --run <panel-watchdog> | --cleanup" >&2; exit 2; }
+[ -n "$MODE" ] || { echo "usage: sh watchdog-lab.sh --run <panel-watchdog> [--reaper <lab 02 results>] | --cleanup" >&2; exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd)
 export PATH=$REAL/bin
+# shellcheck source=/dev/null
+if [ -n "$REAPER" ]; then . "$HERE/watchdog-lab.reaper.sh" || exit 2; fi
 if [ $MODE = run ]; then
   preflight_android || exit 2
   [ ! -e "$LAB" ] || { echo "$LAB exists: run --cleanup, then move it away" >&2; exit 2; }
@@ -63,13 +69,17 @@ name_of() ( # no arguments: they may hold a token
 )
 same() ( [ -n "$2" ] && [ "$(tick "$1")" = "$2" ] ) # pid, tick
 pid_of() ( read -r p 2>/dev/null < "$SV/$1/supervise/pid" && echo "$p" )
-# Lab processes, by command line.
-lab_runsvdir() ( ps -ww -eo pid=,args= | awk -v a="$LAB/usr/bin/runsvdir" -v b="$SV" '$2==a && $3==b{print $1}' )
+# Every process as "pid ppid args". A failing ps must never look like "nothing is running".
+procs() ( p=$(ps -ww -eo pid=,ppid=,args=) && [ -n "$p" ] && echo "$p" || { echo "ps failed" >&2; exit 1; } )
+# Lab processes, by command line. False when ps failed.
+lab_runsvdir() ( l=$(procs) && echo "$l" | awk -v a="$LAB/usr/bin/runsvdir" -v b="$SV" '$3==a && $4==b{print $1}' )
 lab_runsv() ( # of service $1
-  ps -ww -eo pid=,args= | awk -v n="$1" '$2=="runsv" && $3==n && NF==3{print $1}' | while read -r p; do
+  l=$(procs) || exit 1
+  echo "$l" | awk -v n="$1" '$3=="runsv" && $4==n && NF==4{print $1}' | while read -r p; do
     [ "$(readlink "/proc/$p/cwd")" != "$SV/$1" ] || echo "$p"
   done
 )
+lab_apps() ( l=$(procs) && echo "$l" | awk -v a="$LAB/bin/" 'index($3,a)==1 || $3=="./panel"{print $1, $3}' )
 
 # --- the real server ---------------------------------------------------------------------------------------------
 # runsvdir, its runsv, their children, and what pm2 runs. Not the short-lived children of panel, sshd or postgres, and
@@ -82,13 +92,14 @@ healthy() (
   grep -Eq '^[0-9]+ [0-9]+ ([^ ]*/)?runsvdir$' "$1" && grep -Eq '^[0-9]+ [0-9]+ ([^ ]*/)?sshd$' "$1"
 )
 real_now() (
-  ps -ww -eo pid=,ppid=,args= | baseline_pids | while read -r p; do
+  l=$(procs) || exit 1
+  echo "$l" | baseline_pids | while read -r p; do
     case "$(readlink "/proc/$p/cwd")/" in /data/data/com.termux/files/home/sites-lab3/*) continue ;; esac
     t=$(tick "$p") && echo "$p $t $(name_of "$p")"
   done
 )
 baseline() {
-  real_now > "$LAB/real.new"
+  real_now > "$LAB/real.new" || exit 2
   cat "$LAB/real.new" >> "$LAB/real.pids"
   healthy "$LAB/real.new" ||
     { echo "the real server is not healthy (no runsvdir or sshd): not running the lab" >&2; exit 2; }
@@ -176,8 +187,15 @@ ok() { # $1 label, $2... a test
   ok_label=$1; shift
   if "$@"; then PASS=$((PASS + 1)); echo "  ok   $ok_label"; else echo "  FAIL $ok_label"; finish 1; fi
 }
-one_runsvdir() ( [ "$(lab_runsvdir | wc -l)" -eq 1 ] )
-no_runsvdir() ( [ -z "$(lab_runsvdir)" ] )
+one_runsvdir() ( p=$(lab_runsvdir) && is_num "$p" ) # one line
+no_runsvdir() ( p=$(lab_runsvdir) && [ -z "$p" ] )
+pg_answers() ( # at most 10 s: it may still be starting
+  i=0
+  until "$REAL/bin/pg_ctl" -D "$PG" status -s; do
+    [ $i -lt 10 ] || exit 1
+    i=$((i + 1)); sleep 1
+  done
+)
 # Each named service has a runsv and a live main process. At most 20 s.
 up() (
   for n in "$@"; do
@@ -199,9 +217,9 @@ kill_each() (
 # Ends the lab runsvdir, and the runsv of every named service.
 fell() (
   rc=0
-  lab_runsvdir > "$LAB/pids"; kill_each "$LAB/usr/bin/runsvdir $SV " < "$LAB/pids" || rc=1
+  lab_runsvdir > "$LAB/pids" && kill_each "$LAB/usr/bin/runsvdir $SV " < "$LAB/pids" || rc=1
   for n in "$@"; do
-    lab_runsv "$n" > "$LAB/pids"; kill_each "runsv $n " < "$LAB/pids" || rc=1
+    lab_runsv "$n" > "$LAB/pids" && kill_each "runsv $n " < "$LAB/pids" || rc=1
   done
   sleep 1
   exit $rc
@@ -226,14 +244,14 @@ clean_lab() (
   # shellcheck disable=SC2086
   fell $NAMES
   if [ -f "$PM" ]; then lab_pg_stop; fi
-  ps -ww -eo pid=,args= | awk -v a="$LAB/bin/" 'index($2,a)==1 || $2=="./panel"{print $1, $2}' > "$LAB/left"
+  lab_apps > "$LAB/left"
   while read -r p arg; do
     case "$(readlink "/proc/$p/cwd")/" in "$LAB"/*) ;; *) continue ;; esac # the real ./panel
     lab_kill "$p" "$(tick "$p")" "$arg"
   done < "$LAB/left"
   sleep 2
   echo "leftover lab processes:"
-  ps -ww -eo pid=,ppid=,args= | awk -v l="$LAB" -v me="$$" 'index($0,l) && $1!=me && $3!="awk" && $2!=me'
+  l=$(procs) && echo "$l" | awk -v l="$LAB" -v me="$$" 'index($0,l) && $1!=me && $3!="awk" && $2!=me'
 )
 finish() { # exit code
   trap '' INT TERM HUP PIPE
@@ -252,7 +270,7 @@ step() { echo "== $1"; check_real "before"; }
 if [ $MODE = cleanup ]; then
   trap '' PIPE
   # A real process may have a new pid since: add today's to the list that is refused. Health is not required here.
-  real_now >> "$LAB/real.pids"
+  real_now >> "$LAB/real.pids" || { echo "ps failed: nothing done" >&2; exit 2; }
   clean_lab
   exit 0
 fi
@@ -326,7 +344,7 @@ ok "one runsvdir" one_runsvdir
 for n in panel postgres cloudflared; do ok "$n: orphan ended" ended "$n"; done
 for n in sshd site-lab; do ok "$n: orphan untouched" kept "$n"; done
 ok "services up" up $SERVICES
-ok "postgres answers" "$REAL/bin/pg_ctl" -D "$PG" status -s
+ok "postgres answers" pg_answers
 ok "logged" log_has 'stopped orphans: cloudflared [0-9]* panel [0-9]* postgres [0-9]*'
 check_real "after"
 
@@ -351,4 +369,6 @@ remember; fell $SERVICES || finish 1
 pid_of site-lab > "$LAB/usr/var/run/service-daemon.pid"
 wd; ok "one runsvdir" one_runsvdir; ok "services up" up $SERVICES; ok "site untouched" kept site-lab
 check_real "after"
+
+if [ -n "$REAPER" ]; then reaper_step; fi
 finish 0

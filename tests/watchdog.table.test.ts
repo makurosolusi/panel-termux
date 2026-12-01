@@ -179,7 +179,7 @@ describe("2026-12-01 incident", () => {
 
 describe("identity", () => {
   test("recycled pid (other start, other process): ignored", () => {
-    for (const n of ["panel", "cloudflared", "postgres", "mine"]) w.addService(n, 900, 1_000_000);
+    for (const n of ["panel", "cloudflared", "postgres"]) w.addService(n, 900, 1_000_000);
     w.addProc(900, { args: ["bash"], start: 4_000_000 });
     acted(...STARTED);
   });

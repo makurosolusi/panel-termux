@@ -145,10 +145,18 @@ describe("failures", () => {
     w.stub("pg_ctl", "exit 0");
     degraded("postgres: 12471 is still running", "kill 2387", "kill 12025");
   });
-  test("/proc becomes unreadable after a stop: runsvdir is started all the same", () => {
+  test("C4 /proc stays unreadable after a stop: fail closed, the log says what was stopped", () => {
     w.cloudflared();
     w.stub("kill", `${w.rec("kill")}\n${w.bye("2387")}; echo x > "$PROC_ROOT/1/stat"`);
-    expect(w.run().code).toBe(1);
+    notStarted("/1 (stopped orphans: cloudflared 2387)");
+    expect(w.acts()).toEqual(["kill 2387"]);
+  });
+  test("C4 /proc is unreadable for a moment after a stop: looked at again, then started", () => {
+    w.cloudflared();
+    const ok = readFileSync(join(w.proc, "1/stat"), "utf8").trim();
+    w.stub("kill", `${w.rec("kill")}\n${w.bye("2387")}; echo x > "$PROC_ROOT/1/stat"`);
+    w.stub("sleep", `echo '${ok}' > "$PROC_ROOT/1/stat"`);
+    expect(w.run().code).toBe(0);
     expect(w.acts()).toEqual(["kill 2387", "service-daemon"]);
   });
   test("TERM to the watchdog itself after a stop: runsvdir is started all the same, with default signals", () => {

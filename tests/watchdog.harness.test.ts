@@ -20,7 +20,7 @@ const SH = existsSync("/bin/dash") ? "/bin/dash" : existsSync("/usr/bin/dash") ?
 /** Start tick of /proc/self, so "now" in the fake /proc. */
 const SELF_TICK = 5_000_000;
 /** Real tools the script may use; everything else must be a stub. */
-const REAL_TOOLS = ["date", "mkdir", "mv", "od", "rm", "tr", "wc"];
+const REAL_TOOLS = ["date", "mkdir", "mv", "od", "readlink", "rm", "tr", "wc"];
 
 export type Proc = {
   args: string[];
