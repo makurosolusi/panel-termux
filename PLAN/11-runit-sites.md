@@ -1,6 +1,6 @@
 # PLAN 11: sites under runit, pm2 removed (revision 2)
 
-By `wkr-runit-plan-01`, 2026-12-01. I read code and lab files only: nothing was run and the phone was not touched. Paths are relative to the repo. `lab/` = the scratchpad lab folder.
+By `wkr-runit-plan-01`, 2026-12-01. I read code and lab files only: nothing was run and the phone was not touched. Paths are relative to the repo. `lab/` = the raw lab output folder (not in the repo).
 
 ## Summary
 
@@ -11,14 +11,14 @@ By `wkr-runit-plan-01`, 2026-12-01. I read code and lab files only: nothing was 
 5. Guard: no `site-*` starts while `$SVDIR/pm2` exists without `down`. The generated `run`, the adapter, boot and init all enforce it.
 6. POCO's two apps move once, with a script that has backup, verification and rollback (§6).
 7. **A stranger upgrading from ≤ 0.6.x:** `panel init` sees pm2, stops before any change with exit 3 and instructions, and their sites and old panel keep running.
-8. The lab stopped early. The `run` design (process group + pid/start-time orphan check) has **never run successfully**. Gates L1–L12 come before any code that depends on them.
+8. Lab 02 (2026-12-01) proved the `run` design (own process group via `setsid`, pid/start-time orphan check) in an isolated SVDIR for gates A-F, then **stopped in gate G (watchdog) after an incident**: the real sshd was killed by mistake (§3.5). The watchdog is untested.
 9. Android SIGKILLed runsvdir **and** runsv. The design assumes any of them can die, at any time, alone or together.
-10. Order: after `feature/require-child-process-setting` (mandatory Android setting). server-termux must be changed before POCO moves.
+10. Order: the Android setting branch (`feature/require-child-process-setting`) is now merged to local main. server-termux must be changed before POCO moves.
 
 ## 1. Cause
 
 - **Reported incident:** runit said `pm2: run`, but that pm2-runtime had attached to another daemon's `rpc.sock` and supervised nothing. Both panel guards still passed (`pm2.termux.ts:124-126`, `system.select.ts:18-22`). Runit per site removes the shared daemon and the socket.
-- **Second cause, separate:** something SIGKILLs runsvdir, runsv and sshd in waves (`lab/runit-lab.md`, Incident). Android phantom-process trimming is the candidate, **unproven**: wave 3 happened at 29 processes. Runit does not prevent it. The mandatory setting check, per-site orphan recovery and the watchdog (§7) address it.
+- **Second cause, separate:** something SIGKILLs runsvdir, runsv and sshd in waves (`PLAN/debate/11-runit-lab1-results.md`, Incident). Android phantom-process trimming is the candidate, **unproven**: wave 3 happened at 29 processes. Runit does not prevent it. The mandatory setting check, per-site orphan recovery and the watchdog (§7) address it.
 
 ## 2. Decisions
 
@@ -58,27 +58,58 @@ Update = `writeAtomic` only when bytes differ. Remove = `down`, force-stop, `sv 
 
 ### 3.3 Templates
 
-`run` (`<...>` = `sq()` output, P = prefix):
+**chpst is not used.** Root cause (lab 02, gate A): Termux `chpst` ignores the directory of its program and searches only the basename in `PATH`. `chpst /nonexistent/dir/sh` ran dash, and `PATH=/system/bin chpst $P/bin/sh` ran `/system/bin/sh`. It is also unsafe: it silently runs another program of the same name. Not the shebang, cwd, `-P` or `LD_PRELOAD`. `setsid` replaces it.
+
+`run` (`<...>` = `sq()` output, P = prefix). The lab-proven lines are those without a marker. **UNTESTED** lines (pm2 guard, env export) were not in the lab `run`:
 
 ```sh
 #!P/bin/sh
 # panel-termux:site v1 (generated from apps.json, do not edit)
 exec 2>&1
+# UNTESTED: pm2 guard
 if [ -d <svdir/pm2> ] && [ ! -e <svdir/pm2/down> ]; then
   echo "panel: pm2 is still installed here, refusing to start a second copy"; exit 1
 fi
 export HOME=<home> PATH=<P/bin>
 P/bin/sh ./reap <cwd> || exit 1
 read -r s < /proc/$$/stat; s=${s##*) }; set -- $s; shift 19
-echo "$$ $1" > proc.new && mv proc.new proc
+echo "$$ $1" > proc.new && mv proc.new proc || exit 1
 cd <cwd> || exit 1
-export KEY=<value>
-exec P/bin/chpst -P <argv...>      # gate L3: setsid if chpst cannot be made to work
+export KEY=<value>                 # UNTESTED: env values and quoting
+exec P/bin/setsid <argv...>
 ```
 
-`finish` = the lab's polling version (`lab/runit-lab.md`, "finish": 1 2 4 8 16 30 s, reset after a run over 60 s, gives up its wait on `want down`), plus, before its `$2 = 15` line: run `reap` so children of a dead leader go too, and increment `exits`. A static `sleep` is **not** allowed here: it made `sv down` time out after 10.5 s (L4).
+`setsid` does not fork here (runsv's child is not a group leader), so the app keeps the pid and becomes group leader (pgrp = sid = pid, ppid = runsv). Tested with native, php, a relative script and grun. Not tested: `run` as group leader.
 
-`reap` = the lab's `killown.sh`. Kill-target rules, all required:
+`finish` (lab-proven; back-off 1 2 4 8 16 30 s, reset after a run over 60 s):
+
+```sh
+#!P/bin/sh
+exec 2>&1
+export PATH=<P/bin>
+sh ./reap <cwd>
+wantdown() { case "$(cat supervise/stat 2>/dev/null)" in *"want down"*) return 0 ;; esac; return 1; }
+# force-stop ends with KILL, so the signal alone is not enough: check want down first
+if [ "$2" = 15 ] || wantdown; then rm -f backoff; exit 0; fi
+x=0; [ -f exits ] && read -r x < exits
+case "$x" in ''|*[!0-9]*) x=0 ;; esac
+echo $((x + 1)) > exits.new && mv exits.new exits
+now=$(date +%s); last=0; n=0
+[ -f backoff ] && read -r last n < backoff
+case "$last$n" in *[!0-9]*|'') last=0; n=0 ;; esac
+[ $((now - last)) -gt 60 ] && n=0
+d=1; i=0; while [ $i -lt $n ]; do d=$((d * 2)); i=$((i + 1)); done
+[ $d -gt 30 ] && d=30
+n=$((n + 1)); [ $n -gt 6 ] && n=6
+echo "$((now + d)) $n" > backoff
+echo "exit $1 signal $2, restarting in ${d}s"
+i=0
+while [ $i -lt $d ]; do wantdown && exit 0; sleep 1; i=$((i + 1)); done
+```
+
+The old `finish` counted a requested force-stop (signal 9) as a crash; checking `want down` first fixed it (d1). A static `sleep` is **not** allowed: it made `sv down` time out after 10.5 s (L4).
+
+`reap` = lab 02's script, copied verbatim from `PLAN/debate/11-runit-lab2-results.md` (it finds group members with one `ls -ld /proc/[0-9]*/cwd`). Kill-target rules, all required:
 
 - Only the pid in our own `proc` file, and only with the same start time. A recycled pid → exit without killing.
 - `kill -- -pid` only when that process is its own group leader (`pgrp == pid`). Lab services inherited runsvdir's group (pgid 7209 in `lab/t6.out`), so killing by inherited group would hit runsvdir.
@@ -88,24 +119,37 @@ exec P/bin/chpst -P <argv...>      # gate L3: setsid if chpst cannot be made to 
 
 `log/run`: `exec svlogd -tt <log dir>` with an absolute path. It must not rely on `LOGDIR`, which a non-login start lacks.
 
+Read-only finding: the glibc runner (grun) passes `$@` unquoted, so arguments with spaces may break.
+
 ### 3.4 Lab results as gates
 
 | # | Question | Result | Gate |
 |---|---|---|---|
-| L1 | Orphan app after `kill -9 runsv` is reaped and the site returns | **PARTIAL.** Old cwd+ppid version worked: `t2` (normal app), `t3c` (TERM-ignoring app, after one failure in `t3b`). The pid+start-time version in §3.3 is **UNTESTED**. `t1` "32 ms" is a false positive | Must pass before W2 |
-| L2 | Orphan svlogd releases its lock | **PARTIAL.** In `t2` the old svlogd was gone and a new one ran. Evidence in `t6` is void | Must pass |
-| L3 | `chpst -P` own group, grun keeps the pid | **FAILED / UNKNOWN.** chpst exists, but every start died with `unable to run: ./app.sh: file does not exist`. Cause not found. grun untested | Must pass with chpst or setsid |
-| L4 | Back-off in `finish` | **PASS for polling** (`t3b`: 1.5 2.5 4.6 8.8 s; `sv down` in back-off 1.3 s, rc 0). **FAIL for static sleep** (10.5 s timeout). Fixed 5 s finish untested and dropped | Done; re-run with `reap` added |
-| L5 | Group kill syntax | **PASS** for dash `kill -s TERM -- -PID` and `P/bin/kill`, on a group made by `setsid`, not by chpst | Re-run with L3 |
+Results from lab 02 (`PLAN/debate/11-runit-lab2-results.md`, isolated SVDIR) unless marked lab 01. Raw files are named in brackets there.
+
+| # | Question | Result | Gate |
+|---|---|---|---|
+| L1 | Orphan app after `kill -9 runsv` is reaped and the site returns | **PASS** (c). 19 bad/recycled/corrupt `proc` cases signalled nothing; the "negative" case is **void** (printf failed, empty file) and the "real group" cases had no site-cwd member except victims in other groups. Exact pid in an inherited group: only that pid died. Leader gone: cwd members and a TERM-ignoring one reaped, 5.4 s, rc 0. Supervised `kill -9 runsv` (php, TERM-ignoring, forked): one copy afterwards. In c1 case 4, `finish` had already reaped 75 ms earlier, so `run` did not face it; c3 covers it | Closed; risks in §4 |
+| L2 | Orphan svlogd releases its lock | **PASS** (c1): old svlogd gone, new one running | Closed |
+| L3 | Own group, app keeps the pid | **PASS with setsid** (b); chpst root cause in §3.3. `chpst -P` also keeps the pid, for a PATH name only. grun ends in `ld.so .../glibc/bin/sleep`, same pid | Closed. `$@` unquoted in grun: read only |
+| L4 | Back-off in `finish` | **PASS** (d): gaps 1.2 2.2 4.3 8.4 s, exits=5. Stop in back-off: rc 0 in 0.45 and 0.87 s, no later start. **FAIL for static sleep** (lab 01, 10.5 s timeout) | Closed |
+| L5 | Group kill syntax | **PASS** for dash `kill -s TERM -- -PID` on a `setsid` group (lab 01, and used by `reap`) | Closed |
 | L6 | Parking `$SVDIR/pm2` ends its runsv | **UNTESTED** | §6 does not depend on it |
-| L7 | `force-stop` kills; status byte 17 | **PASS** both (`u`/`d`). **But force-stop returns rc 111 after a successful kill** | Adapter judges by state (§4) |
-| L8 | App blocked on a log pipe without reader | **UNTESTED** | Must be measured |
-| L9 | Watchdog branches (orphans, postgres) | **UNTESTED**: `tests4`/`tests5` never ran. It was only used as a runsvdir starter | §7 |
-| L10 | runsvdir killed, runsv alive | **PARTIAL.** New runsvdir kept the old runsv and app pid (`t2` T5). Duplicate attempts cost 3 ticks per 20 s (`t3c` T9). **"runsv survives" must not be relied on**: they were SIGKILLed too | Design treats both as mortal |
-| L11 | Crash loop without `finish` | 8 starts in 10 s (`t3` T6) | `finish` is mandatory |
+| L7 | `force-stop` kills; status byte 17 | **PASS** (d): TERM-ignoring app, `force-stop -w 3` rc 111 at 3.8 s with state "finish, want down" at that moment, "down" 1 s later, byte 17 = d, exits not counted. TERM-ignoring child: rc 0 in 5.1 s, nothing left | Adapter polls the state (§4) |
+| L8 | App blocked on a log pipe without reader | **PASS (measured)** (e): svlogd killed, runsv restarts it, app pid kept, no gap in numbered lines. svlogd held down, runsv alive: the app **BLOCKS** in `pipe_write` (stuck over 6 s), resumes when svlogd returns, no line lost in that run; force-stop of the blocked app 0.43 s. runsv + svlogd killed together: the sh writer died at its next write (consistent with SIGPIPE), new copy about 4.5 s later. e2/E2 are **void** as a stall test (lines too small). Apps that ignore SIGPIPE: untested | Closed; risk in §4 |
+| L9 | Watchdog branches (orphans, postgres) | **UNTESTED** except: cold start OK, lock free afterwards, alive = no action, `flock -n supervise/lock` sees a live runsv (rc 1). Two watchdogs at once after **only** runsvdir died: one runsvdir, app and runsv kept (the intended both-dead case did not happen). Unknown orphan, down, sshd, panel and the postgres branch never ran; no cluster was created (g1) | §7 |
+| L10 | runsvdir killed, runsv alive | **PARTIAL.** Lab 01: new runsvdir kept the old runsv and app pid. **Do not rely on "runsv survives"**: they were SIGKILLed too. See L13 | Design treats both as mortal |
+| L11 | Crash loop without `finish` | 8 starts in 10 s (lab 01) | `finish` is mandatory |
 | L12 | Whole-tree kill and recovery with the Android setting on | **UNTESTED.** Services recovered 08:10, about 40 processes, 20 min soak running (coordinator) | Soak result before POCO moves |
+| L13 | runsvdir + runsv killed together | **PASS** (f): app became a ppid-1 orphan. New runsvdir: php back in 0.32 s, with svlogd also killed 0.31 s, TERM-ignoring child 4.9 s, TERM-ignoring app 5.2 s. One copy each, stable 4 s later. Lab runsvdir started by hand, **not** by the watchdog | Closed |
 
 Lab reruns use an isolated SVDIR, fewer forks, one test at a time, only after the soak passed.
+
+### 3.5 Incident and rule for kill tests
+
+During gate G, `kill -9 12309 26512` killed the lab runsvdir (intended) and the **real sshd listener** (not intended; the target was lab runsv 12332). Cause: in `killboth` the target sat in the global `r`, and `own()` loops `for r in $REALPIDS`, which overwrote `r` with the last real pid after the right pid was checked. No last check ran, and the wrong target, printed before the kill, was not read. Effect: runsv restarted sshd (new pid 12392, listening about 60 ms later); established sessions survived; a fresh login worked about 30 s later; all other real pids kept their pid. The post-test real check caught it and testing stopped. This was not an Android kill and **must not count against the soak**.
+
+**Rule:** no kill test on the phone without a script reviewed by another worker, and one kill function that uses `local` variables and, directly before each signal, rechecks pid, start time and the lab's cwd/cmdline against the real list.
 
 ## 4. Operations mapping
 
@@ -122,7 +166,15 @@ Lab reruns use an isolated SVDIR, fewer forks, one test at a time, only after th
 | memory | `VmRSS` of `/proc/<pid>/status`; CPU null as today |
 | restarts | `exits` |
 
-- `runit.termux.ts:167` throws on any non-zero `sv`. For force-stop and force-restart, re-read the state and throw only when it is wrong (L7). `SuperviseState` gains `wantUp` from byte 17.
+- `runit.termux.ts:167` throws on any non-zero `sv`. For force-stop and force-restart, **poll** the state for a few seconds and throw only when it is still wrong: right after rc 111 the state can still be "finish, want down" and "down" came 1 s later (L7). A single re-read is not enough. `SuperviseState` gains `wantUp` from byte 17.
+- **Residual risks of the tested templates** (all open):
+  - A child that changed its cwd survives when the leader is dead (a `sleep` needed manual cleanup).
+  - Two `run` shells could both start an app in the window between `kill -9 runsv` and the orphaned `run` reaching its exec. Not tested, not closed.
+  - A site with `down` whose supervisors died keeps its orphan serving: nothing runs `run`, so nothing reaps (Start reaps; Stop on a fresh runsv does not). Reasoned, not tested.
+  - An orphaned `finish` may overlap a new `run` and read the new `proc`. Reasoned, not tested.
+  - grun passes `$@` unquoted: arguments with spaces may break (read only).
+  - With svlogd held down and runsv alive, the app blocks in a pipe write until svlogd returns (L8).
+  - Env values, quoting and the pm2 guard are not in the tested `run`.
 - Status: `run` → online; `finish` or down + want up → launching; down + want down → stopped; runsv gone → unknown + existing `service_unsupervised`; no folder → not_deployed. `errored` is dropped: `app_crash_loop` is the signal.
 - Control on an unsupervised site is a 409. It never pretends to have worked.
 - `waitHealthy` is unchanged (`health.check.ts:45-114`). A counter that drops is already a reset (`monitor.state.ts:39`).
@@ -157,12 +209,14 @@ Preconditions: soak passed, Android setting on, server-termux merged, gates clos
 
 ## 7. Android limits and watchdog
 
-**Setting:** `getprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs` = `false` means the restriction is disabled. The other branch makes this a mandatory UI check with problem, doctor and init rows. This plan adds **no** process-count estimate and only reuses that check: it is a precondition of §6 and of moving any site. Cost for information: 2 extra processes per site (about 0.1 MB PSS in `lab/baseline.txt`), minus pm2-runtime and logrotate (about 28 MB PSS each).
+**The cause of the kill waves is unproven.** Phantom-process trimming is only a candidate.
+
+**Setting:** `getprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs` = `false` means the restriction is disabled. The Android setting branch (now merged to local main) makes this a mandatory UI check with problem, doctor and init rows. This plan adds **no** process-count estimate and only reuses that check: it is a precondition of §6 and of moving any site. Cost for information: 2 extra processes per site (about 0.1 MB PSS in `lab/baseline.txt`), minus pm2-runtime and logrotate (about 28 MB PSS each).
 
 **Watchdog: still needed**, and not finished. Two findings about the lab script:
 
 - As written it refuses to start runsvdir when a non-site orphan exists. In the real incident panel, cloudflared, postgres and sshd were all orphans, so it would have done nothing.
-- A plain start instead gives port loops for panel and postgres and a **second cloudflared connector** (`lab/runit-lab.md`, Rollback).
+- A plain start instead gives port loops for panel and postgres and a **second cloudflared connector** (`PLAN/debate/11-runit-lab1-results.md`, Rollback).
 
 Safe handling (**design only, untested, gate L9**), under `flock`, only when no runsvdir for this SVDIR is alive:
 
@@ -177,6 +231,7 @@ Safe handling (**design only, untested, gate L9**), under `flock`, only when no 
 
 - Runs from `termux-job-scheduler` every 15 min (installed by `init.boot.ts`, replacing server-termux's `ensure-services`, which starts runsvdir blindly).
 - It writes a last-run stamp. The panel shows "last supervisor repair", and a repair is a problem notice, so kills are not hidden.
+- **Decision logic is tested first off-phone**, with a fake `/proc` root (§9), before any phone run. Phone kill tests follow the §3.5 rule.
 - It ships in this release only if L9 passes. Otherwise the 0.6.3 reboot advice stays (`doctor.checks.services.ts:26-30`) and runsvdir death remains unrepaired.
 
 ## 8. What happens to each pm2 touchpoint
@@ -208,11 +263,11 @@ Safe handling (**design only, untested, gate L9**), under `flock`, only when no 
 
 ## 10. Waves
 
-Prerequisite: `feature/require-child-process-setting` merged and this branch rebased on it. It owns overlapping files (system, integration, Setup card, problems, doctor, init). All files ≤ 500 lines / 20,000 chars; new ones ≤ 300.
+Prerequisite: `feature/require-child-process-setting` is merged to local main; rebase this branch on it. It owns overlapping files (system, integration, Setup card, problems, doctor, init). All files ≤ 500 lines / 20,000 chars; new ones ≤ 300.
 
 | Wave | Worker | Files | Size |
 |---|---|---|---|
-| **G0** | `wkr-runit-lab-02` | Lab only: L1, L2, L3, L5, L8, then L9, L12. Templates frozen from the result | – |
+| **G0** | `wkr-runit-lab-02` | Lab only. L1-L5, L7, L8, L13 closed in lab 02 (templates in §3.3 frozen, except untested parts). Left: watchdog L9 (decision logic off-phone with a fake `/proc` first; phone kill tests only under §3.5), the untested pm2 guard/env lines and the §4 residual risks, L12 | – |
 | **W0** | `wkr-runit-contract-01` | Codemod rename (72 files, pure commit), then `system.types.ts`, `shared/*.types.ts` | M |
 | **W1** | `wkr-runit-adapter-02` | New `service.script.ts`, `service.dir.ts`, `apps.runit.ts`, `app.port.ts`; `runit.termux.ts`, `system.select.ts`, `init.runit.ts`; tests | L |
 | | `wkr-runit-fake-03` | Fakes, `scripts/demo-seed*`, `adapter-probe.ts`; tests | M |
@@ -230,7 +285,8 @@ W2 lands in this order: cli-06 (drops imports of deleted files), then sites-04. 
 
 | Risk | Mitigation |
 |---|---|
-| The `run` design does not work on Android (L3 failed once) | G0 before W1. Fallback: `setsid`, else no group kill and the tested cwd+ppid reaper |
+| `run` design: proven in the lab for A-F; pm2 guard, env and the §4 residual risks are not | G0 closes the rest before W1 |
+| A kill test hits a real process (sshd incident, §3.5) | Reviewed script, one kill function with local variables and a last check |
 | Kills continue even with the setting on (cause unproven) | Soak gate, watchdog, orphan-safe `run`. If L12 fails, stop: runit alone does not solve it |
 | Wrong process killed | §3.3 rules and tests. postgres never KILLed, sshd never touched |
 | Two supervisors | Guard in `run` itself, §6 order, server-termux first |
@@ -249,7 +305,7 @@ W2 lands in this order: cli-06 (drops imports of deleted files), then sites-04. 
 
 ## 13. Verified versus assumed
 
-- **Read:** every cited code line and lab output file. L results follow `lab/runit-lab.md`; where raw outputs looked better than its caveats, the caveats win.
-- **From the coordinator, not checked by me:** the owner's quote, the `getprop` name and meaning, the 08:10 recovery, about 40 processes, the soak, the content of the other branch.
+- **Read:** every cited code line and lab output file. L results follow `PLAN/debate/11-runit-lab1-results.md` (lab 01) and `PLAN/debate/11-runit-lab2-results.md` (lab 02, merged 2026-12-01); where raw outputs looked better than the caveats, the caveats win.
+- **From the coordinator, not checked by me:** the owner's quote, the `getprop` name and meaning, the 08:10 recovery, about 40 processes, the soak, the content of the Android setting branch.
 - **Documentation only:** [sv(8)](https://smarden.org/runit/sv.8), [runsv(8)](https://smarden.org/runit/runsv.8).
 - **Not verified:** everything marked UNTESTED or PARTIAL, and all of §7's watchdog table. Web and i18n files were inventoried by search, not read line by line.
