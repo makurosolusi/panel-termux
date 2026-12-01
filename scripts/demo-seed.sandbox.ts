@@ -3,6 +3,7 @@
 import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { panelAppEntry, runScriptText } from "../src/server/deploy/run.script";
+import { demoEntries } from "../src/server/system/apps.fake";
 import { FAKE_S3_DIR } from "../src/server/system/external.fake";
 import type { FakeIntegration } from "../src/server/system/fake.integration";
 import { FAKE_HOME_DIR, FAKE_SCENARIO_FILE, FAKE_TUNNEL_ID } from "../src/server/system/system.fake";
@@ -26,7 +27,7 @@ const PREV_BINARY_BYTES = 18_250_000;
 const ELF_HEADER_BYTES = 64;
 
 // Ingress of the demo phone: the 3 sites, adminneo (php, not adoptable), demo-api (adoptable: binary, no site),
-// old.contoh.test → kasir-lama (errored), so its failing domain is held behind the app problem.
+// old.contoh.test → kasir-lama (crash loop), whose domain answers 502.
 const CONFIG_YML = `tunnel: ${FAKE_TUNNEL_ID}
 credentials-file: /fake/.cloudflared/${FAKE_TUNNEL_ID}.json
 
@@ -73,8 +74,7 @@ export const demoHome = (dataDir: string) => {
 };
 
 /**
- * Wipes and rewrites the fake HOME (site files, apps.json, config.yml, scenario incl. the Persiapan `integration`
- * the fake writes ecosystem.config.js + pm2 run script for on first start); returns the live binary path.
+ * Wipes and rewrites the fake HOME (site files, apps.json, config.yml, scenario incl. the Setup `integration`); returns the live binary path.
  */
 export function writeDemoHome(
   dataDir: string,
@@ -87,15 +87,17 @@ export function writeDemoHome(
     mkdirSync(h.site(name), { recursive: true });
     writeFileSync(join(h.site(name), ".env"), `PORT=${port}\nTZ=Asia/Jakarta\n`, { mode: 0o600 });
   }
-  // toko-kopi: deployed twice (live + previous, so rollback works), started by pm2 from apps.json.
+  // toko-kopi: deployed twice (live + previous, so rollback works), started from apps.json.
   const toko = h.site("toko-kopi");
   writeElf(join(toko, "app"), DEMO_BINARY_BYTES);
   writeElf(join(toko, "app.prev"), PREV_BINARY_BYTES);
-  // demo-api: a binary under ~/sites run by a hand-written pm2 entry, no site yet → adoption candidate.
+  // demo-api: a binary under ~/sites run by a hand-written entry, no site yet → adoption candidate.
   for (const dir of [toko, h.site("demo-api")])
     writeFileSync(join(dir, "run"), runScriptText("native"), { mode: 0o755 });
   writeElf(join(h.site("demo-api"), "app"), DEMO_BINARY_BYTES);
-  writeFileSync(join(h.sites, "apps.json"), `${JSON.stringify([panelAppEntry("toko-kopi", toko)], null, 2)}\n`);
+  const apps = [...demoEntries(h.home), panelAppEntry("toko-kopi", toko)];
+  const appsText = integration === "broken_apps" ? "[\n" : `${JSON.stringify(apps, null, 2)}\n`;
+  writeFileSync(join(h.sites, "apps.json"), appsText, { mode: 0o600 });
   mkdirSync(join(h.home, ".cloudflared"), { recursive: true });
   writeFileSync(join(h.home, ".cloudflared", "config.yml"), CONFIG_YML);
   const scenario = { battery: DEMO_BATTERY, databases: DEMO_DATABASES, integration };

@@ -54,21 +54,16 @@ export const idProblem: ProblemCopy = {
     child_process_restrictions: {
       title: () => "Android diatur untuk mematikan proses latar belakang",
       detail: () =>
-        "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa menghentikan sshd, pm2, dan runit kapan saja. Nyalakan (langkah: Situs → Persiapan), lalu tekan Periksa lagi.",
+        "Opsi pengembang → Disable child process restrictions belum menyala, jadi Android bisa menghentikan sshd, runit, dan situs kapan saja. Nyalakan (langkah: Situs → Persiapan), lalu tekan Periksa lagi.",
     },
-    pm2_unavailable: {
-      title: () => "pm2 tidak berjalan",
-      detail: () => "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti.",
-    },
-    app_errored: {
-      title: (target: string) => `Aplikasi ${target} bermasalah`,
-      detail: (_target: string, params: ProblemParams) =>
-        `pm2 berhenti mencoba setelah ${n0(params.restarts)}× gagal. Lihat log stderr.`,
+    apps_unavailable: {
+      title: () => "Status situs tidak bisa dibaca",
+      detail: () => "Panel tidak bisa membaca layanan situs, jadi tidak tahu apakah situs berjalan.",
     },
     app_crash_loop: {
       title: (target: string) => `Aplikasi ${target} terus dimulai ulang`,
       detail: (_target: string, params: ProblemParams) =>
-        `${n0(params.restarts10m)}× dalam 10 mnt terakhir. Lihat log stderr.`,
+        `${n0(params.restarts10m)}× dalam 10 mnt terakhir. Lihat log aplikasi.`,
     },
     domain_unreachable: { title: (target: string) => `${target} tidak bisa dijangkau`, detail: domainReason },
     domain_http_error: {

@@ -5,10 +5,8 @@ import { join } from "node:path";
 import { resolveArgv, runTermux, TermuxExecError } from "@/server/exec/termux.exec";
 import { createTarArchive } from "@/server/system/archive.tar";
 import { httpStatus } from "@/server/system/net.termux";
-import { createTermuxPm2 } from "@/server/system/pm2.termux";
 import { createTermuxPostgres } from "@/server/system/postgres.termux";
 import { createTermuxRunit } from "@/server/system/runit.termux";
-import { AppsUnavailableError } from "@/server/system/system.types";
 
 const prefix = mkdtempSync(join(tmpdir(), "panel-prefix-"));
 const bin = join(prefix, "bin");
@@ -77,57 +75,6 @@ describe("termux adapters with fake tools", () => {
   const spy = (name: string, body = "") => write(name, `#!/bin/sh\necho "${name} $*" >> "${calls}"\n${body}\n`);
   const called = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "");
   const reset = () => rmSync(calls, { force: true });
-
-  describe("pm2 guard (B14)", () => {
-    const home = join(prefix, "pm2home");
-    mkdirSync(home, { recursive: true });
-    const jlist = JSON.stringify([{ name: "a", pid: 9, monit: {}, pm2_env: { status: "online", pm_cwd: "/s/a" } }]);
-    beforeAll(() => spy("pm2", `echo '${jlist}'`));
-
-    const reasonOf = (p: Promise<unknown>) =>
-      p.then(
-        () => "resolved",
-        (e) => (e instanceof AppsUnavailableError ? e.reason : String(e)),
-      );
-
-    test("runit pm2 down → service_down for every method, CLI never spawned", async () => {
-      reset();
-      const pm2 = createTermuxPm2({ pm2Home: home, isSupervisorUp: async () => false });
-      expect(await reasonOf(pm2.list())).toBe("service_down");
-      expect(await reasonOf(pm2.procs())).toBe("service_down");
-      expect(await reasonOf(pm2.control("a", "restart"))).toBe("service_down");
-      expect(await reasonOf(pm2.readLog("a", "out", 5))).toBe("service_down");
-      expect(await reasonOf(pm2.remove("a"))).toBe("service_down");
-      expect(await reasonOf(pm2.load("/x/ecosystem.config.js", "a"))).toBe("service_down");
-      expect(called()).toBe("");
-    });
-
-    test("no rpc.sock, or a stale one nobody listens on → no_daemon, CLI never spawned", async () => {
-      reset();
-      const pm2 = createTermuxPm2({ pm2Home: home, isSupervisorUp: async () => null });
-      expect(await reasonOf(pm2.list())).toBe("no_daemon");
-      writeFileSync(join(home, "rpc.sock"), ""); // left behind by a crashed daemon
-      expect(await reasonOf(createTermuxPm2({ pm2Home: home, isSupervisorUp: async () => true }).list())).toBe(
-        "no_daemon",
-      );
-      rmSync(join(home, "rpc.sock"));
-      expect(called()).toBe("");
-    });
-
-    test("live daemon socket → CLI runs and procs carry internal fields", async () => {
-      reset();
-      const daemon = Bun.listen({ unix: join(home, "rpc.sock"), socket: { data() {} } });
-      try {
-        const pm2 = createTermuxPm2({ pm2Home: home, isSupervisorUp: async () => true });
-        expect((await pm2.procs())[0]).toMatchObject({ name: "a", cwd: "/s/a", module: false });
-        expect(await pm2.list()).toEqual([expect.not.objectContaining({ cwd: expect.anything() })]);
-        expect(called()).toContain("pm2 jlist");
-      } finally {
-        daemon.stop(true);
-        rmSync(join(home, "rpc.sock"), { force: true });
-      }
-    });
-  });
 
   test("runit supervise reads supervise/stat + pid without spawning sv", async () => {
     reset();

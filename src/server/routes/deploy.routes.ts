@@ -2,11 +2,8 @@ import { CHUNK_SHA_HEADER, DEPLOY_CHUNK_SIZE } from "../../shared/deploy.types";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import type { DeployService } from "../deploy/deploy.service";
-import { AppsUnavailableError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 import { panelOnError } from "./panel.routes";
-
-const HTTP_UNAVAILABLE = 503;
 
 /** Reads a raw chunk body, refusing oversized ones before buffering them. */
 async function chunkBody(request: Request): Promise<Uint8Array> {
@@ -15,23 +12,11 @@ async function chunkBody(request: Request): Promise<Uint8Array> {
   return new Uint8Array(await request.arrayBuffer());
 }
 
-type ErrorCtx = Parameters<typeof panelOnError>[0];
-
-/** panelOnError plus `extra` fields of ApiError, and pm2 down → 503 `pm2_unavailable`. */
-function deployOnError(ctx: ErrorCtx) {
-  const { error, status } = ctx;
-  if (error instanceof ApiError) return status(error.status, error.body);
-  if (error instanceof AppsUnavailableError) {
-    return status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: error.message, reason: error.reason });
-  }
-  return panelOnError(ctx);
-}
-
 /** admin deploy API under /panel: resumable binary upload, rollback, deploy history. */
 export function createDeployRoutes(auth: Auth, deploys: DeployService) {
   return (
     roleGuard(auth, "/panel", "admin")
-      .onError(deployOnError as never)
+      .onError(panelOnError as never)
       .post("/sites/:name/uploads", async ({ params, body, status }) =>
         status(201, await deploys.startUpload(params.name, body)),
       )

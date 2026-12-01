@@ -4,11 +4,11 @@
 import { existsSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { site } from "../db/schema";
-import { parseApps, removeApp } from "../sites/apps.file";
+import { APPS_MODE, parseApps, removeApp } from "../sites/apps.file";
 import { errMsg, type StepDef, StepError } from "../sites/job.step";
 import { type SiteCtx, sitePaths } from "../sites/site.checks";
 import { readTextOrNull, writeAtomic } from "../sites/site.files";
-import { healthStep, pm2Call, restartApp } from "./deploy.restart";
+import { appsCall, healthStep, restartApp } from "./deploy.restart";
 import {
   appName,
   appsEntryStep,
@@ -104,7 +104,7 @@ export function cleanupSteps(
       }
       // Entry removed only when the binary is gone and the job was the site's first deploy (D5: no entry without app).
       if (!firstDeployGone || !names.includes(appName(s))) return { code: "apps_unchanged" };
-      writeAtomic(appsJson, removeApp(text, appName(s)), { backup: true });
+      writeAtomic(appsJson, removeApp(text, appName(s)), { backup: true, mode: APPS_MODE });
       return { code: "apps_removed", params: { name: appName(s) } };
     },
   };
@@ -114,16 +114,17 @@ export function cleanupSteps(
     irreversible: true,
     async run() {
       const name = appName(s);
-      const known = await pm2Call(async () => (await ctx.system.apps.list()).some((a) => a.name === name));
       if (existsSync(binsOf(s).app)) {
         st.restarted = true;
-        const out = await restartApp(ctx, s, st.appsWrite === "apps_migrated");
-        st.baseline = await pm2Call(() => baselineOf(ctx.system.apps, name));
+        const out = await restartApp(ctx, s);
+        st.baseline = await appsCall(() => baselineOf(ctx.system.apps, name));
         return out;
       }
-      if (!known) return skip("app_not_deployed");
-      if (s.managed) await pm2Call(() => ctx.system.apps.remove(name));
-      else await pm2Call(() => ctx.system.apps.control(name, "stop"));
+      // by service, not by entry: apps_entry has just removed that
+      const found = s.managed
+        ? await appsCall(() => ctx.system.apps.remove(name))
+        : await appsCall(() => ctx.system.apps.control(name, "stop"));
+      if (!found) return skip("app_not_deployed");
       return { code: "app_removed", params: { name } };
     },
   };

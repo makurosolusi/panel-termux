@@ -126,7 +126,7 @@ describe("deploy + rollback jobs", () => {
   const v1 = bin(1);
   const v2 = bin(2, GLIBC_LINKER);
 
-  test("first deploy: run written (native), fixed ./run entry, pm2 start, healthy; sha in input and row", async () => {
+  test("first deploy: run written (native), fixed ./run entry, service started, healthy; sha in input and row", async () => {
     const j = await deploy("shop", v1);
     expect(j).toMatchObject({ kind: "site.deploy", status: "succeeded" });
     expect(codes(j)).toEqual({
@@ -142,7 +142,7 @@ describe("deploy + rollback jobs", () => {
     expect(app()).toEqual(v1);
     expect(statSync(join(shop.dir, "app")).mode & 0o777).toBe(0o755);
     expect(readFileSync(join(shop.dir, "run"), "utf8")).toContain("exec ./app");
-    expect(entry()).toMatchObject({ script: "./run", cwd: shop.dir, interpreter: "none" });
+    expect(entry()).toMatchObject({ script: "./run", cwd: shop.dir });
     expect(entry()).not.toHaveProperty("env");
     expect(h.jobs.get(j.id)).toBeTruthy();
     const input = h.db.$client.query("select input from job where id = ?").get(j.id) as { input: string };
@@ -166,7 +166,7 @@ describe("deploy + rollback jobs", () => {
     expect(h.dir && h.deploys.uploads.onDisk()).toEqual([]);
   });
 
-  test("second deploy glibc: run → grun, entry unchanged, pm2 restart, app.prev = v1 (still recognised)", async () => {
+  test("second deploy glibc: run → grun, entry unchanged, restart, app.prev = v1 (still recognised)", async () => {
     const j = await deploy("shop", v2);
     expect(j.status).toBe("succeeded");
     expect(codes(j)).toMatchObject({
@@ -183,7 +183,7 @@ describe("deploy + rollback jobs", () => {
     expect((await deploys("shop")).items.map((d) => d.active)).toEqual([true, false]);
   });
 
-  test("health failure → rolled back byte-identical, restart reverted (monitor told), stderr tail redacted", async () => {
+  test("health failure → rolled back byte-identical, restart reverted (monitor told), log tail redacted", async () => {
     writeFileSync(join(shop.dir, ".env"), "PORT=3100\nAPI_TOKEN=supersecretvalue\n");
     h.system.apps.readLog = async () => ["boot failed: supersecretvalue rejected"];
     const before = {
@@ -204,7 +204,7 @@ describe("deploy + rollback jobs", () => {
     for (const f of ["app.new", ".app.prev.drop", ".app.swap"]) expect(existsSync(join(shop.dir, f))).toBe(false);
     expect(h.restarts).toContain("revert:shop");
     expect((await deploys("shop")).items[0]).toMatchObject({ status: "rolled_back", active: false });
-    const logs = readLogs({ limit: 200, q: "stderr of shop" })
+    const logs = readLogs({ limit: 200, q: "log of shop" })
       .map((l) => l.msg)
       .join("\n");
     expect(logs).toContain("rejected");
@@ -234,22 +234,26 @@ describe("deploy + rollback jobs", () => {
     expect(await json(await call("POST", "/sites/blog/rollback"), 409)).toMatchObject({ error: "no_previous" });
   });
 
-  test("pm2 down → complete 409 pm2_not_running (upload kept)", async () => {
-    const data = bin(5);
-    const { uploadId } = await startUpload("shop", data);
-    for (const [i, c] of chunks(data).entries()) await put(uploadId, i, c);
-    const list = h.system.apps.procs;
-    const { AppsUnavailableError } = await import("@/server/system/system.types");
-    h.system.apps.procs = async () => {
-      throw new AppsUnavailableError("service_down");
-    };
-    expect(await json(await call("POST", `/uploads/${uploadId}/complete`), 409)).toMatchObject({
-      error: "pm2_not_running",
-    });
-    h.system.apps.procs = list;
-    expect(await json<UploadState>(await call("GET", `/uploads/${uploadId}`))).toMatchObject({ uploadId });
-    await call("DELETE", `/uploads/${uploadId}`);
-  });
+  test.each(["unsupervised", "pm2_present", "tools_missing", "foreign_service"] as const)(
+    "%s → complete and rollback 409 before anything is touched (upload kept)",
+    async (reason) => {
+      const data = bin(5);
+      const { uploadId } = await startUpload("shop", data);
+      for (const [i, c] of chunks(data).entries()) await put(uploadId, i, c);
+      const live = readFileSync(join(shop.dir, "app"));
+      const real = h.system.apps.refusal;
+      h.system.apps.refusal = () => reason;
+      try {
+        for (const path of [`/uploads/${uploadId}/complete`, "/sites/shop/rollback"])
+          expect(await json(await call("POST", path), 409)).toMatchObject({ error: reason, service: "site-shop" });
+      } finally {
+        h.system.apps.refusal = real;
+      }
+      expect(readFileSync(join(shop.dir, "app")).equals(live)).toBe(true);
+      expect(await json<UploadState>(await call("GET", `/uploads/${uploadId}`))).toMatchObject({ uploadId });
+      await call("DELETE", `/uploads/${uploadId}`);
+    },
+  );
 
   test("busy: a running deploy blocks complete and rollback; the upload survives the 409", async () => {
     h.healthy.delete(shop.port);
@@ -264,7 +268,7 @@ describe("deploy + rollback jobs", () => {
     const j = await waitJob(
       (await json<{ jobId: string }>(await call("POST", `/uploads/${uploadId}/complete`), 202)).jobId,
     );
-    // blog's port never answers: its first deploy is undone, pm2 app removed, no binary or entry left.
+    // blog's port never answers: its first deploy is undone, service removed, no binary or entry left.
     expect(j).toMatchObject({ target: "blog", status: "rolled_back" });
     expect(existsSync(join(h.home, "sites", "blog", "app"))).toBe(false);
     expect((await h.system.apps.list()).some((a) => a.name === "blog")).toBe(false);
@@ -280,7 +284,7 @@ describe("deploy + rollback jobs", () => {
 });
 
 describe("adopted site", () => {
-  test("glibc pm2 entry: android build refused at chunk 0 (409 runtime_mismatch); glibc build deploys untouched entry", async () => {
+  test("glibc entry: android build refused at chunk 0 (409 runtime_mismatch); glibc build deploys untouched entry", async () => {
     const { port } = h.addSite("solusi", { managed: false, app: "makuro-solusi", runtime: "grun", port: 3005 });
     h.healthy.add(port);
     const android = bin(8);

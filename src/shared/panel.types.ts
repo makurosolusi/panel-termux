@@ -43,8 +43,8 @@ export type Service = {
   lockout?: boolean;
 };
 
-/** pm2 process status. */
-export type AppStatus = "online" | "stopped" | "errored" | "launching" | "unknown";
+/** Status of a site's service: `launching` = wanted up, waiting to be started again (crash loop, back-off). */
+export type AppStatus = "online" | "stopped" | "launching" | "unknown";
 
 /** Item of GET /apps. `port` from the app's env PORT; `cpu` always null on Android. */
 export type App = {
@@ -56,9 +56,7 @@ export type App = {
   restarts: number;
   uptimeSec: number | null;
   port: number | null;
-  /** 0.3.0. A pm2 module, not an app. */
-  module?: boolean;
-  /** 0.3.0. Site whose pm2 app this is (table site.app). */
+  /** 0.3.0. Site whose app this is (table site.app). */
   site?: string | null;
 };
 
@@ -76,7 +74,7 @@ export type DomainHealth = {
   local?: number | null;
 };
 
-/** Item of GET /domains: one cloudflared ingress rule. `app` = pm2 app whose port matches. */
+/** Item of GET /domains: one cloudflared ingress rule. `app` = the app whose port matches. */
 export type Domain = {
   hostname: string;
   service: string;
@@ -182,6 +180,3 @@ export type DeferredRestart = {
 
 /** Body of POST /services/:name/stop for a protected service (typed name). */
 export type ControlBody = { confirm?: string };
-
-/** Log stream of a pm2 app. */
-export type LogStream = "out" | "err";

@@ -17,7 +17,7 @@ export function recoverModeOf(r: Pick<JobRow, "kind" | "status" | "resolvedBy" |
   return "cleanup";
 }
 
-/** API view of a job row; `app` = pm2 app of the target site (for `appLogApp`). */
+/** API view of a job row; `app` = app of the target site (for `appLogApp`). */
 export function toJob(r: JobRow, actorName: string | null, app: string | null): Job {
   const steps = r.steps.map((s) => (isLegacyStep(s) ? legacyStep(s, r.kind) : s));
   const recoverMode = recoverModeOf(r, steps);

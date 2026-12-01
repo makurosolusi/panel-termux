@@ -1,6 +1,6 @@
 // Site rows → API `Site` view (list + detail base), split out of site.service.ts (file health).
 import { eq, inArray, sql } from "drizzle-orm";
-import { missingFromPm2, type Site } from "../../shared/site.types";
+import { missingService, type Site } from "../../shared/site.types";
 import type { Db } from "../db/client";
 import { deploy, type site, siteHostname, user } from "../db/schema";
 import { appName } from "../deploy/deploy.steps";
@@ -35,14 +35,14 @@ function lastDeploys(db: Db, names: string[]) {
   return new Map(rows.map(({ siteName, ...d }) => [siteName, d]));
 }
 
-/** API view of site rows with hostnames, pm2 status (null procs → "unknown") and the last deploy. */
-export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: AppProc[] | null): Site[] {
+/** API view of site rows with hostnames, status and the last deploy. */
+export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: AppProc[]): Site[] {
   if (rows.length === 0) return [];
   const names = rows.map((s) => s.name);
   const hosts = db.select().from(siteHostname).where(inArray(siteHostname.siteName, names)).all();
   const last = lastDeploys(db, names);
   return rows.map((s) => {
-    const p = procs?.find((a) => a.name === appName(s));
+    const p = procs.find((a) => a.name === appName(s));
     const d = last.get(s.name);
     return {
       name: s.name,
@@ -52,7 +52,7 @@ export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: AppPr
       runtime: s.runtime,
       managed: s.managed,
       app: appName(s),
-      appStatus: procs === null ? "unknown" : (p?.status ?? "not_deployed"),
+      appStatus: p?.status ?? "not_deployed",
       restarts: p?.restarts ?? null,
       lastDeploy: d ? { ...d, at: d.at.toISOString(), actorName: d.actorName ?? null } : null,
       createdAt: s.createdAt.toISOString(),
@@ -60,6 +60,6 @@ export function toSites(db: Db, rows: (typeof site.$inferSelect)[], procs: AppPr
   });
 }
 
-/** Errored or missing app, or failed/interrupted last deploy: listed first. */
+/** Crash-looping or missing app, or failed/interrupted last deploy: listed first. */
 export const troubled = (s: Site): boolean =>
-  s.appStatus === "errored" || missingFromPm2(s) || ["failed", "interrupted"].includes(s.lastDeploy?.status ?? "");
+  s.appStatus === "launching" || missingService(s) || ["failed", "interrupted"].includes(s.lastDeploy?.status ?? "");

@@ -18,7 +18,7 @@ import type { HealthTiming } from "../deploy/health.check";
 import { DEFAULT_PORT } from "../env";
 import { type MonitorDeps, monitorFor } from "../monitor/monitor.service";
 import { describeSetting } from "../settings.service";
-import { createSiteService, type SiteDeps } from "../sites/site.service";
+import { createSiteService } from "../sites/site.service";
 import { FAKE_HOME_DIR } from "../system/system.fake";
 import { selectSystem } from "../system/system.select";
 import type { SystemAdapters } from "../system/system.types";
@@ -43,8 +43,7 @@ export type ApiDeps = DevDeps & {
   appBaseUrl?: string;
   panelPort?: number;
   createdThisBoot?: boolean;
-} & Partial<Pick<MonitorDeps, "bootNotice" | "connectivityUrl" | "adminSeenSinceBoot">> &
-  Pick<SiteDeps, "pm2RestartPoll">;
+} & Partial<Pick<MonitorDeps, "bootNotice" | "connectivityUrl" | "adminSeenSinceBoot">>;
 
 /**
  * Auth-aware API under /api (CSRF guard and limits run before it, in createApiHandler): Better Auth endpoints, /ready,
@@ -56,7 +55,10 @@ export type ApiDeps = DevDeps & {
 export function createApiRoutes(
   auth: Auth,
   dev: ApiDeps,
-  system: SystemAdapters = selectSystem({ fakeHome: join(dev.dataDir, FAKE_HOME_DIR) }), // fake HOME inside the data dir, like boot
+  system: SystemAdapters = selectSystem({
+    fakeHome: join(dev.dataDir, FAKE_HOME_DIR),
+    sitesDir: () => describeSetting(dev.db, "sites.dir").value,
+  }), // fake HOME inside the data dir, like boot
   // Fake DNS honours "no token" like the real provider, so the cloudflared cert path runs in fake mode (QA fix-04).
   dns: SiteDnsProvider = system.offline
     ? tokenGated(system.offline.dns, () => describeSetting(dev.db, "cloudflare.api_token").isSet)
@@ -93,7 +95,6 @@ export function createApiRoutes(
     monitor,
     backupBusy: () => backup.busy(),
     dataDir,
-    pm2RestartPoll: dev.pm2RestartPoll,
     // `deploys` is created below; the hook only runs after a delete job, long after this function returned.
     onSiteDeleted: (name) => deploys.dropUploadsFor(name),
   });

@@ -8,10 +8,17 @@ export type * from "./job.types";
 
 /** How the site's binary runs: directly (Android linker / static) or through grun (glibc). */
 export type SiteRuntime = "native" | "grun";
-/** What a hand-written pm2 entry runs (pm_exec_path basename): grun/glibc-runner, the binary, or anything else. */
+/** What a hand-written apps.json entry runs: grun/glibc-runner, the binary, or anything else. */
 export type ScriptRuntime = SiteRuntime | "other";
-/** pm2 status of the site's app, or "not_deployed" when pm2 has no such process. */
+/** Status of the site's service, or "not_deployed" when it has none. */
 export type SiteAppStatus = AppStatus | "not_deployed";
+
+/**
+ * Why a change to a site is refused (409 `error` and job code): `unsupervised` = no runsv serves it, `pm2_present` =
+ * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel,
+ * `tools_missing` = flock or setsid (package util-linux) is not installed.
+ */
+export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service" | "tools_missing";
 
 /** Allowed env key (one source for client and server). */
 export const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -19,11 +26,6 @@ export const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 export const HEALTH_TIMEOUT_MIN_SEC = 10;
 export const HEALTH_TIMEOUT_MAX_SEC = 300;
 export const HEALTH_TIMEOUT_DEFAULT_SEC = 60;
-
-/** pm2 app name reserved for the keep-alive guard of fresh phones: never a site, hidden from Aplikasi/adopt (B24). */
-export const PM2_GUARD_NAME = "pm2-guard";
-/** PLAN/03 spelling of PM2_GUARD_NAME. */
-export const PM2_GUARD_APP = PM2_GUARD_NAME;
 
 /**
  * Binary files the panel keeps in a site folder (live, previous, staged, and swap leftovers). Backups skip exactly
@@ -39,7 +41,7 @@ export type SiteHealthConfig = { path: string; expect: HealthExpect; timeoutSec:
 type DeployKindRef = "deploy" | "rollback";
 type DeployStatusRef = "running" | "succeeded" | "failed" | "rolled_back" | "interrupted";
 
-/** Item of GET /sites. `managed` false = adopted (pm2 entry hand-written, panel never touches it). */
+/** Item of GET /sites. `managed` false = adopted (apps.json entry hand-written, panel never touches it). */
 export type Site = {
   name: string;
   port: number;
@@ -47,9 +49,9 @@ export type Site = {
   database: string | null;
   runtime: SiteRuntime;
   managed: boolean;
-  /** 0.3.0. pm2 process name (site.app ?? site.name). */
+  /** 0.3.0. Name in apps.json and of the service (site.app ?? site.name). */
   app?: string;
-  /** "unknown" when pm2 is unavailable (never "not_deployed" in that case). */
+  /** "unknown" when the service has no runsv, is not the panel's or its entry is invalid. */
   appStatus: SiteAppStatus;
   /** 0.3.0 */
   restarts?: number | null;
@@ -78,8 +80,8 @@ export type SiteDetail = Site & {
   envKeys: string[];
   /** 0.3.0. Managed: PORT (+ DATABASE_URL when database). Adopted: []. */
   lockedEnvKeys?: string[];
-  /** 0.3.0. Adopted: keys set in the pm2 entry's env (they override .env; names only). Managed: []. */
-  pm2EnvKeys?: string[];
+  /** 0.3.0. Adopted: keys set in the apps.json entry's env (they override .env; names only). Managed: []. */
+  entryEnvKeys?: string[];
   /** 0.3.0 */
   restartPending?: boolean;
   /**
@@ -94,16 +96,16 @@ export type SiteDetail = Site & {
   /** 0.3.0 */
   scriptRuntime?: ScriptRuntime | null;
   /** 0.3.0 */
-  deployBlocker?: "integration" | "no_folder" | "pm2_not_running" | "child_process" | null;
+  deployBlocker?: "integration" | "no_folder" | "child_process" | SiteRefusedReason | null;
   /** 0.3.0 */
   activeJob?: ActiveJob | null;
 };
 
 /**
- * pm2 has no process although the site has a binary (D-W9-3): adopted (it ran when adopted), a live binary, or a last
+ * There is no service although the site has a binary (D-W9-3): adopted (it ran when adopted), a live binary, or a last
  * deploy that left one in place. Only a site with none of these is "Belum di-deploy". One rule for server and web.
  */
-export const missingFromPm2 = (
+export const missingService = (
   s: Pick<Site, "appStatus" | "managed" | "lastDeploy"> & Partial<Pick<SiteDetail, "binary">>,
 ): boolean =>
   s.appStatus === "not_deployed" &&
@@ -116,30 +118,30 @@ export type Discovered = { ingress: DiscoveredIngress[]; apps: AdoptCandidateApp
 export type DiscoveredIngress = {
   hostname: string;
   port: number | null;
-  /** 0.2.x: pm2 app whose port matches. */
+  /** 0.2.x: app whose port matches. */
   app?: string | null;
   /** 0.3.0. Points at the panel itself. */
   self?: boolean;
-  /** 0.3.0. pm2 app it matches. */
+  /** 0.3.0. App it matches. */
   match?: string | null;
   /** 0.3.0 */
   blockers?: ("self" | "no_port" | "wildcard")[];
 };
 
-/** A pm2 app that could be adopted as a site. */
+/** An apps.json entry that could be adopted as a site. */
 export type AdoptCandidateApp = {
   name: string;
   status: AppStatus;
   cwd: string | null;
   port: number | null;
-  portSource: "pm2_env" | "pm2_args" | "dotenv" | null;
+  portSource: "entry_env" | "entry_args" | "dotenv" | null;
   runtime: SiteRuntime | null;
   scriptRuntime: ScriptRuntime;
-  blockers: ("outside_sites_dir" | "no_binary" | "invalid_binary" | "pm2_module" | "name_invalid")[];
+  blockers: ("outside_sites_dir" | "no_binary" | "invalid_binary" | "name_invalid")[];
   warnings: ("runtime_script_mismatch" | "script_other" | "port_unknown" | "port_mismatch")[];
 };
 
-/** Body of POST /sites/adopt (→ 201 SiteDetail). 0.3.0: `{ hostname, app, name? }`; port/runtime come from pm2. */
+/** Body of POST /sites/adopt (→ 201 SiteDetail). 0.3.0: `{ hostname, app, name? }`; port/runtime come from apps.json. */
 export type SiteAdoptRequest = {
   hostname: string;
   app?: string;
@@ -168,7 +170,6 @@ export type SiteCheckRequest = {
 export type SiteIssueCode =
   | "name_invalid"
   | "name_taken"
-  | "name_reserved"
   | "name_folder_exists"
   | "name_database_exists"
   | "name_leftover"
@@ -235,14 +236,8 @@ export type IntegrationCheckKey =
   | "child_process_restrictions"
   | "sites_dir"
   | "apps_json"
-  | "ecosystem_file"
-  | "ecosystem_loads"
-  | "ecosystem_spreads_apps_json"
-  | "snippet_current"
   | "apps_entries_runnable"
-  | "pm2_runtime"
-  | "pm2_auto_exit"
-  | "pm2_guard"
+  | "supervisor"
   | "tunnel"
   | "cloudflare_token";
 /** Result of one integration check. */
@@ -254,27 +249,16 @@ export type IntegrationCheck = {
 };
 /** Integration.dnsMode. */
 export type DnsMode = "token" | "cloudflared" | "manual";
-/** GET /integration: whether the phone's config files are wired for panel-managed sites. */
+/** GET /integration: whether the phone is ready for panel-managed sites. */
 export type Integration = {
-  /** 0.3.0. sites_dir, apps_json, ecosystem_loads, ecosystem_spreads_apps_json, snippet_current, pm2_runtime, tunnel ok. */
+  /** 0.3.0. sites_dir, apps_json, supervisor, tunnel ok. */
   ready?: boolean;
   /** 0.3.0 */
   checks?: IntegrationCheck[];
   /** 0.3.0 */
-  snippet?: string;
-  /** 0.3.0 */
-  ecosystemPath?: string;
-  /** 0.3.0 */
   appsJsonPath?: string;
   /** 0.3.0 */
-  appNames?: string[];
-  /** 0.3.0 */
   checkedAt?: string;
-  /**
-   * 0.4.0: apps pm2 runs now that the current ecosystem does not list (`appNames`): a pm2 restart stops them for good
-   * (hand-written apps loaded some other way, QA fix-07 MAJOR-N2). The restart confirmation names them.
-   */
-  wouldStop?: string[];
   /** 0.4.0: fixes the panel can apply, per check (PLAN/06 §5.1). */
   fixes?: FixAvailability[];
   /** 0.4.0: newest panel backup of each fixed file, newest first (one undo per file). */
@@ -284,8 +268,6 @@ export type Integration = {
    * tunnel route dns` with ~/.cloudflared/cert.pem (only names inside the cert's zone); `manual` = neither.
    */
   dnsMode?: DnsMode;
-  /** 0.2.x */
-  ecosystemIncludesAppsJson: boolean;
   /** 0.2.x */
   appsJsonExists: boolean;
   /** 0.2.x */

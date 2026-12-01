@@ -14,7 +14,7 @@ const root = mkdtempSync(join(tmpdir(), "panel-job-runner-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 let seq = 0;
 
-/** Fresh migrated DB with an admin and a site "blog" whose pm2 app is "blog-app" (adopted). */
+/** Fresh migrated DB with an admin and a site "blog" whose app is "blog-app" (adopted). */
 function freshDb(): Db {
   const dir = join(root, String(++seq));
   mkdirSync(dir);
@@ -173,7 +173,7 @@ describe("lock", () => {
     expect(jobs.active()).toBeNull();
     const id = jobs.start(spec({ steps: [{ key: "app_restart", run: () => gate.then(() => ({ code: "ok" })) }] }));
     expect(jobs.active()).toMatchObject({ id, kind: "site.restart", target: "blog" });
-    for (const name of ["cloudflared", "pm2", "postgres"]) expect(jobs.isLocked({ kind: "service", name })).toBe(true);
+    for (const name of ["cloudflared", "postgres"]) expect(jobs.isLocked({ kind: "service", name })).toBe(true);
     expect(jobs.isLocked({ kind: "service", name: "sshd" })).toBe(false);
     expect(jobs.isLocked({ kind: "app", name: "blog-app" })).toBe(true);
     expect(jobs.isLocked({ kind: "app", name: "other" })).toBe(false);
@@ -182,7 +182,6 @@ describe("lock", () => {
     release();
     await jobs.idle();
     expect(jobs.active()).toBeNull();
-    expect(jobs.isLocked({ kind: "service", name: "pm2" })).toBe(false);
   });
 
   test("monitor is told about app_restart (incl. undo) and tunnel_restart", async () => {

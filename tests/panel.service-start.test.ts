@@ -15,12 +15,12 @@ const dir = mkdtempSync(join(tmpdir(), "panel-service-start-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("controlService start", () => {
-  test("pm2/postgres start deletes `down`, then starts (audited); crond start keeps its down file", async () => {
+  test("postgres start deletes `down`, then starts (audited); crond start keeps its down file", async () => {
     const db = openDb(dir);
     runMigrations(db);
     db.insert(user).values({ id: "a1", email: "admin@contoh.test", name: "Admin" }).run(); // test-only
     const home = join(dir, "home");
-    const system = createFakeSystem({ home, supervisorDown: true });
+    const system = createFakeSystem({ home });
     const restarted: string[] = [];
     const monitor = { noteIntentionalRestart: ({ name }) => restarted.push(name), patch: () => {} } as Pick<
       MonitorService,
@@ -35,21 +35,21 @@ describe("controlService start", () => {
       backup: { busy: () => false },
     });
     const down = (name: string) => join(home, "usr", "var", "service", name, "down");
-    for (const name of ["pm2", "postgres", "crond"]) {
+    for (const name of ["postgres", "crond"]) {
       mkdirSync(join(down(name), ".."), { recursive: true });
       writeFileSync(down(name), "");
     }
-    expect(await panel.controlService("a1", "pm2", "start")).toMatchObject({ name: "pm2", state: "run" });
-    await panel.controlService("a1", "postgres", "start");
+    await system.runit.control("postgres", "stop");
+    expect(await panel.controlService("a1", "postgres", "start")).toMatchObject({ name: "postgres", state: "run" });
     await panel.controlService("a1", "crond", "start");
-    expect(["pm2", "postgres", "crond"].map((n) => existsSync(down(n)))).toEqual([false, false, true]);
-    expect(restarted).toEqual(["pm2", "postgres", "crond"]);
+    expect(["postgres", "crond"].map((n) => existsSync(down(n)))).toEqual([false, true]);
+    expect(restarted).toEqual(["postgres", "crond"]);
     const audits = db.select().from(auditLog).where(eq(auditLog.action, "service.start")).all();
-    expect(audits.map((a) => `${a.actorId}:${a.target}`)).toEqual(["a1:pm2", "a1:postgres", "a1:crond"]);
+    expect(audits.map((a) => `${a.actorId}:${a.target}`)).toEqual(["a1:postgres", "a1:crond"]);
     // restart never touches the down file
-    writeFileSync(down("pm2"), "");
-    await panel.controlService("a1", "pm2", "restart");
-    expect(existsSync(down("pm2"))).toBe(true);
+    writeFileSync(down("postgres"), "");
+    await panel.controlService("a1", "postgres", "restart");
+    expect(existsSync(down("postgres"))).toBe(true);
     db.$client.close();
   });
 });

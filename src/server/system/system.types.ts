@@ -3,11 +3,11 @@ import type {
   ControlAction,
   DatabaseInfo,
   DeviceInfo,
-  LogStream,
   PanelMode,
   Service,
   ServiceState,
 } from "../../shared/panel.types";
+import type { SiteRefusedReason } from "../../shared/site.types";
 import type { OfflineClients } from "./external.clients";
 
 /** Service as the supervisor sees it; the panel adds `protected` and `lockout`. */
@@ -33,27 +33,21 @@ export type ProbeResult = { status: number | null; ms: number | null };
 /** Thrown by adapters when a system command fails; message names the operation, never secrets. */
 export class SystemError extends Error {}
 
-/** Why pm2 cannot be asked: runit service `pm2` not `run`, or no live daemon socket. */
-export type AppsUnavailableReason = "service_down" | "no_daemon";
-
-/**
- * Why a change to a runit site is refused (reads never throw it): `unsupervised` = no runsv serves it, `pm2_present` =
- * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel,
- * `tools_missing` = flock or setsid (package util-linux) is not installed.
- */
-export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service" | "tools_missing";
+export type { SiteRefusedReason } from "../../shared/site.types";
 
 /**
  * A site change refused. Normally before anything was changed; `unsupervised` and `pm2_present` are checked again on
- * the way and stop reports `tools_missing` after the service is down, so the site may then already be stopped, or (load) its service folder written with `down`.
+ * the way and stop reports `tools_missing` after the service is down, so the site may then already be stopped, or
+ * (load) its service folder written with `down`.
  */
 export class SiteRefusedError extends SystemError {
   constructor(
     readonly reason: SiteRefusedReason,
-    name: string,
+    /** runit service name, `site-<name>`. */
+    readonly service: string,
     detail?: string,
   ) {
-    super(`${name}: ${REFUSED_TEXT[reason]}${detail ? `; ${detail}` : ""}`);
+    super(`${service}: ${REFUSED_TEXT[reason]}${detail ? `; ${detail}` : ""}`);
   }
 }
 const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
@@ -63,27 +57,19 @@ const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
   tools_missing: "flock or setsid is missing, install the package util-linux (pkg install util-linux)",
 };
 
-/** Thrown by the pm2 adapter instead of invoking the CLI (which would spawn a stray daemon, DECISIONS B14). */
-export class AppsUnavailableError extends SystemError {
-  constructor(readonly reason: AppsUnavailableReason) {
-    super(`pm2 unavailable: ${reason}`);
-  }
-}
-
-/** pm2 process with internal fields (log paths, cwd, script); never sent to clients as-is. */
+/** What a site's runit service is and runs, with internal fields; never sent to clients as-is. */
 export type AppProc = App & {
-  outLog: string | null;
-  errLog: string | null;
-  /** `pm_cwd` */
   cwd: string | null;
-  /** `pm_exec_path` (the script or interpreter pm2 runs) */
+  /** The program of the apps.json entry (script or interpreter), absolute. */
   execPath: string | null;
   args: string[];
-  /** `pm_uptime`: epoch ms of the last (re)start */
+  /** Epoch ms of the last (re)start. */
   startedAtMs: number | null;
-  /** `pmx_module`, or the keep-alive guard app (PM2_GUARD_NAME) */
-  module: boolean;
 };
+
+/** Public view of a process (drops paths, script and args). */
+export const toApp = ({ cwd: _c, execPath: _x, args: _a, startedAtMs: _s, ...app }: AppProc): App => app;
+
 /** runit services under $PREFIX/var/service. `control`/`readLog` return null for an unknown service. */
 export interface RunitAdapter {
   list(): Promise<RunitService[]>;
@@ -94,19 +80,23 @@ export interface RunitAdapter {
 }
 
 /**
- * pm2 apps. `control`/`readLog` return null for an unknown app. Every method throws AppsUnavailableError when
- * pm2 is not running, without invoking the pm2 CLI.
+ * Sites as runit services `site-<name>` generated from apps.json. `control`/`readLog` return null for an unknown site,
+ * `load` for one without an entry. Changes throw SiteRefusedError when they must not happen.
  */
 export interface AppsAdapter {
   list(): Promise<App[]>;
-  /** Same processes with internal fields (cwd, script, log paths) for server-side checks. */
+  /** Same processes with internal fields (cwd, script) for server-side checks. */
   procs(): Promise<AppProc[]>;
   control(name: string, action: ControlAction): Promise<App | null>;
-  readLog(name: string, stream: LogStream, lines: number): Promise<string[] | null>;
-  /** `pm2 delete <name>`; false when pm2 has no such process. */
+  readLog(name: string, lines: number): Promise<string[] | null>;
+  /** Stops the service and deletes it; false when there is none. */
   remove(name: string): Promise<boolean>;
-  /** `pm2 start <ecosystem> --only <name>`: (re)loads the app from the ecosystem file; null if it is still absent. */
-  load(ecosystem: string, name: string): Promise<App | null>;
+  /** Writes or refreshes the service from apps.json and starts it; `fresh` = with a new process even if unchanged. */
+  load(name: string, fresh?: boolean): Promise<App | null>;
+  /** Why a change to this site would be refused now (checked before a job starts); null = it would not. */
+  refusal(name: string): SiteRefusedReason | null;
+  /** Why no site can be started on this phone now. */
+  supervisor(): "no_runsvdir" | "pm2_present" | "tools_missing" | null;
 }
 
 /** Thrown by `routeDns` when cloudflared created/found the CNAME under another name (cert.pem of another zone). */

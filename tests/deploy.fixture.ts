@@ -83,7 +83,7 @@ const BASE = "http://localhost";
 const SECRET = "0123456789abcdef".repeat(4);
 const env = { APP_BASE_URL: BASE, GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "csecret", SUPER_ADMIN_EMAILS: [] };
 /** Fast health cadence for tests. */
-export const FAST_TIMING = { pollMs: 5, pm2EveryMs: 50, settleMs: 10, probeTimeoutMs: 50 };
+export const FAST_TIMING = { pollMs: 5, procsEveryMs: 50, settleMs: 10, probeTimeoutMs: 50 };
 
 /**
  * Deploy API harness: temp data dir + DB, fake system (sandbox HOME), job runner, deploy service with fast health

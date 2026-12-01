@@ -1,4 +1,4 @@
-// Secrets of a site for log redaction (B22): the values of its .env, matched by pm2 app name.
+// Secrets of a site for log redaction (B22): the values of its .env, matched by app name.
 import { join } from "node:path";
 import { eq, or } from "drizzle-orm";
 import type { Db } from "../db/client";
@@ -9,7 +9,7 @@ import { readTextOrNull } from "./site.files";
 /** Keys whose values are not secret and would only blank out ordinary log text. */
 const NOT_SECRET = ["PORT"];
 
-/** Values of the .env of the site run by pm2 app `app` (site.app, or site.name when no app); [] when none. */
+/** Values of the .env of the site run by app `app` (site.app, or site.name when no app); [] when none. */
 export function siteSecretsFor(db: Db, app: string): string[] {
   const s = db
     .select({ dir: site.dir, app: site.app, name: site.name })

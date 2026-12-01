@@ -1,4 +1,4 @@
-// ~/sites/apps.json: the panel-owned list of pm2 app objects spread into ecosystem.config.js (PLAN/03 D5/D6).
+// ~/sites/apps.json: the one list of sites, from which the runit services are generated (PLAN/11 D1).
 // The entry itself (`panelAppEntry`/`ensureAppsEntry`) lives with the deploy steps in deploy/run.script.ts.
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -6,6 +6,8 @@ import type { SiteCtx } from "./site.checks";
 import { sitePaths } from "./site.checks";
 import { writeAtomic } from "./site.files";
 
+/** apps.json may hold env values (secrets). */
+export const APPS_MODE = 0o600;
 /** Script of every panel entry (`run` is written from the ELF header of `app`, PLAN/03 D6). */
 const RUN_SCRIPT = "./run";
 
@@ -18,15 +20,16 @@ export function parseApps(text: string | null): Record<string, unknown>[] {
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error(`apps.json is not valid JSON (${(e as Error).name})`, { cause: e });
+    // no cause: the parser's message quotes the text, which may be an env value
+    throw new Error(`apps.json is not valid JSON (${(e as Error).name})`);
   }
   if (!Array.isArray(data) || !data.every((a) => typeof a === "object" && a !== null && typeof a.name === "string")) {
-    throw new Error("apps.json must be an array of pm2 app objects with a name");
+    throw new Error("apps.json must be an array of objects with a name");
   }
   return data;
 }
 
-/** pm2 names in apps.json. */
+/** Names in apps.json. */
 export const appNames = (text: string | null): string[] => parseApps(text).map((a) => a.name as string);
 
 const listText = (apps: unknown[]) => `${JSON.stringify(apps, null, 2)}\n`;
@@ -54,6 +57,6 @@ export function entryBinary(a: Record<string, unknown>, sitesDir: string): strin
 export function ensureAppsJson(ctx: SiteCtx): boolean {
   const { sitesDir, appsJson } = sitePaths(ctx);
   if (!existsSync(sitesDir) || existsSync(appsJson)) return false;
-  writeAtomic(appsJson, "[]\n");
+  writeAtomic(appsJson, "[]\n", { mode: APPS_MODE });
   return true;
 }

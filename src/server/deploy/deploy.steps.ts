@@ -3,6 +3,7 @@
 import { chmodSync, copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import type { SiteRuntime } from "../../shared/site.types";
 import type { site } from "../db/schema";
+import { APPS_MODE } from "../sites/apps.file";
 import { errMsg, type StepDef, StepError } from "../sites/job.step";
 import { type SiteCtx, sitePaths } from "../sites/site.checks";
 import { readTextOrNull, restoreText, writeAtomic } from "../sites/site.files";
@@ -27,8 +28,6 @@ export type SiteRow = typeof site.$inferSelect;
 export type DeployState = {
   runtime: SiteRuntime;
   swapped: boolean;
-  /** apps_entry outcome when it wrote apps.json (registered/migrated need `pm2 start` instead of restart). */
-  appsWrite: "apps_registered" | "apps_migrated" | null;
   restarted: boolean;
   undoFailed: boolean;
   baseline: HealthBaseline | null;
@@ -38,7 +37,6 @@ export type DeployState = {
 export const newState = (runtime: SiteRuntime): DeployState => ({
   runtime,
   swapped: false,
-  appsWrite: null,
   restarted: false,
   undoFailed: false,
   baseline: null,
@@ -46,7 +44,7 @@ export const newState = (runtime: SiteRuntime): DeployState => ({
 
 const BIN_MODE = 0o755;
 
-/** pm2 process name of a site. */
+/** Name of a site in apps.json and of its service. */
 export const appName = (s: SiteRow) => s.app ?? s.name;
 /** Binary paths of a site row. */
 export const binsOf = (s: SiteRow): BinPaths => binPaths(s.dir);
@@ -210,6 +208,7 @@ export function runScriptStep(s: SiteRow, st: DeployState): StepDef {
 export function appsEntryStep(ctx: SiteCtx, s: SiteRow, st: DeployState): StepDef {
   const { appsJson } = sitePaths(ctx);
   let prev: string | null = null;
+  let wrote = false;
   return {
     key: "apps_entry",
     async run() {
@@ -222,12 +221,12 @@ export function appsEntryStep(ctx: SiteCtx, s: SiteRow, st: DeployState): StepDe
         throw new StepError("apps_json_invalid", {}, errMsg(e));
       }
       if (r.text === null) return { code: r.code };
-      writeAtomic(appsJson, r.text, { backup: true });
-      st.appsWrite = r.code === "apps_unchanged" ? null : r.code;
+      writeAtomic(appsJson, r.text, { backup: true, mode: APPS_MODE });
+      wrote = true;
       return { code: r.code };
     },
     undo: tracked(st, async () => {
-      if (st.appsWrite) restoreText(appsJson, prev);
+      if (wrote) restoreText(appsJson, prev, APPS_MODE);
     }),
   };
 }

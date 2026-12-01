@@ -31,7 +31,7 @@ export class BinaryError extends Error {
 }
 
 /**
- * How pm2 must run the binary whose first bytes are `head` (the start of the file, e.g. upload chunk 0):
+ * How to run the binary whose first bytes are `head` (the start of the file, e.g. upload chunk 0):
  * Android linker (or static) → "native", glibc linker → "grun". Throws BinaryError otherwise.
  */
 export function detectRuntimeBuffer(head: Uint8Array): SiteRuntime {

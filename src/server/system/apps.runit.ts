@@ -1,4 +1,4 @@
-// Sites as runit services `site-<name>` generated from apps.json (PLAN/11 §3, §4). Not selected yet (system.select).
+// Sites as runit services `site-<name>` generated from apps.json (PLAN/11 §3, §4).
 import { renameSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -13,6 +13,7 @@ import {
   isExecutable,
   isOurs,
   pm2Present,
+  runsvdirAlive,
   SITE_PREFIX,
   type SiteStateOptions,
 } from "./apps.runit.state";
@@ -20,7 +21,7 @@ import { tailFile } from "./file.tail";
 import { runsvAlive } from "./runit.termux";
 import { changedFiles, installServiceDir, updateServiceFiles } from "./service.dir";
 import { LOCK_BUSY, LOCK_WAIT_SEC, serviceFiles } from "./service.script";
-import { type AppProc, type AppsAdapter, SiteRefusedError, SystemError } from "./system.types";
+import { type AppsAdapter, SiteRefusedError, SystemError, toApp } from "./system.types";
 
 export { cleanSiteLeftovers, pm2Present } from "./apps.runit.state";
 
@@ -47,9 +48,6 @@ export type AppsRunitOptions = Pick<SiteStateOptions, "runit" | "appsJson"> & {
   procRoot?: string;
   timing?: AppsRunitTiming;
 };
-
-const toApp = ({ outLog: _o, errLog: _e, cwd: _c, execPath: _x, args: _a, startedAtMs: _s, ...app }: AppProc): App =>
-  app;
 
 /** Real apps adapter on runit. `sv` runs only for changes and is judged by the state it reached. */
 export function createRunitApps({
@@ -182,7 +180,7 @@ export function createRunitApps({
     await reap(name);
   }
 
-  async function load(name: string): Promise<App | null> {
+  async function load(name: string, fresh: boolean): Promise<App | null> {
     const e = state.entryOf(name);
     if (!e) return null;
     requireTools(name);
@@ -207,7 +205,7 @@ export function createRunitApps({
       await svUntil("force-stop", name);
       updateServiceFiles(dir, files);
     }
-    await start(name, false);
+    await start(name, fresh);
     return toApp(await state.procOf(name));
   }
 
@@ -253,16 +251,27 @@ export function createRunitApps({
         else await start(name, action === "restart");
         return toApp(await state.procOf(name));
       }),
-    readLog: (name, _stream, lines) =>
+    readLog: (name, lines) =>
       asSystemError(`log of ${serviceOf(name)}`, async () =>
         exists(name) ? ((await tailFile(join(state.logDirOf(name), "current"), lines)) ?? []) : null,
       ),
-    /** Writes or refreshes the service from apps.json, then starts it (restarts it when the files changed). */
-    load: (_ecosystem, name) => change(name, "load", () => load(name)),
+    /** Writes or refreshes the service from apps.json, then starts it (a new process when the files changed or `fresh`). */
+    load: (name, fresh = false) => change(name, "load", () => load(name, fresh)),
     /**
      * Stops and deletes the service. Renamed before `sv exit`: runsvdir would start a new runsv for a folder whose
      * runsv ended. The logs stay.
      */
     remove: (name) => change(name, "remove", async () => (exists(name) ? remove(name) : false)),
+    refusal(name) {
+      if (!hasTools()) return "tools_missing";
+      if (exists(name) && !isOurs(dirOf(name))) return "foreign_service";
+      if (runsvAlive(superviseOf(name)) === false) return "unsupervised";
+      return pm2Present(svdir) ? "pm2_present" : null;
+    },
+    supervisor() {
+      if (!hasTools()) return "tools_missing";
+      if (pm2Present(svdir)) return "pm2_present";
+      return runsvdirAlive(procRoot) ? null : "no_runsvdir";
+    },
   };
 }

@@ -10,7 +10,6 @@ import { inlineScriptHashes, pageCsp } from "@/server/http/security.headers";
 import { REQUEST_IDLE_TIMEOUT_SEC } from "@/server/http/spa.serve";
 import { app, servePanel } from "@/server/index";
 import { readLogs } from "@/server/log.service";
-import { DEFAULT_RESTART_POLL } from "@/server/sites/integration.fix";
 
 const BASE = "http://localhost:3200"; // test-only
 const echo = new Elysia({ prefix: "/api" })
@@ -333,8 +332,8 @@ describe("createApiHandler order: host → CSRF → rate limit → context", () 
 });
 
 describe("idle timeout (QA fix-04 BLOCKER-1)", () => {
-  test("the panel server is started with REQUEST_IDLE_TIMEOUT_SEC, above the checked pm2 restart wait", () => {
-    expect(REQUEST_IDLE_TIMEOUT_SEC * 1000).toBeGreaterThan(2 * DEFAULT_RESTART_POLL.timeoutMs);
+  test("the panel server is started with REQUEST_IDLE_TIMEOUT_SEC, above a site's service control", () => {
+    expect(REQUEST_IDLE_TIMEOUT_SEC).toBeGreaterThan(90);
     expect(REQUEST_IDLE_TIMEOUT_SEC).toBeLessThanOrEqual(255); // Bun's maximum
     const serve = spyOn(Bun, "serve");
     try {

@@ -1,18 +1,18 @@
 import type { MetricRange } from "../../shared/monitor.types";
-import { CONTROL_ACTIONS, type ControlAction, type ControlBody, type LogStream } from "../../shared/panel.types";
+import { CONTROL_ACTIONS, type ControlAction, type ControlBody } from "../../shared/panel.types";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import { log } from "../log.service";
 import { historyPage, metricSeries } from "../monitor/monitor.history";
 import { createPanelService, type PanelDeps } from "../panel/panel.service";
-import { AppsUnavailableError, SystemError } from "../system/system.types";
+import { SiteRefusedError, SystemError } from "../system/system.types";
 import { ApiError, parsePaging } from "./http.error";
 
 const DEFAULT_LOG_LINES = 500;
 const MAX_LOG_LINES = 2000;
 const HTTP_ACCEPTED = 202;
 const HTTP_BAD_GATEWAY = 502;
-const HTTP_UNAVAILABLE = 503;
+const HTTP_CONFLICT = 409;
 const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /** Allowed service/app name; checked before a name reaches any argv or path. */
@@ -39,12 +39,6 @@ function logLines(raw: string | undefined): number {
   return Math.min(n, MAX_LOG_LINES);
 }
 
-function logStream(raw: string | undefined): LogStream {
-  if (raw === undefined || raw === "" || raw === "out") return "out";
-  if (raw === "err") return "err";
-  throw new ApiError(400, "invalid_stream", 'stream must be "out" or "err"');
-}
-
 function metricRange(raw: string | undefined): MetricRange {
   if (raw === undefined || raw === "" || raw === "24h") return "24h";
   if (raw === "7d") return "7d";
@@ -66,11 +60,11 @@ const download = ({ filename, text }: { filename: string; text: string }) =>
 
 type ErrorCtx = { error: unknown; code: unknown; status: (code: number, body: unknown) => unknown };
 
-/** onError of the /panel and /dev groups: ApiError → status + body (incl. `extra`), pm2 down → 503, SystemError → 502. */
+/** onError of the /panel and /dev groups: ApiError → status + body (incl. `extra`), refused site change → 409, SystemError → 502. */
 export function panelOnError({ error, code, status }: ErrorCtx) {
   if (error instanceof ApiError) return status(error.status, error.body);
-  if (error instanceof AppsUnavailableError)
-    return status(HTTP_UNAVAILABLE, { error: "pm2_unavailable", message: error.message, reason: error.reason });
+  if (error instanceof SiteRefusedError)
+    return status(HTTP_CONFLICT, { error: error.reason, message: error.message, service: error.service });
   if (error instanceof SystemError) {
     log.error(`[panel] system command failed: ${error.message}`);
     return status(HTTP_BAD_GATEWAY, { error: "system_error", message: error.message });
@@ -105,17 +99,17 @@ export function createPanelRoutes(auth: Auth, deps: PanelDeps) {
       panel.serviceLog(assertName(params.name), logLines(query.lines), query.after),
     )
     .get("/services/:name/log/download", async ({ params, user }) =>
-      download(await panel.logFile(user.id, assertName(params.name))),
+      download(await panel.logFile(user.id, "service", assertName(params.name))),
     )
     .get("/apps", () => panel.apps())
     .post("/apps/:name/:action", ({ params, user }) =>
       panel.controlApp(user.id, assertName(params.name), assertAction(params.action)),
     )
     .get("/apps/:name/log", ({ params, query }) =>
-      panel.appLog(assertName(params.name), logStream(query.stream), logLines(query.lines), query.after),
+      panel.appLog(assertName(params.name), logLines(query.lines), query.after),
     )
-    .get("/apps/:name/log/download", async ({ params, query, user }) =>
-      download(await panel.logFile(user.id, assertName(params.name), logStream(query.stream))),
+    .get("/apps/:name/log/download", async ({ params, user }) =>
+      download(await panel.logFile(user.id, "app", assertName(params.name))),
     )
     .get("/domains", () => panel.domains())
     .post("/domains/:hostname/check", ({ params }) => panel.probeDomain(hostname(params.hostname)))

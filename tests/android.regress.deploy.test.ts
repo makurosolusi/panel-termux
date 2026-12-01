@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { childProcessStatus } from "@/server/android/restriction.service";
 import { deploy, job } from "@/server/db/schema";
 import type { FakeAndroid } from "@/server/system/android.fake";
-import { AppsUnavailableError } from "@/server/system/system.types";
 import type { ChunkReceived, UploadState } from "@/shared/deploy.types";
 import { bin, chunks, deployHarness } from "./deploy.fixture";
 
@@ -92,19 +91,17 @@ describe("which sites count as a first deploy (setting off)", () => {
     await call("DELETE", `/uploads/${((await res.json()) as UploadState).uploadId}`);
   });
 
-  test("redeploy with pm2 down is not refused", async () => {
+  test("redeploy of a site without runsv is not refused for the setting", async () => {
     off();
     const s = site();
     writeFileSync(join(s.dir, "app"), "x");
-    const real = h.system.apps.procs;
-    h.system.apps.procs = async () => {
-      throw new AppsUnavailableError("service_down");
-    };
+    const real = h.system.apps.refusal;
+    h.system.apps.refusal = () => "unsupervised";
     try {
       const res = await start(s.name);
       expect(await errorOf(res.clone())).not.toBe(CODE);
     } finally {
-      h.system.apps.procs = real;
+      h.system.apps.refusal = real;
     }
   });
 });

@@ -25,7 +25,7 @@ export const BATTERY_HOT_C = 45;
 export const BATTERY_DANGER_C = 50;
 /** Consecutive failed probes before a domain becomes a problem. */
 export const DOMAIN_FAILS_TO_PROBLEM = 3;
-/** pm2 restarts within the window = crash loop; increases within the grace after an intentional restart don't count. */
+/** App restarts within the window = crash loop; increases within the grace after an intentional restart don't count. */
 export const CRASH_LOOP_RESTARTS = 3;
 export const CRASH_LOOP_WINDOW_MS = 10 * MIN;
 export const INTENTIONAL_RESTART_GRACE_MS = 2 * MIN;
@@ -113,7 +113,6 @@ function securityProblems(s: SecurityStatus, ctx: ProblemContext, now: number, o
     out.push(problem("access_not_seen", "access", "info"));
 }
 
-const PM2_REASON = /service_down|no_daemon/;
 const KEY_MISMATCH_ERROR = /KeyMismatch|key_mismatch/;
 
 /**
@@ -155,10 +154,6 @@ export function computeProblems(
   const siteOf = (name: string) => apps.find((a) => a.name === name)?.site ?? null;
   if (snap.apps.ok) {
     for (const a of apps) {
-      if (a.status === "errored") {
-        out.push(problem("app_errored", a.name, "danger", { restarts: a.restarts, site: siteOf(a.name) }));
-        continue;
-      }
       const ring = state.appRestarts.get(a.name) ?? [];
       const rose = (ring.at(-1)?.restarts ?? 0) - (ring[0]?.restarts ?? 0);
       if (a.status !== "stopped" && rose >= CRASH_LOOP_RESTARTS)
@@ -166,10 +161,9 @@ export function computeProblems(
     }
   } else {
     unknown("app");
-    const reason = PM2_REASON.exec(snap.apps.error)?.[0];
-    const failedLong = snap.apps.at === null || now - snap.apps.at >= 2 * intervalMs; // jlist failed 2 ticks
-    if (reason || failedLong)
-      out.push(problem("pm2_unavailable", "pm2", "danger", { reason: reason ?? "jlist_failed" }));
+    if (snap.apps.at === null || now - snap.apps.at >= 2 * intervalMs)
+      // failed 2 ticks
+      out.push(problem("apps_unavailable", "apps", "danger"));
   }
 
   const rules = sectionValue(snap.ingress) ?? [];
@@ -228,10 +222,8 @@ function dedupe(list: Problem[]): Problem[] {
 function suppress(list: Problem[], appOfDomain: Map<string, string | null>): Omit<ProblemResult, "unknownKinds"> {
   const has = (code: ProblemCode, target?: string) =>
     list.some((p) => p.code === code && (target === undefined || p.target === target));
-  const brokenApps = new Set(
-    list.filter((p) => p.code === "app_errored" || p.code === "app_crash_loop").map((p) => p.target),
-  );
-  const pm2Down = has("pm2_unavailable");
+  const brokenApps = new Set(list.filter((p) => p.code === "app_crash_loop").map((p) => p.target));
+  const appsUnknown = has("apps_unavailable");
   const allDomains =
     has("internet_down") || has("service_down", "cloudflared") || has("service_crash_loop", "cloudflared");
   const keyBad = has("key_mismatch");
@@ -240,9 +232,9 @@ function suppress(list: Problem[], appOfDomain: Map<string, string | null>): Omi
   const hidden = (p: Problem): boolean => {
     if (p.kind === "domain") {
       const app = appOfDomain.get(p.target) ?? null;
-      return allDomains || (app !== null && (pm2Down || brokenApps.has(app)));
+      return allDomains || (app !== null && (appsUnknown || brokenApps.has(app)));
     }
-    if (pm2Down && (p.kind === "app" || p.id === "service_down:pm2" || p.id === "service_crash_loop:pm2")) return true;
+    if (appsUnknown && p.kind === "app") return true;
     if (keyBad && p.code.startsWith("backup_")) return true;
     return backupStale && p.code === "backup_item_stale";
   };

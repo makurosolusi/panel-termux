@@ -100,7 +100,7 @@ describe("GET /settings", () => {
     expect(items.map((s) => s.key)).toEqual([...SETTING_KEYS]);
     expect(Object.keys(SETTINGS).sort()).toEqual([...SETTING_KEYS].sort());
     expect(item(items, "sites.port_range")).toMatchObject({ value: "3001-3999", default: "3001-3999", isSet: false });
-    expect(item(items, "panel.protected_services")?.default).toBe("sshd,cloudflared,panel,pm2,postgres");
+    expect(item(items, "panel.protected_services")?.default).toBe("sshd,cloudflared,panel,postgres");
     expect(item(items, "monitor.battery_warn_percent")?.value).toBe("25");
     expect(item(items, "backup.include_secrets")?.value).toBe("off");
     expect(item(items, "alerts.min_severity")?.value).toBe("warning");

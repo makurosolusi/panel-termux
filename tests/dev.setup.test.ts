@@ -26,7 +26,7 @@ const deps = (over: Partial<SetupDeps> = {}): SetupDeps => ({
   appBaseUrl: "https://panel.example.test",
   createdThisBoot: false,
   backup: { status: () => ({ configured: backupConfigured }) as never },
-  integration: { snapshot: () => ({ ecosystemIncludesAppsJson: appsJson, ready: false }) },
+  integration: { appsJsonOk: () => appsJson },
   ...over,
 });
 const items = (d = deps()) => Object.fromEntries(getSetup(d).items.map((i) => [i.key, i])) as Record<string, SetupItem>;

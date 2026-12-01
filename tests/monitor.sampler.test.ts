@@ -229,7 +229,7 @@ describe("sampler", () => {
     expect(h.ticks.at(-1)?.result.suppressed.map((p) => p.code)).toEqual(["domain_unreachable"]);
   });
 
-  test("observe runs before computeProblems: 3 pm2 restarts within 10 min = app_crash_loop", async () => {
+  test("observe runs before computeProblems: 3 restarts within 10 min = app_crash_loop", async () => {
     const h = samplerHarness();
     for (const restarts of [0, 1, 2, 3]) {
       h.setApps([{ name: "blog", status: "online", restarts, port: 3001 } as AppProc]);
@@ -256,6 +256,9 @@ describe("sampler", () => {
     failing.stop();
   });
 });
+
+/** Child process restrictions not disabled: one danger problem. */
+const RESTRICTED = { "persist.sys.fflag.override.settings_enable_monitor_phantom_procs": "true" };
 
 function monitorHarness(o: Partial<MonitorDeps> = {}) {
   const db = freshDb();
@@ -317,7 +320,10 @@ describe("monitor service", () => {
       },
     });
     try {
-      const h = monitorHarness({ telegramBaseUrl: `http://127.0.0.1:${server.port}` });
+      const h = monitorHarness({
+        telegramBaseUrl: `http://127.0.0.1:${server.port}`,
+        system: createFakeSystem({ home: mkdtempSync(join(root, "home-")), androidProps: RESTRICTED }),
+      });
       h.db.insert(user).values({ id: "u1", email: "root@example.test", name: "Root", role: "user" }).run();
       setSettings(
         { db: h.db, secret: SECRET },
@@ -325,7 +331,7 @@ describe("monitor service", () => {
         "u1",
       );
       h.monitor.start();
-      await h.monitor.tick(); // fake device has an errored app → service/app problems with delay 0..2 min
+      await h.monitor.tick(); // one problem with delay 0
       h.clock.advance(3 * 60_000);
       await h.monitor.tick();
       expect(hits.map((x) => x.chat)).toEqual(["12345", "-100777"]);
@@ -369,7 +375,7 @@ describe("monitor service", () => {
       if (!app) throw new Error("fake system has no online app");
       for (let i = 0; i < 3; i++) {
         if (intentional) h.monitor.noteIntentionalRestart({ kind: "app", name: app.name });
-        await h.deps.system.apps.control(app.name, "restart");
+        (h.deps.system as ReturnType<typeof createFakeSystem>).appsHooks.crash(app.name);
         h.clock.advance(60_000);
         await h.monitor.tick();
       }

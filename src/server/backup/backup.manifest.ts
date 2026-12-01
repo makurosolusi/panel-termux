@@ -93,7 +93,7 @@ export function buildManifest(facts: ManifestFacts, items: BackupItemRow[]): Bac
     ...file("sites").map((f) => `mkdir -p ${p.sitesDir} && tar -xzf ${f} -C ${p.sitesDir}`),
     ...file("cloudflared").map((f) => `mkdir -p ${p.cloudflaredDir} && tar -xzf ${f} -C ${p.cloudflaredDir}`),
     ...file("secrets").map((f) => `mkdir -p secrets && tar -xzf ${f} -C secrets`),
-    "install server-termux (postgres, pm2, cloudflared), then reboot",
+    "install server-termux (postgres, cloudflared), then reboot",
     ...file("globals").map((f) => `psql -U postgres -d postgres -f ${f}`),
     ...file("database").map((f) => `pg_restore -U postgres --create --exit-on-error -d postgres ${f}`),
     "install the panel; keep the service down until panel.db and .env are in place",

@@ -70,7 +70,7 @@ function harness(store = memStore()) {
   return { store, sent, engine, tick, fail: (e: Error | null) => (failWith = e) };
 }
 
-const appDown = problem("app_errored", "blog", "danger", { restarts: 15, site: "blog" });
+const appDown = problem("app_crash_loop", "blog", "danger", { restarts10m: 15, site: "blog" });
 const domainDown = problem("domain_unreachable", "blog.t", "danger", { failures: 3 });
 const lowBattery = problem("battery_low", "battery", "warning", { percent: 22, plugged: "unplugged" });
 
@@ -81,7 +81,7 @@ describe("reconcile", () => {
     const out = await h.tick([appDown, info], T0);
     expect(out.map((p) => p.since)).toEqual([new Date(T0).toISOString(), null]);
     await h.tick([appDown, info], T0 + MIN);
-    expect(h.store.rows.map((r) => [r.key, r.openedAt, r.closedAt])).toEqual([["app_errored:blog", T0, null]]);
+    expect(h.store.rows.map((r) => [r.key, r.openedAt, r.closedAt])).toEqual([["app_crash_loop:blog", T0, null]]);
   });
 
   test("hysteresis: closes only after 2 absent ticks", async () => {
@@ -148,7 +148,7 @@ describe("deliver", () => {
     await h.tick([appDown, lowBattery], T0 + MIN);
     expect(h.sent).toEqual([
       {
-        text: "<b>Panel Termux</b> · panel.example.test\nCRITICAL · App blog errored · since 1 min\n\nOpen Overview: https://panel.example.test/panel",
+        text: "<b>Panel Termux</b> · panel.example.test\nCRITICAL · App blog keeps restarting · since 1 min\n\nOpen Overview: https://panel.example.test/panel",
         silent: false,
       },
     ]);
@@ -213,7 +213,7 @@ describe("deliver", () => {
     await c.tick([], T0 + 3 * 60 * MIN);
     await c.tick([], T0 + 3 * 60 * MIN + MIN);
     expect(c.sent[0]?.text).toContain(
-      "RECOVERED · App blog errored · recovered while the panel wasn't running (last seen 3 h 1 min ago)",
+      "RECOVERED · App blog keeps restarting · recovered while the panel wasn't running (last seen 3 h 1 min ago)",
     );
   });
 
@@ -283,7 +283,7 @@ describe("deliver", () => {
     await h.tick([appDown], T0, { s });
     await h.tick([appDown], T0 + MIN, { s });
     expect(h.sent[0]?.text).toBe(
-      "<b>Panel Termux</b> · panel.example.test\nGAWAT · Aplikasi blog bermasalah · sejak 1 mnt\n\nBuka Ringkasan: https://panel.example.test/panel",
+      "<b>Panel Termux</b> · panel.example.test\nGAWAT · Aplikasi blog terus dimulai ulang · sejak 1 mnt\n\nBuka Ringkasan: https://panel.example.test/panel",
     );
     const cap = harness();
     for (let i = 0; i < ALERT_MAX_PER_HOUR; i++)
@@ -314,7 +314,6 @@ describe("rules the engine relies on", () => {
 
   test("alertDelayMs: per table; info and alerts_failing never sent; app_crash_loop = 1 tick", () => {
     expect(alertDelayMs("service_down", 60)).toBe(120_000);
-    expect(alertDelayMs("app_errored", 60)).toBe(60_000);
     expect(alertDelayMs("app_crash_loop", 90)).toBe(90_000);
     expect(alertDelayMs("domain_unreachable", 60)).toBe(0);
     expect(alertDelayMs("backup_not_configured", 60)).toBeNull();

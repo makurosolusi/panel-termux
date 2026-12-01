@@ -1,89 +1,74 @@
-// pm2 side of site.deploy / site.rollback / job.cleanup: app_restart (with the health baseline), the revert after an
-// undo, and the health step (stderr tail logged redacted on failure). pm2 down → StepError `pm2_not_running`.
+// Service side of site.deploy / site.rollback / job.cleanup: app_restart (with the health baseline), the revert after
+// an undo, and the health step (log tail logged redacted on failure).
 
 import { existsSync } from "node:fs";
 import { asc, eq } from "drizzle-orm";
 import { siteHostname } from "../db/schema";
 import { log } from "../log.service";
 import { errMsg, type StepDef, StepError, type StepOutcome } from "../sites/job.step";
-import { type SiteCtx, sitePaths } from "../sites/site.checks";
+import type { SiteCtx } from "../sites/site.checks";
 import { siteSecretsFor } from "../sites/site.secrets";
 import { redactLines } from "../system/log.redact";
-import { AppsUnavailableError, SystemError } from "../system/system.types";
+import { SiteRefusedError, SystemError } from "../system/system.types";
 import { appName, binsOf, type DeployState, type SiteRow } from "./deploy.steps";
 import { baselineOf, type HealthTiming, waitHealthy } from "./health.check";
 
-const STDERR_TAIL_LINES = 20;
+const TAIL_LINES = 20;
 const MS_PER_SEC = 1000;
-/** Runs a pm2 call: pm2 down → StepError `pm2_not_running`, other system errors → `pm2_failed`. */
-export async function pm2Call<T>(fn: () => Promise<T>): Promise<T> {
+/** Runs an apps call: a refused change → its reason as the code, other system errors → `app_failed`. */
+export async function appsCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof AppsUnavailableError) throw new StepError("pm2_not_running", {}, e.message);
-    if (e instanceof SystemError) throw new StepError("pm2_failed", {}, e.message);
+    if (e instanceof SiteRefusedError) throw new StepError(e.reason, { service: e.service }, e.message);
+    if (e instanceof SystemError) throw new StepError("app_failed", {}, e.message);
     throw e;
   }
 }
 
-/**
- * Restarts the site's pm2 app. A managed app pm2 does not know, or whose entry was just migrated (pm2 keeps the
- * old script on `start --only`, E3), is (re)loaded from ecosystem.config.js; so is an adopted app pm2 does not know
- * (its hand-written entry; none → `app_not_in_ecosystem`, PLAN/06 §6.3). Otherwise `pm2 restart`.
- */
-export async function restartApp(ctx: SiteCtx, s: SiteRow, reload: boolean): Promise<StepOutcome> {
+/** (Re)starts the site's app with a new process from its apps.json entry, which also refreshes the service. */
+export async function restartApp(ctx: SiteCtx, s: SiteRow): Promise<StepOutcome> {
   const name = appName(s);
-  const pm2 = ctx.system.apps;
-  return pm2Call(async () => {
-    const known = (await pm2.list()).some((a) => a.name === name);
-    if (s.managed && (reload || !known)) {
-      if (known) await pm2.remove(name);
-      const a = await pm2.load(sitePaths(ctx).ecosystem, name);
-      if (!a) throw new StepError("app_not_loaded", { name }, `ecosystem.config.js did not load ${name}`);
-      return { code: "app_started", params: { name } };
-    }
-    if (!known) {
-      if (!(await pm2.load(sitePaths(ctx).ecosystem, name)))
-        throw new StepError("app_not_in_ecosystem", { name }, `ecosystem.config.js has no app ${name}`);
-      return { code: "app_started", params: { name } };
-    }
-    if (!(await pm2.control(name, "restart"))) throw new StepError("app_missing", { name });
-    return { code: "app_restarted", params: { name } };
+  return appsCall(async () => {
+    const known = (await ctx.system.apps.list()).some((a) => a.name === name);
+    if (!(await ctx.system.apps.load(name, true)))
+      throw new StepError("app_not_loaded", { name }, `apps.json has no entry ${name}`);
+    return { code: known ? "app_restarted" : "app_started", params: { name } };
   });
 }
 
-/** app_restart; the pm2 baseline for `health` is read right after it. */
+/** app_restart; the baseline for `health` is read right after it. */
 export const appRestartStep = (ctx: SiteCtx, s: SiteRow, st: DeployState): StepDef => ({
   key: "app_restart",
   async run() {
     st.restarted = true;
-    const out = await restartApp(ctx, s, st.appsWrite === "apps_migrated");
-    st.baseline = await pm2Call(() => baselineOf(ctx.system.apps, appName(s)));
+    const out = await restartApp(ctx, s);
+    st.baseline = await appsCall(() => baselineOf(ctx.system.apps, appName(s)));
     return out;
   },
 });
 
 /**
- * Rollback hook: pm2 back in line with the restored files. No binary left (first deploy undone) → a managed app is
- * removed from pm2 again, an adopted one stopped. Returns what was done (null = nothing).
+ * Rollback hook: the service back in line with the restored files. No binary left (first deploy undone) → a managed app is
+ * removed again, an adopted one stopped. Returns what was done (null = nothing).
  */
 export async function revertApp(ctx: SiteCtx, s: SiteRow, st: DeployState): Promise<string | null> {
   if (!st.restarted) return null;
   const name = appName(s);
-  if (existsSync(binsOf(s).app)) return (await restartApp(ctx, s, st.appsWrite === "apps_migrated")).code;
-  if (s.managed) return (await pm2Call(() => ctx.system.apps.remove(name))) ? "app_removed" : null;
-  return (await pm2Call(() => ctx.system.apps.control(name, "stop"))) ? "app_stopped" : null;
+  if (existsSync(binsOf(s).app)) return (await restartApp(ctx, s)).code;
+  if (s.managed) return (await appsCall(() => ctx.system.apps.remove(name))) ? "app_removed" : null;
+  return (await appsCall(() => ctx.system.apps.control(name, "stop"))) ? "app_stopped" : null;
 }
 
-/** Writes the last stderr lines of the app (redacted) to the panel log, so a failed health check can be diagnosed. */
-async function logStderrTail(ctx: SiteCtx, s: SiteRow): Promise<void> {
+/** Writes the last log lines of the app (redacted) to the panel log, so a failed health check can be diagnosed. */
+async function logTail(ctx: SiteCtx, s: SiteRow): Promise<void> {
   try {
-    const lines = await ctx.system.apps.readLog(appName(s), "err", STDERR_TAIL_LINES);
+    const lines = await ctx.system.apps.readLog(appName(s), TAIL_LINES);
     if (!lines?.length) return;
     const r = redactLines(lines, siteSecretsFor(ctx.db, appName(s)));
-    log.warn(`[deploy] ${s.name}: stderr of ${appName(s)} (${r.redacted} masked):\n${r.lines.join("\n")}`);
+    log.warn(`[deploy] ${s.name}: log of ${appName(s)} (${r.redacted} masked):\n${r.lines.join("\n")}`);
   } catch (e) {
-    log.warn(`[deploy] ${s.name}: stderr of ${appName(s)} unavailable: ${errMsg(e)}`);
+    log.warn(`[deploy] ${s.name}: log of ${appName(s)} unavailable: ${errMsg(e)}`);
   }
 }
 
@@ -113,9 +98,9 @@ export function healthStep(
         ...(host ? { host } : {}),
       };
       try {
-        return await pm2Call(() => waitHealthy(ctx.system, target, st.baseline, timing));
+        return await appsCall(() => waitHealthy(ctx.system, target, st.baseline, timing));
       } catch (e) {
-        await logStderrTail(ctx, s);
+        await logTail(ctx, s);
         throw e;
       }
     },

@@ -205,7 +205,7 @@ describe("configured", () => {
 
     const sites = await tarEntries(item(run, "sites").key);
     expect(sites).toContain("apps.json");
-    expect(sites).toContain("ecosystem.config.js");
+    expect(sites).toContain("apps.json");
     expect(sites.filter((e) => e.startsWith("shop/")).sort()).toEqual(
       ["shop/.env", "shop/data", "shop/data/app", "shop/data/app/keep.txt"]
         .concat(["shop/web", "shop/web/node_modules", "shop/web/node_modules/k.js"])

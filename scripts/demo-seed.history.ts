@@ -116,7 +116,7 @@ export function seedMonitor(tx: Tx, now: number): void {
   // [code, kind, target, severity, params, opened h ago, closed h ago]
   const events = [
     ["domain_unreachable", "domain", "old.contoh.test", "danger", { failures: 3 }, 150, 149],
-    ["app_errored", "app", "kasir-lama", "danger", { restarts: 15 }, 130, 128],
+    ["app_crash_loop", "app", "kasir-lama", "danger", { restarts10m: 15 }, 130, 128],
     ["backup_failed", "backup", "backup", "danger", {}, 100, 76],
     ["battery_hot", "battery", "battery", "warning", { temperatureC: 43.5 }, 70, 69.5],
     ["disk_low", "disk", "disk", "warning", { freePct: 9 }, 40, 30],
@@ -163,7 +163,7 @@ export function seedMonitor(tx: Tx, now: number): void {
       problemsDanger: i % 90 === 0 ? 1 : 0,
       problemsWarning: i % 50 < 3 ? 1 : 0,
     });
-    // old.contoh.test answers 502 since kasir-lama errored (the live fake probe says the same).
+    // old.contoh.test answers 502 since kasir-lama crash loops (the live fake probe says the same).
     for (const hostname of DEMO_HOSTS)
       checks.push({
         hostname,

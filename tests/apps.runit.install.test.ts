@@ -64,12 +64,12 @@ describe("pm2 guard", () => {
   test("pm2 up: start, restart and load (installed or not) write nothing; stop and remove work", async () => {
     pm2(false);
     const bare = snapshot(root);
-    expect(await failure(adapter().load("", "blog"))).toMatchObject({ reason: "pm2_present" });
+    expect(await failure(adapter().load("blog"))).toMatchObject({ reason: "pm2_present" });
     expect(snapshot(root)).toEqual(bare);
     installed("down", "d");
     const before = snapshot(root);
     const a = adapter();
-    for (const f of [() => a.control("blog", "start"), () => a.control("blog", "restart"), () => a.load("", "blog")])
+    for (const f of [() => a.control("blog", "start"), () => a.control("blog", "restart"), () => a.load("blog")])
       expect(await failure(f())).toMatchObject({ reason: "pm2_present" });
     expect([snapshot(root), log()]).toEqual([before, []]);
     supervise("run", "u");
@@ -93,11 +93,64 @@ describe("pm2 guard", () => {
   });
 });
 
+describe("refusal and supervisor (asked before a job)", () => {
+  test("null when nothing is in the way, also for a site without a service", () => {
+    expect(adapter().refusal("blog")).toBeNull();
+    installed();
+    expect(adapter().refusal("blog")).toBeNull();
+  });
+
+  test("foreign folder, no runsv, pm2, missing tool; nothing is run or written", () => {
+    mkdirSync(join(svdir, "pm2"));
+    expect([adapter().refusal("blog"), adapter().supervisor()]).toEqual(["pm2_present", "pm2_present"]);
+    installed();
+    killRunsv();
+    const before = snapshot(root);
+    expect(adapter().refusal("blog")).toBe("unsupervised");
+    rmSync(join(root, "usr/bin/flock"));
+    expect([adapter().refusal("blog"), adapter().supervisor()]).toEqual(["tools_missing", "tools_missing"]);
+    expect(log()).toEqual([]);
+    expect(before.length).toBe(snapshot(root).length + 1);
+  });
+
+  test("a folder that is not ours", () => {
+    installed("run", "u", "#!/bin/sh\nexec mine\n");
+    expect(adapter().refusal("blog")).toBe("foreign_service");
+  });
+
+  test("supervisor: runsvdir by its comm in /proc; a /proc that cannot be read is no reason to stop", () => {
+    expect(adapter().supervisor()).toBe("no_runsvdir");
+    for (const [pid, comm] of [
+      ["11", "runsv"],
+      ["12", "runsvdir"],
+    ] as const) {
+      mkdirSync(join(root, "proc", pid));
+      writeFileSync(join(root, "proc", pid, "comm"), `${comm}\n`);
+    }
+    expect(adapter().supervisor()).toBeNull();
+    rmSync(join(root, "proc"), { recursive: true });
+    expect(adapter().supervisor()).toBeNull();
+  });
+});
+
 describe("load", () => {
+  test("fresh = a new process even without a change", async () => {
+    runsvdir();
+    const a = adapter();
+    await a.load("blog");
+    const before = log().length;
+    expect(await a.load("blog", true)).toMatchObject({ status: "online" });
+    expect(
+      log()
+        .slice(before)
+        .map((l) => l.split(" ")[2]),
+    ).toEqual(["force-stop", "start"]);
+  });
+
   test("installs with down, waits for runsv, then starts; private files; env only in run", async () => {
     runsvdir();
     apps(entry({ env: { TOKEN: "it's $(s3cr3t)" } }));
-    expect(await adapter().load("/ignored", "blog")).toMatchObject({ name: "blog", status: "online", restarts: 0 });
+    expect(await adapter().load("blog")).toMatchObject({ name: "blog", status: "online", restarts: 0 });
     expect(readFileSync(join(root, "down-at-start"), "utf8")).toBe("true");
     expect(existsSync(dir("down"))).toBe(false);
     for (const f of ["run", "finish", "reap", "log/run"]) expect(lstatSync(dir(f)).mode & 0o777).toBe(0o700);
@@ -113,11 +166,11 @@ describe("load", () => {
   test("again without a change keeps the process; a changed entry rewrites run and restarts", async () => {
     runsvdir();
     const a = adapter();
-    await a.load("", "blog");
-    await a.load("", "blog");
+    await a.load("blog");
+    await a.load("blog");
     expect(log().map((l) => l.split(" ")[2])).toEqual(["start", "start"]);
     apps(entry({ env: { A: "1" } }));
-    expect(await a.load("", "blog")).toMatchObject({ status: "online" });
+    expect(await a.load("blog")).toMatchObject({ status: "online" });
     expect(log().map((l) => l.split(" ")[2])).toEqual(["start", "start", "force-stop", "start"]);
     expect(readFileSync(dir("run"), "utf8")).toContain("export A='1'");
   });
@@ -125,14 +178,14 @@ describe("load", () => {
   test("a changed entry whose stop fails: the files stay, so the next load still sees the change", async () => {
     runsvdir();
     const a = adapter({ ...TIMING, stateMs: 200 });
-    await a.load("", "blog");
+    await a.load("blog");
     const old = readFileSync(dir("run"), "utf8");
     apps(entry({ env: { A: "1" } }));
     stubSv({ rc: 111, works: false });
-    expect((await failure(a.load("", "blog"))).message).toContain("force-stop");
+    expect((await failure(a.load("blog"))).message).toContain("force-stop");
     expect(readFileSync(dir("run"), "utf8")).toBe(old);
     stubSv();
-    await adapter().load("", "blog");
+    await adapter().load("blog");
     expect(readFileSync(dir("run"), "utf8")).toContain("export A='1'");
   });
 
@@ -140,32 +193,32 @@ describe("load", () => {
     runsvdir();
     exe(site("run"), "#!/usr/bin/env -S php -d x=1\n");
     apps(entry({ args: ["a b"] }));
-    await adapter().load("", "blog");
+    await adapter().load("blog");
     const run = readFileSync(dir("run"), "utf8").trimEnd().split("\n").at(-1);
     const bin = join(root, "usr/bin");
     expect(run).toBe(`exec '${bin}/setsid' '${bin}/php' '-d' 'x=1' '${site("run")}' 'a b'`);
   });
 
   test("no runsv within the wait: unsupervised, and what was installed is complete and down", async () => {
-    const e = await failure(adapter({ ...TIMING, superviseMs: 50 }).load("", "blog"));
+    const e = await failure(adapter({ ...TIMING, superviseMs: 50 }).load("blog"));
     expect(e).toMatchObject({ reason: "unsupervised" });
     expect([existsSync(dir("down")), existsSync(dir("run")), log()]).toEqual([true, true, []]);
     runsvdir(); // the next load continues from there
-    expect(await adapter().load("", "blog")).toMatchObject({ status: "online" });
+    expect(await adapter().load("blog")).toMatchObject({ status: "online" });
   });
 
   test("runsv of an existing service gone: refused before anything is written", async () => {
     installed();
     killRunsv();
     const before = snapshot(root);
-    expect(await failure(adapter().load("", "blog"))).toMatchObject({ reason: "unsupervised" });
+    expect(await failure(adapter().load("blog"))).toMatchObject({ reason: "unsupervised" });
     expect(snapshot(root)).toEqual(before);
   });
 
   test("a missing program is a SystemError without the env; nothing is installed", async () => {
     rmSync(site("run"));
     apps(entry({ env: { TOKEN: "s3cr3t" } }));
-    const e = await failure(adapter().load("", "blog"));
+    const e = await failure(adapter().load("blog"));
     expect(e).toBeInstanceOf(SystemError);
     expect(Bun.inspect(e)).not.toContain("s3cr3t");
     expect(readdirSync(svdir)).toEqual([]);
@@ -189,7 +242,7 @@ describe("foreign site-* folders (D6)", () => {
       () => a.control("blog", "start"),
       () => a.control("blog", "stop"),
       () => a.control("blog", "restart"),
-      () => a.load("", "blog"),
+      () => a.load("blog"),
       () => a.remove("blog"),
     ];
     for (const f of calls) expect(await failure(f())).toMatchObject({ reason: "foreign_service" });

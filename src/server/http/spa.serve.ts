@@ -13,8 +13,7 @@ const MAX_BODY_BYTES = DEPLOY_CHUNK_SIZE + 1024 * 1024;
 const HTTP_NOT_FOUND = 404;
 /**
  * Seconds a connection may sit without traffic, i.e. while a handler is still working. Bun's default is 10 s, below
- * the panel's longest synchronous requests: the checked pm2 restart polls up to 30 s, and restore + restart adds a
- * node load test (≤ 15 s), `sv restart` (≤ 15 s) and a re-check probe (≤ 15 s) ≈ 75 s; Cloudflare token verify
+ * the panel's longest synchronous requests: a site's service control (force-stop, reap, start: up to about 80 s); Cloudflare token verify
  * (10 s per call + one retry) and backup verify (15 s) also pass 10 s. A connection cut mid-request
  * makes the browser resend the POST, which then meets its own lock (QA fix-04 BLOCKER-1). Bun allows up to 255.
  */

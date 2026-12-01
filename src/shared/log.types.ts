@@ -2,7 +2,7 @@
 import type { LogLevel } from "./dev.types";
 
 /** One log line as shown; `at` = ISO-8601 UTC when the line carried a timestamp we could parse. */
-export type LogLine = { at: string | null; text: string; stream?: "out" | "err"; level?: LogLevel };
+export type LogLine = { at: string | null; text: string; level?: LogLevel };
 
 /**
  * One follow response. `cursor` is opaque (`base64url("<ino>:<offset>")`); `reset` = file rotated/replaced or the
