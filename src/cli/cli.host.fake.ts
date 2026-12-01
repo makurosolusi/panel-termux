@@ -83,7 +83,7 @@ export const FAKE_DPKG_AUDIT =
 const PANEL_HOST = "panel.contoh.com";
 const PANEL_PORT = Number(ENV_VARS.find((v) => v.name === "PORT")?.default);
 
-const ALL_PACKAGES = ["termux-services", "cloudflared", "nodejs-lts", "postgresql", "termux-api"];
+const ALL_PACKAGES = ["termux-services", "cloudflared", "util-linux", "postgresql", "termux-api"];
 const HELD = ["cloudflared", "postgresql"];
 const APPS = ["com.termux.boot", "com.termux.api"];
 /**
@@ -116,7 +116,7 @@ const FACTS: Record<FakeScenarioName, Facts> = {
   "upgrade-partial": { ...READY, version: FAKE_OLD_VERSION, link: true, self: true, stale: true },
   "fresh-pg": { packages: ["postgresql"], held: [], apps: [], services: false, panel: false },
   "fresh-resume": {
-    packages: ["termux-services", "nodejs-lts"],
+    packages: ["termux-services", "util-linux"],
     held: [],
     apps: [],
     services: false,
@@ -160,15 +160,12 @@ function scenarioFiles(scenario: FakeScenarioName, root: string): Record<string,
   const has = (pkg: string) => f.packages.includes(pkg);
   const files: Record<string, string> = { [p.pkg]: SH, [p.apt]: SH };
   if (has("termux-services")) files[p.sv] = SH;
-  if (has("nodejs-lts")) files[p.node] = SH;
-  if (has("nodejs-lts")) files[p.pm2Runtime] = "#!/usr/bin/env node\n";
   if (has("postgresql")) files[p.pgVersion] = `${FAKE_PG_MAJOR}\n`;
   const panelRun = scenario === "poco" ? PANEL_RUN_050 : `${SH}cd "$HOME/panel" || exit 1\nexec ./panel\n`;
   if (f.services) {
     files[p.daemonPid] = `${FAKE_DAEMON_PID}\n`;
     files[join(paths.svdir, "panel", "run")] = panelRun;
     files[join(paths.svdir, "panel", "supervise", "pid")] = `${FAKE_PANEL_PID}\n`;
-    files[join(paths.svdir, "pm2", "run")] = `${SH}exec pm2-runtime start ecosystem.config.js --no-auto-exit\n`;
     files[join(paths.svdir, "cloudflared", "run")] = `${SH}exec cloudflared tunnel --no-autoupdate run ${scenario}\n`;
     files[join(paths.svdir, "postgres", "run")] = `${SH}exec postgres\n`;
     files[join(p.bootDir, "start-services")] = `${SH}. $PREFIX/etc/profile.d/start-services.sh\n`;
@@ -285,7 +282,7 @@ function diskSupervise(paths: CliPaths, name: string): SuperviseState | null {
 
 /**
  * Fake system: createFakeSystem; without a ready service set runit answers from disk (diskSupervise). createFakeSystem seeds
- * its home (~/.cloudflared/config.yml, pm2 run, tools): phones without user data get a separate home, so asking for
+ * its home (~/.cloudflared/config.yml, tools): phones without user data get a separate home, so asking for
  * the adapters never turns a fresh sandbox into one with user data (C20).
  */
 function fakeSystem(scenario: FakeScenarioName, root: string, paths: CliPaths): SystemAdapters {
@@ -297,6 +294,9 @@ function fakeSystem(scenario: FakeScenarioName, root: string, paths: CliPaths): 
     listeningPorts: f.services ? [PANEL_PORT] : [],
     panelPid: FAKE_PANEL_PID,
   });
+  // test-only: the fake phones are already off pm2 (the server fake may still seed its service); a test that wants the
+  // old setup writes $SVDIR/pm2 itself
+  rmSync(join(paths.svdir, "pm2"), { recursive: true, force: true });
   if (f.services) return system;
   return {
     ...system,

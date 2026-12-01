@@ -108,9 +108,10 @@ export const INIT_STEP_IDS = [
   "postgres",
   "env",
   "panel-sv",
-  "pm2",
+  "sites",
   "tunnel",
   "boot",
+  "watchdog",
   "start",
 ] as const;
 /** One step id. */
@@ -124,9 +125,10 @@ const STEP_TITLES: Record<InitStepId, [en: string, id: string]> = {
   postgres: ["PostgreSQL", "PostgreSQL"],
   env: [".env", ".env"],
   "panel-sv": ["panel service", "layanan panel"],
-  pm2: ["pm2", "pm2"],
+  sites: ["sites folder", "folder situs"],
   tunnel: ["Cloudflare tunnel", "tunnel Cloudflare"],
   boot: ["Termux:Boot", "Termux:Boot"],
+  watchdog: ["watchdog", "watchdog"],
   start: ["starting the panel", "menyalakan panel"],
 };
 

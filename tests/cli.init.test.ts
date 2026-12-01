@@ -117,7 +117,7 @@ describe("plan and run rules per mode (§4 mode table, C23)", () => {
     const s = stubs();
     const r = await init(host("upgrade"), { yes: true }, s.steps);
     expect(r.code).toBe(0);
-    expect(s.applied).toEqual(["binary", "panel-sv", "start"]);
+    expect(s.applied).toEqual(["binary", "panel-sv", "watchdog", "start"]);
     expect(r.stdout).toContain(`Panel v${FAKE_OLD_VERSION} is installed`);
     expect(r.stdout).toContain("⚠️ action packages (not installed during an upgrade)");
     expect(r.stdout).toContain("→ run panel init again in a terminal");
@@ -140,9 +140,10 @@ describe("plan and run rules per mode (§4 mode table, C23)", () => {
       "postgres",
       "env",
       "panel-sv",
-      "pm2",
+      "sites",
       "tunnel",
       "boot",
+      "watchdog",
       "start",
     ]);
   });
@@ -153,7 +154,7 @@ describe("plan and run rules per mode (§4 mode table, C23)", () => {
     expect(all.applied).toEqual([...INIT_STEP_IDS]);
     const some = stubs();
     await init(host("fresh"), { yes: true, skip: ["tunnel", "boot"] }, some.steps);
-    expect(some.applied).toEqual(INIT_STEP_IDS.filter((id) => !["ssh", "tunnel", "boot"].includes(id)));
+    expect(some.applied).toEqual(INIT_STEP_IDS.filter((id) => !["ssh", "tunnel", "boot", "watchdog"].includes(id)));
     expect(some.detected).not.toContain("tunnel");
   });
 

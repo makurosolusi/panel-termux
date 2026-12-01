@@ -19,6 +19,7 @@ import { runInit } from "@/cli/init.command";
 import { SELF_VERSION } from "@/cli/init.mode";
 import { PANEL_RUN_TEMPLATE } from "@/cli/init.panel-sv";
 import { DROP_IN_NAME } from "@/cli/init.ssh";
+import { WATCHDOG_TEMPLATE } from "@/cli/init.watchdog";
 
 // Every real step against the fake host's simulated phone (PLAN/07 §16 G1a): a full fresh install, its rerun, the
 // POCO upgrade and the two refusals. The fake's pkg/initdb/sv/cloudflared leave their results in the sandbox.
@@ -37,7 +38,7 @@ const HOSTNAME = "panel.contoh.com";
 const SELF_BYTES = "\x7fELF e2e self\n";
 const ANSWERS: FakeAnswer[] = [true, HOSTNAME, "admin@contoh.com", "e2e-client.apps.googleusercontent.com", SECRET, ""];
 const READ_ONLY =
-  /^(dpkg -s|dpkg --audit|apt-mark showhold|apt-get -s|\/system\/bin\/cmd package list|postgres --version|sv status|cloudflared tunnel list)/;
+  /^(termux-job-scheduler --pending|dpkg -s|dpkg --audit|apt-mark showhold|apt-get -s|\/system\/bin\/cmd package list|postgres --version|sv status|cloudflared tunnel list)/;
 
 /** An ed25519 public key line that parses (type + 32 byte blob). */
 function pubKey(): string {
@@ -110,7 +111,10 @@ describe("panel init end to end on the fake phone", () => {
     expect(readFileSync(sv("panel", "run"), "utf8")).toBe(PANEL_RUN_TEMPLATE);
     for (const s of ["panel", "pm2", "postgres", "cloudflared", "sshd"]) expect(existsSync(sv(s, "down"))).toBe(false);
     expect(readFileSync(sv("cloudflared", "run"), "utf8")).toContain("--no-autoupdate run");
-    expect(existsSync(join(h.paths.home, "sites", "ecosystem.config.js"))).toBe(true);
+    expect(readFileSync(join(h.paths.home, "sites", "apps.json"), "utf8")).toBe("[]\n");
+    expect(statSync(join(h.paths.home, "sites", "apps.json")).mode & 0o777).toBe(0o600);
+    expect(existsSync(join(h.paths.svdir, "pm2"))).toBe(false);
+    expect(readFileSync(join(h.paths.panelDir, "panel-watchdog"), "utf8")).toBe(WATCHDOG_TEMPLATE);
     expect(existsSync(join(p.bootDir, "panel-termux"))).toBe(true);
     expect(existsSync(p.pgVersion)).toBe(true);
     expect(readFileSync(join(p.cloudflaredDir, "config.yml"), "utf8")).toContain(`hostname: ${HOSTNAME}`);
@@ -122,7 +126,6 @@ describe("panel init end to end on the fake phone", () => {
     expect(changing(h)).toEqual([
       "sv up sshd",
       "sv up postgres",
-      "sv up pm2",
       `cloudflared tunnel create panel-contoh-com`,
       "sv up cloudflared",
       "sv up panel",
@@ -146,7 +149,15 @@ describe("panel init end to end on the fake phone", () => {
     const p = probePaths(h.paths);
     const run = join(h.paths.svdir, "panel", "run");
     expect(diff(before, files(h.paths.home))).toEqual(
-      [p.binary, p.prev, join(h.paths.prefix, "bin", "panel"), run, `${run}.bak-0.5.0`].sort(),
+      [
+        p.binary,
+        p.prev,
+        join(h.paths.prefix, "bin", "panel"),
+        run,
+        `${run}.bak-0.5.0`,
+        join(h.paths.svdir, "panel", "finish"),
+        join(h.paths.panelDir, "panel-watchdog"),
+      ].sort(),
     );
     expect(argv(h, "run")).toEqual([]);
     expect(changing(h)).toEqual(["sv -w 130 restart panel"]);

@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { type FakeScenarioName, probePaths } from "@/cli/cli.host";
+import { join } from "node:path";
+import type { FakeScenarioName } from "@/cli/cli.host";
 import { createFakeHost, type FakeAnswer, type FakeHost } from "@/cli/cli.host.fake";
 import { createCliOut } from "@/cli/cli.output";
 import { runInit } from "@/cli/init.command";
@@ -30,8 +30,8 @@ const L8_NEWEST = `termux-api is already the newest version (0.60.0).
 `;
 
 /**
- * Fake phone whose `run` has effects: `pkg install X` installs X (nodejs-lts also drops node), `npm` drops
- * pm2-runtime, `apt-mark hold` holds, `dpkg --configure` cleans the audit. `sim` = apt-get -s stdout.
+ * Fake phone whose `run` has effects: `pkg install X` installs X (),
+ * `apt-mark hold` holds, `dpkg --configure` cleans the audit. `sim` = apt-get -s stdout.
  */
 function phone(scenario: FakeScenarioName, o: { tty?: boolean; answers?: FakeAnswer[]; sim?: string } = {}) {
   const added = new Set<string>();
@@ -51,16 +51,9 @@ function phone(scenario: FakeScenarioName, o: { tty?: boolean; answers?: FakeAns
       return undefined;
     },
   });
-  const p = probePaths(h.paths);
-  const touch = (f: string) => {
-    mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, "");
-  };
   const run = h.run;
   h.run = async (tool, args = [], opts) => {
     if (tool === "pkg" && args[0] === "install") for (const a of args.slice(1)) if (!a.startsWith("-")) added.add(a);
-    if (added.has("nodejs-lts")) touch(p.node);
-    if (tool === "npm") touch(p.pm2Runtime);
     if (tool === "apt-mark") for (const a of args.slice(1)) held.add(a);
     if (tool === "dpkg") auditClean = true;
     return run(tool, args, opts);
@@ -120,15 +113,15 @@ describe("packages step (K7, K8, D9, C20)", () => {
     const r = await init(h, { "dry-run": true });
     expect(r.code).toBe(0);
     expect(r.text).toContain(
-      "Updating Termux packages (pkg upgrade), then installing: termux-services, nodejs-lts, postgresql, cloudflared, termux-api",
+      "Updating Termux packages (pkg upgrade), then installing: termux-services, util-linux, postgresql, cloudflared, termux-api",
     );
     expect(r.text).toContain("Holding cloudflared and postgresql back from automatic upgrades");
-    expect(r.text).toContain("Installing pm2 7.1.2 (npm)");
+    expect(r.text).not.toContain("pm2");
     expect(runs(h)).toEqual([]);
     expect(snapshot(h.paths.home)).toEqual(before);
   });
 
-  test("fresh --yes without TTY: upgrade, install each missing package, pm2, then hold; all with LC_ALL=C", async () => {
+  test("fresh --yes without TTY: upgrade, install each missing package, then hold; all with LC_ALL=C", async () => {
     const h = phone("fresh");
     const r = await init(h, { yes: true });
     expect(r.code).toBe(0);
@@ -136,11 +129,10 @@ describe("packages step (K7, K8, D9, C20)", () => {
     expect(runs(h)).toEqual([
       `pkg upgrade ${opts}`,
       `pkg install ${opts} termux-services`,
-      `pkg install ${opts} nodejs-lts`,
+      `pkg install ${opts} util-linux`,
       `pkg install ${opts} postgresql`,
       `pkg install ${opts} cloudflared`,
       `pkg install ${opts} termux-api`,
-      "npm install -g pm2@7.1.2",
       "apt-mark hold cloudflared postgresql",
     ]);
     for (const rec of h.records.filter((x) => x.kind !== "fetch" && PKG_TOOLS.has(x.argv[0] ?? "")))
@@ -161,7 +153,7 @@ describe("packages step (K7, K8, D9, C20)", () => {
   test("--ssh-key adds openssh; --skip postgres/tunnel leaves those out", async () => {
     const h = phone("fresh");
     const r = await init(h, { "dry-run": true, "ssh-key": "/k.pub", skip: ["postgres", "tunnel"] });
-    expect(r.text).toContain("installing: termux-services, nodejs-lts, termux-api, openssh");
+    expect(r.text).toContain("installing: termux-services, util-linux, termux-api, openssh");
     expect(r.text).not.toContain("Holding");
   });
 
@@ -179,7 +171,7 @@ describe("packages step (K7, K8, D9, C20)", () => {
     const h = phone("fresh-pg", { tty: true, answers: [true, true], sim: L8_UPGRADE });
     const r = await init(h);
     expect(r.code).toBe(0);
-    expect(r.text).toContain("Installing: termux-services, nodejs-lts, cloudflared, termux-api");
+    expect(r.text).toContain("Installing: termux-services, util-linux, cloudflared, termux-api");
     expect(r.text).toContain("The install also updates installed packages: runit");
     expect(runs(h).some((c) => c.includes("upgrade"))).toBe(false);
     const sim = h.records.find((x) => x.argv[0] === "apt-get");
@@ -188,7 +180,7 @@ describe("packages step (K7, K8, D9, C20)", () => {
       "-s",
       "install",
       "termux-services",
-      "nodejs-lts",
+      "util-linux",
       "cloudflared",
       "termux-api",
     ]);
@@ -208,7 +200,7 @@ describe("packages step (K7, K8, D9, C20)", () => {
     const r = await init(h);
     expect(r.code).toBe(3);
     expect(r.text).toContain("would also replace cloudflared");
-    expect(r.text).toContain("pkg install termux-services nodejs-lts cloudflared termux-api");
+    expect(r.text).toContain("pkg install termux-services util-linux cloudflared termux-api");
     expect(runs(h).filter((c) => c.startsWith("pkg"))).toEqual([]);
   });
 

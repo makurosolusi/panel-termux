@@ -124,8 +124,6 @@ export function probePaths(p: CliPaths) {
     apt: join(p.prefix, "bin", "apt"),
     pacman: join(p.prefix, "bin", "pacman"),
     sv: join(p.prefix, "bin", "sv"),
-    node: join(p.prefix, "bin", "node"),
-    pm2Runtime: join(p.prefix, "lib", "node_modules", "pm2", "bin", "pm2-runtime"),
     pgVersion: join(p.prefix, "var", "lib", "postgresql", "PG_VERSION"),
     // termux-services keeps runsvdir's pid here (service-daemon); confirm on POCO in QA §9.3
     daemonPid: join(p.prefix, "var", "run", "service-daemon.pid"),
@@ -247,10 +245,19 @@ export function createTermuxHost(): CliHost {
     resetSystem: () => {
       system = undefined;
     },
+    // sv opens "." first and fails when it is unreadable ("/" on Android): run it from home unless told otherwise
     exec: (tool, args, { lcAllC, ...opts } = {}) =>
-      runTermux(tool, args, { ...opts, env: childEnv(paths, opts.env, lcAllC) }),
+      runTermux(tool, args, {
+        ...opts,
+        ...(tool === "sv" && opts.cwd === undefined ? { cwd: paths.home } : {}),
+        env: childEnv(paths, opts.env, lcAllC),
+      }),
     run: (tool, args, { lcAllC, ...opts } = {}) =>
-      runVisible(tool, args, { ...opts, env: childEnv(paths, opts.env, lcAllC) }),
+      runVisible(tool, args, {
+        ...opts,
+        ...(tool === "sv" && opts.cwd === undefined ? { cwd: paths.home } : {}),
+        env: childEnv(paths, opts.env, lcAllC),
+      }),
     fetch: (url, init) => fetch(url, init),
     health: localHealth,
     selfPath: process.execPath,

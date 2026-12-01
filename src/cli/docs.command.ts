@@ -7,7 +7,9 @@ import ID_ANDROID from "../../docs/cli/id/android.md" with { type: "text" };
 import ID_CLOUDFLARE from "../../docs/cli/id/cloudflare.md" with { type: "text" };
 import ID_GOOGLE from "../../docs/cli/id/google.md" with { type: "text" };
 import ID_PACKAGES from "../../docs/cli/id/packages.md" with { type: "text" };
+import ID_PM2 from "../../docs/cli/id/pm2.md" with { type: "text" };
 import PACKAGES from "../../docs/cli/packages.md" with { type: "text" };
+import PM2 from "../../docs/cli/pm2.md" with { type: "text" };
 import type { Locale } from "../shared/locale";
 import { activeCliLocale, tr } from "./cli.locale";
 import type { Command } from "./cli.main";
@@ -18,7 +20,7 @@ export const DOCS_URL = "https://github.com/makurosolusi/panel-termux/tree/main/
 
 type Topic = { summary: Record<Locale, string>; text: Record<Locale, string> };
 
-/** The 4 topics (C12), in list order: name → one-line summary and embedded markdown per locale. */
+/** The topics (C12), in list order: name → one-line summary and embedded markdown per locale. */
 export const DOC_TOPICS: Record<string, Topic> = {
   google: {
     summary: { en: "Google sign-in: OAuth client and redirect URI", id: "Login Google: OAuth client dan redirect URI" },
@@ -44,6 +46,13 @@ export const DOC_TOPICS: Record<string, Topic> = {
       id: "Upgrade aman cloudflared dan PostgreSQL yang ditahan",
     },
     text: { en: PACKAGES, id: ID_PACKAGES },
+  },
+  pm2: {
+    summary: {
+      en: "Moving the sites from pm2 to runit (panel move-sites)",
+      id: "Memindahkan situs dari pm2 ke runit (panel move-sites)",
+    },
+    text: { en: PM2, id: ID_PM2 },
   },
 };
 

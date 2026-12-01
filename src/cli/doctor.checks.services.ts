@@ -4,10 +4,9 @@ import { tr } from "./cli.locale";
 import { group, make, reinstall } from "./doctor.checks.base";
 import type { DoctorProbe } from "./doctor.probe";
 
-/** State and next step when a runit service is down (pm2/postgres have a start button in the UI). */
+/** State and next step when a runit service is down (postgres has a start button in the UI). */
 const SVC_DOWN: Record<keyof DoctorProbe["services"], [DoctorState, () => string]> = {
   panel: ["error", () => tr("run: sv up panel", "jalankan: sv up panel")],
-  pm2: ["error", () => tr("open the Services page, press Start pm2", "buka halaman Layanan, tekan Jalankan pm2")],
   cloudflared: [
     "error",
     () => tr("run: sv up cloudflared (panel docs cloudflare)", "jalankan: sv up cloudflared (panel docs cloudflare)"),
@@ -127,7 +126,27 @@ export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
       ? [make("layanan", "services_unsupervised", "error", unsupervisedLabel(p.unsupervised), orphanFix())]
       : []),
     svc("svc_panel", "panel"),
-    svc("svc_pm2", "pm2"),
+    l("pm2_present", !p.pm2Present, tr("pm2 does not supervise sites", "pm2 tidak mengawasi situs"), [
+      "error",
+      tr(
+        "pm2 still runs here: the sites would start twice and the panel starts none",
+        "pm2 masih berjalan di sini: situs akan menyala dua kali dan panel tidak menyalakan satu pun",
+      ),
+      tr("run: panel move-sites (then panel docs pm2)", "jalankan: panel move-sites (lalu panel docs pm2)"),
+    ]),
+    l(
+      "sites_supervised",
+      p.sites.unsupervised.length === 0,
+      tr(`Sites run under runit (${p.sites.total})`, `Situs berjalan di bawah runit (${p.sites.total})`),
+      [
+        "error",
+        tr(
+          `Sites without runit (no runsv): ${p.sites.unsupervised.join(", ")}`,
+          `Situs tanpa runit (tanpa runsv): ${p.sites.unsupervised.join(", ")}`,
+        ),
+        orphanFix(),
+      ],
+    ),
     svc("svc_cloudflared", "cloudflared"),
     svc("svc_postgres", "postgres"),
   ];
