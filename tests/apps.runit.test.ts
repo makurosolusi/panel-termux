@@ -160,6 +160,8 @@ describe("control", () => {
     stubSv({ rc: 111, delay: 0.3 });
     supervise("finish", "d");
     expect(await adapter().control("blog", "stop")).toMatchObject({ status: "stopped" });
+    await Bun.sleep(400); // the stub's delayed copy of the stop is complete
+    supervise("run", "u");
     expect(await adapter().control("blog", "restart")).toMatchObject({ status: "online" });
   });
 

@@ -82,11 +82,11 @@ export function exe(path: string, text: string): string {
 let shared: string | null = null;
 const STUBS: Record<string, string> = {
   setsid: `#!${PERL}\nuse POSIX (); POSIX::setsid(); exec { $ARGV[0] } @ARGV; exit 127;\n`,
-  // flock(1): -w <s> <fd>, or -w <s> <file> <command...>
+  // flock(1): -w <s> [-E <rc>] <fd>, or -w <s> [-E <rc>] <file> <command...>
   flock: `#!${PERL}
-use Fcntl ':flock'; shift; my ($s, $t, @cmd) = @ARGV; my $end = time + $s; my $h;
+use Fcntl ':flock'; shift; my $s = shift; my $e = 1; if ($ARGV[0] eq '-E') { shift; $e = shift; } my ($t, @cmd) = @ARGV; my $end = time + $s; my $h;
 if (@cmd) { open($h, '>>', $t) or exit 66; } else { open($h, '>&=', $t) or exit 65; }
-until (flock($h, LOCK_EX | LOCK_NB)) { exit 1 if time >= $end; select(undef, undef, undef, 0.02); }
+until (flock($h, LOCK_EX | LOCK_NB)) { exit $e if time >= $end; select(undef, undef, undef, 0.02); }
 exit 0 unless @cmd; my $rc = system { $cmd[0] } @cmd; exit($rc >> 8 || $rc);\n`,
   // records each call; with a file stop-on-sleep, runsv is told to stop meanwhile
   sleep: `#!/bin/sh\nr=\${0%/usr/bin/sleep}\necho s >> "$r/slept"\n[ -e "$r/stop-on-sleep" ] && echo "finish, want down" > supervise/stat\n:\n`,

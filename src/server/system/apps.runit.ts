@@ -9,20 +9,23 @@ import { fsyncPath, readTextOrNull, writeAtomic, writeFileSynced } from "../site
 import {
   asSystemError,
   createSiteState,
+  isDirectory,
+  isExecutable,
   isOurs,
   pm2Present,
   SITE_PREFIX,
   type SiteStateOptions,
-  statOrNull,
 } from "./apps.runit.state";
 import { tailFile } from "./file.tail";
 import { runsvAlive } from "./runit.termux";
 import { changedFiles, installServiceDir, updateServiceFiles } from "./service.dir";
-import { LOCK_WAIT_SEC, serviceFiles } from "./service.script";
+import { LOCK_BUSY, LOCK_WAIT_SEC, serviceFiles } from "./service.script";
 import { type AppProc, type AppsAdapter, SiteRefusedError, SystemError } from "./system.types";
 
 export { cleanSiteLeftovers, pm2Present } from "./apps.runit.state";
 
+/** Programs of util-linux the scripts and the adapter run. */
+const TOOLS = ["flock", "setsid"];
 const PRIVATE_DIR = 0o700;
 const FILE_MODE = 0o600;
 /** svlogd: rotate at 1 MB, keep 10 old files. */
@@ -114,6 +117,11 @@ export function createRunitApps({
   function requireSupervised(name: string): void {
     if (runsvAlive(superviseOf(name)) !== true) throw new SiteRefusedError("unsupervised", serviceOf(name));
   }
+  /** The scripts and reap need util-linux; without it a start would fail in the log only. */
+  const hasTools = () => TOOLS.every((t) => isExecutable(join(prefix, "bin", t)));
+  function requireTools(name: string): void {
+    if (!hasTools()) throw new SiteRefusedError("tools_missing", serviceOf(name));
+  }
   function requireNoPm2(name: string): void {
     if (pm2Present(svdir)) throw new SiteRefusedError("pm2_present", serviceOf(name));
   }
@@ -131,13 +139,15 @@ export function createRunitApps({
     const dir = dirOf(name);
     const cwd = state.cwdOf(name);
     // without the site folder reap still proves the app itself; our own folder stands in, no app works there
-    const site = cwd !== null && statOrNull(cwd) !== null ? cwd : dir;
-    const lock = ["-w", String(LOCK_WAIT_SEC), join(dir, "lock")];
+    const site = cwd !== null && isDirectory(cwd) ? cwd : dir;
+    const lock = ["-w", String(LOCK_WAIT_SEC), "-E", String(LOCK_BUSY), join(dir, "lock")];
     const r = await runTermux("flock", [...lock, join(prefix, "bin", "sh"), "./reap", site], {
       cwd: dir,
       env: { ...process.env, PATH: join(prefix, "bin") },
       timeoutMs: REAP_TIMEOUT_MS,
     });
+    if (r.code === LOCK_BUSY)
+      throw new SystemError(`${serviceOf(name)}: its lock is still held after ${LOCK_WAIT_SEC} s, nothing was reaped`);
     if (r.code !== 0)
       throw new SystemError(`${serviceOf(name)}: a process of the site is still running (reap exited ${r.code})`);
   }
@@ -161,12 +171,20 @@ export function createRunitApps({
   async function stop(name: string): Promise<void> {
     writeDown(name);
     await svUntil("force-stop", name);
+    // a missing tool must not keep a site running, but unreaped is not reported as stopped (and never reaped unlocked)
+    if (!hasTools())
+      throw new SiteRefusedError(
+        "tools_missing",
+        serviceOf(name),
+        "the service is down, but leftovers were not checked",
+      );
     await reap(name);
   }
 
   async function load(name: string): Promise<App | null> {
     const e = state.entryOf(name);
     if (!e) return null;
+    requireTools(name);
     requireNoPm2(name);
     const dir = dirOf(name);
     const present = exists(name);
@@ -194,6 +212,7 @@ export function createRunitApps({
 
   async function remove(name: string): Promise<boolean> {
     requireOurs(name);
+    requireTools(name);
     const alive = runsvAlive(superviseOf(name));
     if (alive === false) requireSupervised(name); // an orphan may still serve: deleting would hide it
     const gone = goneDir(name);
@@ -224,7 +243,10 @@ export function createRunitApps({
       change(name, action, async () => {
         if (!exists(name)) return null;
         requireOurs(name);
-        if (action !== "stop") requireNoPm2(name);
+        if (action !== "stop") {
+          requireTools(name);
+          requireNoPm2(name);
+        }
         requireSupervised(name);
         if (action === "stop") await stop(name);
         else await start(name, action === "restart");

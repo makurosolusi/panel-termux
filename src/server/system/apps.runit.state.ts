@@ -1,5 +1,5 @@
 // Read side of the runit apps adapter (PLAN/11 §4): where a site's files live and what its service looks like.
-import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AppStatus } from "../../shared/panel.types";
 import { log } from "../log.service";
@@ -24,10 +24,38 @@ export type SiteStateOptions = {
 
 export const statOrNull = (path: string) => lstatSync(path, { throwIfNoEntry: false }) ?? null;
 
+/** Whether `path` is, or links to, a folder that is there (a dangling or looping link is not). */
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false; // ENOENT, ENOTDIR, ELOOP, EACCES: reap could not enter it either
+  }
+}
+
+/** Whether `path` is a file this user may execute. */
+export function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false; // missing, dangling or not executable
+  }
+}
+
 /** A service folder the panel generated: a real folder (no symlink) whose `run` carries our header line. */
 export function isOurs(dir: string): boolean {
   if (!statOrNull(dir)?.isDirectory() || !statOrNull(join(dir, "run"))?.isFile()) return false;
   return readFileSync(join(dir, "run"), "utf8").split("\n", 2)[1] === SERVICE_HEADER;
+}
+
+/** isOurs for a listing: a folder that cannot be read is kept (and shown as unknown), the others are unaffected. */
+function maybeOurs(dir: string): boolean {
+  try {
+    return isOurs(dir);
+  } catch {
+    return true; // reading it again for its status reports the error
+  }
 }
 
 /** Guard: pm2 may still start its apps ($SVDIR/pm2 without `down`), so no site may start. */
@@ -154,7 +182,7 @@ export function createSiteState({ runit, appsJson, prefix, procRoot }: SiteState
         all
           ? all.flatMap((r) => (r.name !== null ? [[r.name, r] as const] : []))
           : readdirSync(svdir)
-              .filter((d) => d.startsWith(SITE_PREFIX) && isOurs(join(svdir, d)))
+              .filter((d) => d.startsWith(SITE_PREFIX) && maybeOurs(join(svdir, d)))
               .map((d) => [d.slice(SITE_PREFIX.length), null] as const),
       );
       const names = [...entry.keys()].filter(exists);

@@ -139,6 +139,7 @@ export function setup() {
   fds = new Map();
   for (const d of [svdir, join(root, "usr/bin"), site(), join(root, "proc")]) mkdirSync(d, { recursive: true });
   symlinkSync(stub("sv"), join(root, "usr/bin/sv"));
+  symlinkSync(stub("setsid"), join(root, "usr/bin/setsid"));
   symlinkSync(stub("flock"), join(root, "usr/bin/flock"));
   symlinkSync("/bin/sh", join(root, "usr/bin/sh"));
   writeFileSync(site("run"), "#!/bin/sh\nexec ./app\n");

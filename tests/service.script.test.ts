@@ -1,6 +1,6 @@
 // Generated run and the strict apps.json codec (PLAN/11 §3, §9), run with real shells in temp folders.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SITE_NAME_RE as CHECKS_NAME_RE } from "@/server/sites/site.checks";
 import { parseSiteEntries, SERVICE_HEADER, SITE_NAME_RE, serviceFiles } from "@/server/system/service.script";
@@ -130,8 +130,8 @@ describe.each(SHELLS)("run under %s", (shell) => {
     expect((await w.run("run")).code).toBe(0);
     expect(readFileSync(out, "utf8")).toBe("closed");
     rmSync(out);
-    writeFileSync(join(w.dir, "run"), run.replace("-w 20 9", "-w 1 9"));
-    expect(run).toContain("-w 20 9");
+    writeFileSync(join(w.dir, "run"), run.replace("-w 20 -E 75 9", "-w 1 -E 75 9"));
+    expect(run).toContain("-w 20 -E 75 9");
     const holder = Bun.spawn(
       [join(w.bin, "flock"), "-w", "5", join(w.dir, "lock"), "/bin/sh", "-c", "echo up; sleep 2"],
       {
@@ -144,10 +144,37 @@ describe.each(SHELLS)("run under %s", (shell) => {
     await holder.exited;
   });
 
+  test("a lock file that cannot be opened: the app is not started, nothing is reaped (fail closed)", async () => {
+    const w = world(shell);
+    w.install({}, dump(w));
+    mkdirSync(join(w.dir, "lock"));
+    const v = await victim(w, { cwd: w.site });
+    writeFileSync(join(w.dir, "proc"), `${v.pid} 1000\n`);
+    expect((await w.run("run")).code).not.toBe(0);
+    expect([existsSync(join(w.root, "out.json")), v.signals()]).toEqual([false, ""]);
+  });
+
   test("a run whose runsv died meanwhile (another parent now) starts nothing and records nothing (H1)", async () => {
     const w = world(shell);
     w.install({}, dump(w));
     expect((await w.run("run", [], { FAKE_PPID: "1" })).code).toBe(1);
+    expect([existsSync(join(w.root, "out.json")), existsSync(join(w.dir, "proc"))]).toEqual([false, false]);
+  });
+
+  test("a run that was an orphan from the start (parent 1) starts nothing", async () => {
+    const w = world(shell);
+    w.install({}, dump(w));
+    writeFileSync(join(w.dir, "reap"), `echo "$(ps -o ppid= -p "$PPID")" > '${w.root}/ppid'; exit 0\n`);
+    symlinkSync("/bin/ps", join(w.bin, "ps"));
+    // run's shell starts after its parent has ended, so $PPID and the kernel agree on 1
+    const stat = `printf '%s (sh) S 1 7 7 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 4242 0 0\\n' $$ > '${w.proc}'/$$/stat`;
+    const later = `sleep 0.3; mkdir '${w.proc}'/$$; ${stat}; trap : HUP; exec '${w.bin}/sh' ./run`;
+    const env = { PATH: "/bin:/usr/bin" };
+    const stdio = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
+    await Bun.spawn(["/bin/sh", "-c", '( /bin/sh -c "$0" & )', later], { cwd: w.dir, env, ...stdio }).exited;
+    for (const end = Date.now() + 10_000; Date.now() < end && !existsSync(join(w.root, "ppid")); ) await Bun.sleep(20);
+    await Bun.sleep(700); // an app that starts is up by then
+    expect(readFileSync(join(w.root, "ppid"), "utf8").trim()).toBe("1");
     expect([existsSync(join(w.root, "out.json")), existsSync(join(w.dir, "proc"))]).toEqual([false, false]);
   });
 

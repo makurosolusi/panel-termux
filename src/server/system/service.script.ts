@@ -13,6 +13,8 @@ export const SERVICE_HEADER = "# panel-termux:site v1 (generated from apps.json,
 const MODE = 0o700;
 /** Same rule as site.checks, whose import would pull the HTTP stack into the CLI (a test keeps them equal). */
 export const SITE_NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
+/** flock's exit code when the lock was not free in time, unlike any of reap's. */
+export const LOCK_BUSY = 75;
 /** Longest wait for the lock: reap alone takes up to about 8 s. */
 export const LOCK_WAIT_SEC = 20;
 /** Prefixes land in a shebang line, which has no quoting. */
@@ -110,11 +112,11 @@ fi
 export HOME=${sq(c.home)} PATH=${sq(bin)}
 # One run at a time from before reap until proc names this process: of two overlapping ones the later reaps the earlier.
 exec 9> lock
-${sq(`${bin}/flock`)} -w ${LOCK_WAIT_SEC} 9 || exit 1
+${sq(`${bin}/flock`)} -w ${LOCK_WAIT_SEC} -E ${LOCK_BUSY} 9 || exit 1
 ${sq(`${bin}/sh`)} ./reap ${sq(e.cwd)} || exit 1
 read -r s < ${proc}/$$/stat; s=\${s##*) }; set -- $s
 # runsv died meanwhile: a new one has started or will start its own run
-[ "$2" = "$PPID" ] || exit 1
+[ "$2" = "$PPID" ] && [ "$2" != 1 ] || exit 1
 shift 19
 boot=; read -r boot 2>/dev/null < ${proc}/sys/kernel/random/boot_id
 echo "$$ $1
@@ -132,7 +134,7 @@ const finishText = (e: SiteEntry, bin: string) => `#!${bin}/sh
 # $1 = exit code (-1: signal), $2 = signal. runit waits for finish, so sleeping here delays the next start.
 exec 2>&1
 export PATH=${sq(bin)}
-sh ./reap ${sq(e.cwd)}
+sh ./reap ${sq(e.cwd)} finish
 # "want exit": runsv itself was told to end (sv exit, runsvdir stopping)
 wantdown() { case "$(cat supervise/stat 2>/dev/null)" in *"want down"*|*"want exit"*) return 0 ;; esac; return 1; }
 # Requested stop or restart (both stop first). The signal says nothing: force-stop ends with KILL, an app may TERM itself.
@@ -161,7 +163,7 @@ done
  * identity is readonly, and `signal_all` is the only place that signals, rechecking each target right before.
  */
 const reapText = (bin: string, proc: string) => `#!${bin}/sh
-# $1 = site dir. Reads ./proc ("pid starttime", written by run before it execs the app as its own group leader).
+# $1 = site dir, $2 = finish when run by it. Reads ./proc ("pid starttime", written by run before it execs the app as its own group leader).
 # TERM, up to 5 s, then KILL. Exit 1 when something survives, so a second copy never starts.
 PROC=${sq(proc)}
 SITE=$(cd "$1" 2>/dev/null && pwd -P) || exit 1
@@ -219,6 +221,10 @@ signal_all() (
 recycled && exit 0
 own_group && exit 1 # never this script, its service or runsvdir
 trusted=; leads && trusted=1
+# runsv has just reaped the app that finish is for. One that lives is a newer copy: this finish lost its runsv.
+[ "$2" = finish ] && leader && exit 0
+# Accepted limit: with the app already dead nothing proves its group, so only members in the site folder are signalled
+# and a TERM-ignoring child in another folder survives.
 readonly trusted
 alive || exit 0
 echo "killing orphan $pid"

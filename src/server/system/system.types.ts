@@ -38,23 +38,29 @@ export type AppsUnavailableReason = "service_down" | "no_daemon";
 
 /**
  * Why a change to a runit site is refused (reads never throw it): `unsupervised` = no runsv serves it, `pm2_present` =
- * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel.
+ * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel,
+ * `tools_missing` = flock or setsid (package util-linux) is not installed.
  */
-export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service";
+export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service" | "tools_missing";
 
-/** A site change refused before anything was changed. */
+/**
+ * A site change refused. Normally before anything was changed; `unsupervised` and `pm2_present` are checked again on
+ * the way and stop reports `tools_missing` after the service is down, so the site may then already be stopped, or (load) its service folder written with `down`.
+ */
 export class SiteRefusedError extends SystemError {
   constructor(
     readonly reason: SiteRefusedReason,
     name: string,
+    detail?: string,
   ) {
-    super(`${name}: ${REFUSED_TEXT[reason]}`);
+    super(`${name}: ${REFUSED_TEXT[reason]}${detail ? `; ${detail}` : ""}`);
   }
 }
 const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
   unsupervised: "no runsv supervises this service",
   pm2_present: "runit service pm2 is not down, refusing to start a second copy",
   foreign_service: "the service was not made by the panel, refusing to touch it",
+  tools_missing: "flock or setsid is missing, install the package util-linux (pkg install util-linux)",
 };
 
 /** Thrown by the pm2 adapter instead of invoking the CLI (which would spawn a stray daemon, DECISIONS B14). */
