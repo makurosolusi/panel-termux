@@ -55,7 +55,7 @@ describe("the lab script", () => {
       Bun.spawnSync([
         shell,
         "-c",
-        `${line("is_num")}\n${from("lab_sv").replace("  exec ", "  echo EXEC ")}\n${from("lab_kill").replace("  exec ", "  echo EXEC ")}\n${call}`,
+        `cd() { :; }\n${line("is_num")}\n${from("lab_sv").replace("  exec ", "  echo EXEC ")}\n${from("lab_kill").replace("  exec ", "  echo EXEC ")}\n${call}`,
       ]);
     for (const c of [
       "lab_sv down panel",

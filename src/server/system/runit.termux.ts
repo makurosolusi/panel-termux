@@ -171,7 +171,8 @@ export function createTermuxRunit(prefix = termuxPrefix(), procRoot = "/proc"): 
   const exists = (name: string) => existsSync(join(svdir, name));
 
   async function sv(args: string[]): Promise<string> {
-    const r = await runTermux("sv", args, { env, timeoutMs: SV_TIMEOUT_MS });
+    // cwd: sv opens ".", which Android may not let us read (e.g. "/")
+    const r = await runTermux("sv", args, { cwd: svdir, env, timeoutMs: SV_TIMEOUT_MS });
     // `sv status` exits non-zero when any service fails; its stdout is still meaningful.
     if (r.code !== 0 && args[0] !== "status") {
       throw new SystemError(`sv ${args.join(" ")} exited ${r.code}: ${(r.stdout + r.stderr).trim().slice(0, 300)}`);

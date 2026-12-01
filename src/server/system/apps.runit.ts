@@ -89,6 +89,7 @@ export function createRunitApps({
 
   const sv = (...args: string[]) =>
     runTermux("sv", ["-w", String(SV_WAIT_SEC), ...args], {
+      cwd: svdir, // sv opens ".", which Android may not let us read (e.g. "/")
       env: { ...process.env, SVDIR: svdir },
       timeoutMs: SV_TIMEOUT_MS,
     });

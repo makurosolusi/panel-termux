@@ -179,6 +179,7 @@ lab_pg_stop() (
 # sv on the lab only: $1 action, $2 folder below the lab's SVDIR. The literal path is the whole point.
 lab_sv() (
   case "$2" in site-lab | .site-lab.gone) ;; *) echo "REFUSED: sv $1 $2"; exit 9 ;; esac
+  cd /data/data/com.termux/files/home/sites-lab4 || exit 2 # sv opens ".", and Android does not let us read "/"
   exec /data/data/com.termux/files/usr/bin/sv -w 15 "$1" "/data/data/com.termux/files/home/sites-lab4/usr/var/service/$2"
 )
 
