@@ -17,8 +17,9 @@ export type RunitService = Omit<Service, "protected" | "lockout">;
  * One service's runsv state read from `supervise/stat` + `supervise/pid` (no `sv` spawn). `uptimeSec` (from
  * `supervise/status`) is present only while the service runs and the status file is readable. For `unsupervised`
  * (runsv gone), `pid` is the one in `supervise/pid` while that process is still alive: an orphan without runsv.
+ * `wantUp` (runsv's target, status byte 17) is present only while a runsv keeps the status file.
  */
-export type SuperviseState = { state: ServiceState; pid: number | null; uptimeSec?: number };
+export type SuperviseState = { state: ServiceState; pid: number | null; uptimeSec?: number; wantUp?: boolean };
 
 /** `start` options: `removeDown` deletes `<svdir>/<name>/down` first, so the service also starts after a reboot. */
 export type RunitControlOptions = { removeDown?: boolean };
@@ -34,6 +35,27 @@ export class SystemError extends Error {}
 
 /** Why pm2 cannot be asked: runit service `pm2` not `run`, or no live daemon socket. */
 export type AppsUnavailableReason = "service_down" | "no_daemon";
+
+/**
+ * Why a change to a runit site is refused (reads never throw it): `unsupervised` = no runsv serves it, `pm2_present` =
+ * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel.
+ */
+export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service";
+
+/** A site change refused before anything was changed. */
+export class SiteRefusedError extends SystemError {
+  constructor(
+    readonly reason: SiteRefusedReason,
+    name: string,
+  ) {
+    super(`${name}: ${REFUSED_TEXT[reason]}`);
+  }
+}
+const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
+  unsupervised: "no runsv supervises this service",
+  pm2_present: "runit service pm2 is not down, refusing to start a second copy",
+  foreign_service: "the service was not made by the panel, refusing to touch it",
+};
 
 /** Thrown by the pm2 adapter instead of invoking the CLI (which would spawn a stray daemon, DECISIONS B14). */
 export class AppsUnavailableError extends SystemError {

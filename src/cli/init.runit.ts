@@ -1,8 +1,8 @@
 // Init step 3 "runit" (PLAN/07 §4.1 row 3, K11b, m4, m5, lab L1) plus the runit helpers steps 4, 6, 7 and 10 share:
 // waiting, `sv` with retry until runsv supervises the folder, and service folders built under a dot name + rename.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { writeFileSynced } from "../server/sites/site.files";
+import { installServiceDir as installDir } from "../server/system/service.dir";
 import { type CliHost, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
@@ -84,20 +84,16 @@ export const svloggerPath = (host: CliHost) => join(host.paths.prefix, "share", 
  */
 export function installServiceDir(ctx: InitContext, name: string, run: string, down: boolean): void {
   const svdir = ctx.host.paths.svdir;
-  const target = join(svdir, name);
-  const tmp = join(svdir, `.${name}.new`);
-  try {
-    rmSync(tmp, { recursive: true, force: true }); // left over by an interrupted run
-    mkdirSync(join(tmp, "log"), { recursive: true });
-    writeFileSynced(join(tmp, "run"), run, 0o755);
-    symlinkSync(svloggerPath(ctx.host), join(tmp, "log", "run"));
-    if (down) writeFileSync(join(tmp, "down"), "");
-    renameSync(tmp, target);
-  } catch (e) {
-    rmSync(tmp, { recursive: true, force: true });
-    throw new Error(`install runit service ${target}: ${(e as Error).message}`, { cause: e });
-  }
-  ctx.state.changed.push(target);
+  installDir(
+    svdir,
+    name,
+    [
+      { path: "run", mode: 0o755, data: run },
+      { path: "log/run", link: svloggerPath(ctx.host) },
+    ],
+    { down },
+  );
+  ctx.state.changed.push(join(svdir, name));
 }
 
 /** What step 3 found: runsvdir alive, and the services whose runsv is gone (orphans = their process still runs). */
