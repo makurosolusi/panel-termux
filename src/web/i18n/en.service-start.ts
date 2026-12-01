@@ -1,6 +1,6 @@
 import { msg } from "@/shared/i18n";
 
-/** UI strings of the "Start pm2/postgres" button (PLAN/06 §6.1), imported directly (DECISIONS B30). */
+/** UI strings of the "Start postgres" button (PLAN/06 §6.1), imported directly (DECISIONS B30). */
 export const tServiceStart = msg("service-start", {
   label: (service: string) => `Start ${service}`,
   starting: "Starting…",

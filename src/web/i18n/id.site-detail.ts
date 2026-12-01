@@ -1,9 +1,10 @@
 import type { Messages } from "@/shared/i18n";
-import type { SiteRuntime } from "@/shared/site.types";
+import type { SiteRefusedReason, SiteRuntime } from "@/shared/site.types";
 import type { tSiteDetail } from "./en.site-detail";
 import { idAndroid } from "./id.android";
+import { idSiteSetup } from "./id.site.setup";
 
-type DeployBlocker = "integration" | "no_folder" | "pm2_not_running" | "child_process";
+type DeployBlocker = "integration" | "no_folder" | "child_process" | SiteRefusedReason;
 
 /** Indonesian strings of /panel/sites/:name: header, anchors, banners, info, domains, env (+ paste), settings, delete. */
 export const idSiteDetail: Messages<typeof tSiteDetail> = {
@@ -29,16 +30,15 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     unhealthy: (status: number, path: string) => `Tidak sehat: ${path} menjawab ${status}. Lihat log aplikasi.`,
     noAnswer: (path: string) => `Tidak sehat: ${path} tidak menjawab. Lihat log aplikasi.`,
     healthFailed: "Cek kesehatan tidak bisa dijalankan. Coba lagi sebentar lagi.",
-    pm2Unknown: "Status aplikasi tidak bisa dibaca dari pm2.",
-    missingFromPm2Help:
-      "pm2 tidak menjalankan situs ini. Tekan Jalankan lagi; panel memuatnya ulang dari daftar situs panel.",
-    missingFromPm2Adopted:
-      "pm2 tidak menjalankan aplikasi ini. Tekan Jalankan lagi untuk memuatnya dari `ecosystem.config.js`.",
-    /** Label of the restart button while pm2 does not run the app (PLAN/06 §6.3). */
+    statusUnknown: "Status aplikasi tidak bisa dibaca: pengawas situs (runit) tidak berjalan.",
+    missingServiceHelp:
+      "Situs ini belum punya layanan. Tekan Jalankan lagi; panel menyiapkannya dari daftar situs panel.",
+    missingServiceAdopted:
+      "Aplikasi ini belum punya layanan. Tekan Jalankan lagi untuk menyiapkannya dari entrinya di `apps.json`.",
+    /** Label of the restart button while the site has no service (PLAN/06 §6.3). */
     runAgain: "Jalankan lagi",
-    pm2Down: "Layanan pm2 sedang tidak berjalan. Jalankan pm2 dulu, lalu tekan tombol di bawah.",
     runAgainTitle: (name: string) => `Jalankan lagi aplikasi ${name}?`,
-    runAgainBody: "Panel memuat aplikasi ini ke pm2 lagi. Situs bisa dibuka setelah aplikasinya berjalan.",
+    runAgainBody: "Panel menyiapkan lagi layanan situs ini. Situs bisa dibuka setelah aplikasinya berjalan.",
   },
   anchors: {
     label: "Bagian halaman",
@@ -59,14 +59,14 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     restartPending:
       "Variabel lingkungan sudah disimpan, tetapi aplikasi belum dimulai ulang. Nilai baru berlaku setelah mulai ulang.",
     blockers: {
-      integration: "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs, lalu deploy.",
-      pm2_not_running: "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti.",
+      integration: "Panel belum siap menjalankan situs. Selesaikan persiapan di halaman Situs, lalu deploy.",
+      ...idSiteSetup.refused,
       child_process: idAndroid.blocked,
     } satisfies Record<Exclude<DeployBlocker, "no_folder">, string>, // no_folder: idDeploy.noFolder
     toSites: "Buka halaman Situs",
   },
   info: {
-    app: "Aplikasi pm2",
+    app: "Aplikasi",
     port: "Port",
     runtime: "Runtime",
     runtimes: { native: "Android native", grun: "glibc lewat grun" } satisfies Record<SiteRuntime, string>,
@@ -75,7 +75,7 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     dir: "Folder",
     managed: "Dikelola",
     managedYes: "Dibuat lewat panel",
-    managedNo: "Diadopsi (entri pm2 ditulis manual)",
+    managedNo: "Diadopsi (entri apps.json-nya ditulis manual)",
     createdAt: "Dibuat",
   },
   domains: {
@@ -123,13 +123,13 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     hide: "Sembunyikan nilai",
     badges: {
       locked: "Diatur panel",
-      pm2: "Diatur oleh pm2",
+      entry: "Diatur di apps.json",
       replace: "Akan diganti",
       new: "Baru",
       unset: "Akan dihapus",
     },
     lockedHelp: "Ditulis panel sendiri dan tidak bisa diubah di sini.",
-    pm2Help: "Nilai di ecosystem.config.js menang; mengubahnya di sini tidak berpengaruh.",
+    entryHelp: "Nilai di apps.json menang; mengubahnya di sini tidak berpengaruh.",
     errors: {
       invalid: "Pakai huruf, angka, dan _ saja (maks 128), dan jangan diawali angka.",
       reserved: "Diisi otomatis oleh panel.",
@@ -163,7 +163,7 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     problems: {
       invalid: "Nama tidak valid.",
       locked: "Diatur panel, tidak bisa diubah.",
-      pm2: "Diatur oleh pm2: nilai di ecosystem.config.js menang.",
+      entry: "Diatur di apps.json: nilai itu yang menang.",
       duplicate: "Ditulis lagi di bawah; baris terakhir yang dipakai.",
       multiline: "Nilai multi-baris belum didukung.",
       quote: "Kombinasi tanda kutip ini tidak bisa disimpan.",
@@ -194,17 +194,15 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
   remove: {
     zone: "Zona berbahaya",
     zoneBody: "Menghapus situs tidak bisa dibatalkan.",
-    zoneBodyAdopted:
-      "Hanya catatan situs ini di panel yang dihapus. Folder, aplikasi pm2, domain, dan database tetap ada.",
+    zoneBodyAdopted: "Hanya catatan situs ini di panel yang dihapus. Folder, layanan, domain, dan database tetap ada.",
     button: "Hapus situs",
     title: (name: string) => `Hapus situs ${name}?`,
     stops: (hosts: string) => `Domain berhenti bisa dibuka: ${hosts}.`,
-    removes: (dir: string, app: string) => `Yang dihapus: aplikasi pm2 ${app}, folder ${dir} beserta data/.`,
-    removesNoFolder: (dir: string, app: string) =>
-      `Yang dihapus: aplikasi pm2 ${app}. Folder ${dir} sudah tidak ada di HP.`,
+    removes: (dir: string, app: string) => `Yang dihapus: layanan ${app}, folder ${dir} beserta data/.`,
+    removesNoFolder: (dir: string, app: string) => `Yang dihapus: layanan ${app}. Folder ${dir} sudah tidak ada di HP.`,
     removesDb: (db: string) => `Database ${db} beserta role-nya ikut dihapus, kecuali kamu memilih menyimpannya.`,
     adopted:
-      "Situs ini diadopsi, jadi hanya catatannya di panel yang dihapus. Folder, aplikasi pm2, domain, dan database-nya tidak disentuh.",
+      "Situs ini diadopsi, jadi hanya catatannya di panel yang dihapus. Folder, layanan, domain, dan database-nya tidak disentuh.",
     backup: (db: string, at: string) => `Cadangan terakhir database ${db}: ${at}.`,
     noBackup: (db: string) => `Database ${db} belum pernah dicadangkan.`,
     backupUnknown: "Info cadangan tidak bisa dimuat. Periksa halaman Cadangan sebelum menghapus.",
@@ -227,8 +225,7 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     invalid_settings: "Pengaturan cek kesehatan tidak valid. Periksa path dan batas waktu.",
     invalid_hostname: "Ada domain yang tidak valid. Periksa penulisannya, lalu coba lagi.",
     no_folder: "Folder situs ini tidak ada di HP, jadi .env tidak bisa ditulis.",
-    pm2_not_running:
-      "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Tutup dialog ini, tekan Jalankan pm2 di atas halaman, lalu coba lagi.",
+    ...idSiteSetup.refused,
   },
   /** Copy-ready DNS record while no API token is set (PLAN/06 §6.4 A, dns.manual.tsx). */
   dnsManual: {

@@ -1,13 +1,11 @@
 import { createElement, useEffect, useState } from "react";
-import type { FixBlockReason, FixKey, FixPreview, FixResult, Pm2RestartResult } from "@/shared/fix.types";
+import type { FixBlockReason, FixKey, FixPreview, FixResult } from "@/shared/fix.types";
 import type { Integration, JobAccepted, SiteCheckRequest, SiteCheckResult } from "@/shared/site.types";
 import { CodeText } from "@/web/components/code-text";
-import { tServiceStart } from "@/web/i18n/en.service-start";
 import { tSite } from "@/web/i18n/en.site";
 import { panelUrl } from "@/web/panel/panel.api";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { ApiError, apiErrorMessage, apiFetch } from "@/web/shared/api.client";
-import { startService } from "@/web/shared/service-start";
 import { toast } from "@/web/shared/toast.lazy";
 
 /** Error copy of the site API by code (409 `busy` = another change is running). */
@@ -26,16 +24,9 @@ export const hostnameRemoveUrl = (name: string, hostname: string, confirm?: stri
 /** SPA path of a job's progress view. */
 export const jobPath = (jobId: string): string => `/panel/jobs/${encodeURIComponent(jobId)}`;
 
-/** Error codes meaning "pm2 is down": their toast carries a "Start pm2" action (PLAN/06 §6.1). */
-const PM2_DOWN: ReadonlySet<string> = new Set(["pm2_not_running", "pm2_unavailable"]);
-
-/** Error toast of a site action (code spans as <code>); pm2 down adds a "Start pm2" button. */
+/** Error toast of a site action (code spans as <code>). */
 export function toastSiteError(err: unknown, codes: Readonly<Record<string, string>> = SITE_ERROR_CODES): void {
-  const pm2Down = err instanceof ApiError && err.code !== null && PM2_DOWN.has(err.code);
-  toast.error(createElement(CodeText, null, apiErrorMessage(err, codes)), {
-    duration: ERROR_TOAST_MS,
-    action: pm2Down ? { label: tServiceStart.label("pm2"), onClick: () => void startService("pm2") } : undefined,
-  });
+  toast.error(createElement(CodeText, null, apiErrorMessage(err, codes)), { duration: ERROR_TOAST_MS });
 }
 
 /** Runs a site mutation, toasting `success` or the site-mapped error; resolves to whether it succeeded. */
@@ -133,12 +124,8 @@ export const fixExpect = (p: FixPreview): Record<string, string> =>
   Object.fromEntries(p.files.map((f) => [f.path, f.sha]));
 
 /** POST /integration/backups/:id/restore. */
-export const restoreFix = (id: string, body: { force?: boolean; restart?: boolean }): Promise<FixResult> =>
+export const restoreFix = (id: string, body: { force?: boolean }): Promise<FixResult> =>
   apiFetch<FixResult>("POST", integrationUrl(`/backups/${encodeURIComponent(id)}/restore`), body);
-
-/** POST /integration/pm2/restart: restart pm2, then wait until every app that ran is back. */
-export const restartPm2 = (): Promise<Pm2RestartResult> =>
-  apiFetch<Pm2RestartResult>("POST", integrationUrl("/pm2/restart"));
 
 /** Outcome of applying previews in order: how many went through, the newest integration, the first error. */
 export type FixRun = { done: number; integration: Integration | null; error: unknown };
@@ -162,10 +149,6 @@ export function toastFixRun(run: FixRun): void {
   const t = tSite.setup;
   if (run.error === null) {
     toast.success(run.done > 1 ? t.doneAll(run.done) : t.done);
-    return;
-  }
-  if (run.error instanceof ApiError && run.error.code === "validation_failed") {
-    toast.warning(t.notApplied, { duration: ERROR_TOAST_MS });
     return;
   }
   toastSiteError(run.error, { ...FIX_ERROR_CODES, not_fixable: fixErrorMessage(run.error) });

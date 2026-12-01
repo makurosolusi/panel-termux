@@ -4,11 +4,24 @@
 
 ### Added
 
-- "Disable child process restrictions" (Android Developer options) is now mandatory. Without it Android kills sshd, pm2 and runit and the server loses all supervision. While it is off, super admins see a banner on Overview and Sites with a step-by-step guide and a "Check again" button (it disappears by itself once the setting is on), Sites → Setup has a required row, Overview lists a danger problem (also sent to Telegram), `panel doctor` reports an error and `panel init` warns.
+- "Disable child process restrictions" (Android Developer options) is now mandatory. Without it Android kills sshd, your sites and runit and the server loses all supervision. While it is off, super admins see a banner on Overview and Sites with a step-by-step guide and a "Check again" button (it disappears by itself once the setting is on), Sites → Setup has a required row, Overview lists a danger problem (also sent to Telegram), `panel doctor` reports an error and `panel init` warns.
 - While it is off, creating a site, adopting a site and the first deploy of a site are refused with `child_process_restrictions_required` (409) and the buttons are disabled with the reason. Start, stop, restart, redeploy of a running site, rollback, env edits, backup, delete and login are never blocked, and neither is a phone that cannot be asked.
 - On Android 12 and 13, where the adb `device_config` route does not show in the property, a super admin can confirm by hand. The confirmation is tied to the Android build and lapses after an OS update.
 - New endpoints: `GET /api/panel/android/child-process` (admins, read-only state that drives every button and the banner), and for super admins `POST /api/dev/android/child-process/check` and `.../confirm` (audited as `android.child_process_confirm`).
 - Only a managed site that never ran counts as a first deploy; adopted sites and any site with a binary or deploy history are never refused. A refusal always re-reads the phone first, so a fixed phone is never refused by a cached answer, and a brief read failure keeps the last known state for 10 minutes instead of flapping.
+
+### Changed
+
+- Sites now run as their own runit service, so the web panel no longer talks about pm2. The Sites → Setup card has a **supervisor** row instead of the pm2 and ecosystem rows, and the "Manual steps", "Restart pm2 now" and "Start pm2" buttons are gone.
+- A refused site change (start, stop, restart, deploy, rollback, delete) now says why in plain words with the one fix: the supervisor is not running (`unsupervised`), the old pm2 service is still running (`pm2_present`, stop it with `sv down pm2`), a runit service named `site-<name>` was not made by the panel (`foreign_service`), or `flock`/`setsid` is missing (`tools_missing`, `pkg install util-linux`). The same text shows in the toast, the job step, the deploy blocker and the Setup row.
+- Each app has one combined log. The stdout/stderr switch is gone from the log page, and the app log on a failed job shows the last 50 lines of that log.
+- The Setup card only lists what the panel can still fix itself (create the sites folder, rebuild a broken `apps.json`, from `apps.json.bak` when it is readable). Adopted sites keep their entry. The Apps page has no "modules" section.
+- Env variables set in an adopted site's `apps.json` entry are marked "Set in apps.json" (was "Set by pm2").
+- Landing page, Indonesian and English copy, `docs/content-guide.md` and the README no longer describe pm2.
+
+### Removed
+
+- The "Start pm2" button and the checked "Restart pm2 now", with the undo-and-restart flow and the ecosystem file fixes behind them.
 
 ## [0.6.3] - 2026-11-29
 

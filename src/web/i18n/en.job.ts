@@ -1,6 +1,7 @@
 import { formatBytes } from "@/shared/format.number";
 import { msg } from "@/shared/i18n";
 import type { JobKind, JobNextAction, JobParams, JobStepKey, JobStepStatus } from "@/shared/job.types";
+import { tSiteSetup } from "./en.site.setup";
 
 /** Formats an outcome sentence from its coded params. */
 type Outcome = (p: JobParams) => string;
@@ -42,7 +43,7 @@ export const tJob = msg("job", {
     tunnel_restart: "Restarting cloudflared",
     domain_probe: "Checking the domain",
     apps_remove: "Removing the apps.json entry",
-    app_remove: "Removing the pm2 app",
+    app_remove: "Removing the site service",
     database_drop: "Deleting the database",
     folder_remove: "Deleting the site folder",
     stage: "Preparing the binary",
@@ -50,7 +51,7 @@ export const tJob = msg("job", {
     chmod: "Making it executable",
     swap: "Swapping the binary",
     run_script: "Writing the run script",
-    apps_entry: "Registering the app in pm2",
+    apps_entry: "Registering the app in apps.json",
     app_restart: "Restarting the app",
     health: "Health check",
   } satisfies Record<JobStepKey, string>,
@@ -113,14 +114,17 @@ export const tJob = msg("job", {
     domain_not_yet: (p) => `${s(p.hostname)} doesn't answer yet (${s(p.status)}). DNS can take a few minutes.`,
     apps_removed: (p) => `Entry ${s(p.name)} removed from apps.json.`,
     apps_absent: () => "There is no entry in apps.json.",
-    apps_adopted_skip: () => "Adopted site: its pm2 entry is written by hand and wasn't changed.",
+    apps_adopted_skip: () => "Adopted site: its apps.json entry is written by hand and wasn't changed.",
     apps_json_invalid: () =>
       "The apps.json file is broken. Press Fix on the Setup card (Sites page) so the panel rebuilds it, then try again.",
-    app_removed: (p) => `App ${s(p.name)} removed from pm2.`,
+    app_removed: (p) => `The service of ${s(p.name)} was removed.`,
     app_not_deployed: () => "The app has never been deployed.",
-    app_adopted_skip: () => "Adopted site: the pm2 app was left alone.",
-    pm2_failed: () => "The pm2 command failed. See the technical details.",
-    pm2_not_running: () => "The pm2 service isn't running, so every site has stopped too. Start pm2, then try again.",
+    app_adopted_skip: () => "Adopted site: its service was left alone.",
+    app_failed: () => "The runit command for this site failed. See the technical details.",
+    unsupervised: () => tSiteSetup.refused.unsupervised,
+    pm2_present: () => tSiteSetup.refused.pm2_present,
+    foreign_service: () => tSiteSetup.refused.foreign_service,
+    tools_missing: () => tSiteSetup.refused.tools_missing,
     database_dropped: (p) => `Database ${s(p.name)} deleted.`,
     database_kept: () => "Database kept.",
     database_none: () => "This site has no database.",
@@ -142,7 +146,7 @@ export const tJob = msg("job", {
     runtime_native: () => "Android native binary.",
     runtime_grun: () => "glibc binary, run through grun.",
     invalid_binary: () => "This file isn't a runnable Linux arm64 binary.",
-    runtime_mismatch: (p) => `This binary is for ${runtime(p.got)}, but pm2 runs this site as ${runtime(p.expected)}.`,
+    runtime_mismatch: (p) => `This binary is for ${runtime(p.got)}, but this site runs as ${runtime(p.expected)}.`,
     chmod_done: () => "Made executable.",
     chmod_failed: () => "The file couldn't be made executable. See the technical details.",
     swap_first: () => "First binary installed.",
@@ -158,20 +162,18 @@ export const tJob = msg("job", {
     apps_registered: () => "App registered in apps.json.",
     apps_unchanged: () => "The apps.json entry is already correct.",
     apps_migrated: () => "The old apps.json entry was updated to use the run script.",
-    integration_not_ready: () => "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page.",
+    integration_not_ready: () => "The panel isn't ready to run sites yet. Finish setup on the Sites page.",
     app_restarted: (p) => `App ${s(p.name)} restarted.`,
     app_started: (p) => `App ${s(p.name)} started.`,
-    app_missing: (p) => `App ${s(p.name)} isn't in pm2.`,
-    app_not_loaded: (p) => `pm2 didn't load the app ${s(p.name)} from ecosystem.config.js.`,
-    app_not_in_ecosystem: (p) =>
-      `The entry for the app ${s(p.name)} is no longer in ecosystem.config.js, so the panel can't start it. Add the entry back to that file, or delete this site from the panel.`,
+    app_missing: (p) => `App ${s(p.name)} has no service.`,
+    app_not_loaded: (p) => `The service for ${s(p.name)} didn't start. Check the app log below.`,
     healthy: (p) => `HTTP ${s(p.status)} from \`${s(p.path)}\` in ${s(p.ms)} ms, stable.`,
     health_timeout: (p) =>
       `The app isn't healthy after ${s(p.seconds)} s (${lastAnswer(p.last)}). Check the app log below.`,
-    app_errored: (p) => `pm2 reports that the app ${s(p.name)} has errored. Check the app log below.`,
     app_unstable: (p) =>
-      `The app answered, then pm2 restarted it ${s(p.restarts)}×. This usually means it crashes on start.`,
-    app_no_pid: () => "pm2 reports the app as running, but it has no process. Usually the binary can't be executed.",
+      `The app answered, then it restarted ${s(p.restarts)}×. This usually means it crashes on start.`,
+    app_no_pid: () =>
+      "The service reports the app as running, but it has no process. Usually the binary can't be executed.",
     unexpected: () => "Something unexpected went wrong. See the technical details.",
     interrupted: () => "Stopped at this step because the panel restarted.",
   } satisfies Record<string, Outcome>,
@@ -205,7 +207,7 @@ export const tJob = msg("job", {
   },
   allSites: "Go to the site list",
   whyFailed: "Why it failed",
-  appLog: "App log (stderr, last 50 lines)",
+  appLog: "App log (last 50 lines)",
   appLogEmpty: "The app log is empty.",
   appLogMissing: "The app log isn't available.",
   technical: "Technical details",

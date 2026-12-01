@@ -62,7 +62,6 @@ export const idLayout: Messages<typeof tLayout> = {
     copy: "Salin log",
     copyFiltered: (n: string) => `Salin ${n} baris`,
     download: "Unduh .log",
-    streams: { all: "Semua", out: "stdout", err: "stderr" },
     capped: (n: string) => `Menampilkan ${n} baris terakhir.`,
     lineCut: (n: string) => `… (+${n} karakter, lengkap lewat Salin atau Unduh)`,
   },

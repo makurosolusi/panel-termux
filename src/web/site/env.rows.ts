@@ -79,18 +79,18 @@ export function lockedKeysOf(site: Pick<SiteDetail, "lockedEnvKeys" | "managed" 
 }
 
 /** Badge shown next to an existing key. */
-export type EnvKeyBadge = "locked" | "pm2" | "replace" | "unset";
+export type EnvKeyBadge = "locked" | "entry" | "replace" | "unset";
 
 /** Badges of an existing key: who owns it, then what the draft will do to it. */
 export function envKeyBadges(
   key: string,
   draft: EnvDraft,
   locked: readonly string[],
-  pm2: readonly string[],
+  entry: readonly string[],
 ): EnvKeyBadge[] {
   const out: EnvKeyBadge[] = [];
   if (locked.includes(key)) out.push("locked");
-  if (pm2.includes(key)) out.push("pm2");
+  if (entry.includes(key)) out.push("entry");
   if (draft.unset.has(key)) out.push("unset");
   else if ((draft.replaced[key] ?? "") !== "") out.push("replace");
   return out;

@@ -65,7 +65,6 @@ export const tLayout = msg("layout", {
     copy: "Copy log",
     copyFiltered: (n: string) => `Copy ${n} lines`,
     download: "Download .log",
-    streams: { all: "All", out: "stdout", err: "stderr" },
     capped: (n: string) => `Showing the last ${n} lines.`,
     lineCut: (n: string) => `… (+${n} characters; copy or download for the full line)`,
   },

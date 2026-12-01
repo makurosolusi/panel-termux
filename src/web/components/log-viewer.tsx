@@ -1,4 +1,4 @@
-// Shared log viewer (PLAN/01 §3.4): follow/pin, search with highlight, wrap, copy, download, stream filter.
+// Shared log viewer (PLAN/01 §3.4): follow/pin, search with highlight, wrap, copy, download.
 import { cn } from "cn";
 import { ArrowDownIcon, DownloadIcon, PauseIcon, PlayIcon, WrapTextIcon } from "lucide-react";
 import { type ReactNode, type UIEvent, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -23,8 +23,6 @@ const UNPIN_PX = 32;
 const WRAP_KEY = "panel-termux:log-wrap";
 const PHONE_QUERY = "(max-width: 767px)";
 
-/** Which stream(s) a log view shows. */
-export type LogStreamFilter = "all" | "out" | "err";
 export { logFileName };
 
 /** Stored wrap preference, else on below 768 px. Storage can be blocked (private mode): fall back to the default. */
@@ -55,14 +53,13 @@ export function LogViewer(props: {
   error?: ReactNode;
   empty: ReactNode;
   live?: { on: boolean; onChange: (on: boolean) => void };
-  streams?: { value: LogStreamFilter; onChange: (v: LogStreamFilter) => void };
   downloadHref?: string;
   capped?: boolean;
   showLevel?: boolean;
   notice?: ReactNode;
   size?: "page" | "inline";
 }) {
-  const { label, lines, live, streams } = props;
+  const { label, lines, live } = props;
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query).trim();
   const [wrap, setWrap] = useState(initialWrap);
@@ -103,26 +100,6 @@ export function LogViewer(props: {
             {t.follow}
             {!live.on && <span className="text-muted-foreground">· {t.paused}</span>}
           </Button>
-        )}
-        {streams && (
-          <fieldset className="flex rounded-md border text-sm">
-            <legend className="sr-only">{label}</legend>
-            {(["all", "out", "err"] as const).map((v) => (
-              <label
-                key={v}
-                className="cursor-pointer px-3 py-1 pointer-coarse:py-2.5 has-checked:bg-accent has-checked:font-medium has-focus-visible:ring-2"
-              >
-                <input
-                  type="radio"
-                  name={`${label}-stream`}
-                  className="sr-only"
-                  checked={streams.value === v}
-                  onChange={() => streams.onChange(v)}
-                />
-                {t.streams[v]}
-              </label>
-            ))}
-          </fieldset>
         )}
         <div className="min-w-40 flex-1">
           <SearchField value={query} onChange={setQuery} label={t.search} placeholder={t.searchPlaceholder} />

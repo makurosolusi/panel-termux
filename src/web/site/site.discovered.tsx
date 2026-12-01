@@ -33,16 +33,14 @@ const COLUMNS: readonly DataColumn<DiscoveredRow>[] = [
 ];
 
 /**
- * "Not managed yet" (PLAN/03 §5.1): cloudflared domains without a site; Adopt opens the dialog driven by real pm2
- * apps. The panel's own host is listed without a button. Hidden when there is nothing (or pm2 cannot be read).
+ * "Not managed yet" (PLAN/03 §5.1): cloudflared domains without a site; Adopt opens the dialog driven by the apps
+ * in apps.json. The panel's own host is listed without a button. Hidden when there is nothing (or the app list cannot be read).
  */
 export function SiteDiscovered({ query, blocked = false }: { query: ApiQuery<Discovered>; blocked?: boolean }) {
   const navigate = useNavigate();
   const [adopting, setAdopting] = useState<DiscoveredIngress | null>(null);
   if (query.error && !query.data) {
-    return query.error.code === "pm2_unavailable" ? (
-      <p className="text-sm text-muted-foreground">{t.unavailable}</p>
-    ) : null;
+    return <p className="text-sm text-muted-foreground">{t.unavailable}</p>;
   }
   const data = query.data;
   if (!data || data.ingress.length === 0) return null;

@@ -45,7 +45,7 @@ function JobBanner({ job, interrupted }: { job: Pick<Job, "id" | "kind" | "targe
   );
 }
 
-/** Create site: disabled with the reason while pm2 is not ready for panel-built sites. */
+/** Create site: disabled with the reason while the panel is not ready to run sites. */
 function CreateButton({ ready, androidBlocked = false }: { ready: boolean; androidBlocked?: boolean }) {
   if (ready && !androidBlocked) {
     return (

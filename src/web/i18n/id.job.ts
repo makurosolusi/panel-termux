@@ -2,6 +2,7 @@ import { formatBytes } from "@/shared/format.number";
 import type { Messages } from "@/shared/i18n";
 import type { JobKind, JobNextAction, JobParams, JobStepKey, JobStepStatus } from "@/shared/job.types";
 import type { tJob } from "./en.job";
+import { idSiteSetup } from "./id.site.setup";
 
 /** Formats an outcome sentence from its coded params. */
 type Outcome = (p: JobParams) => string;
@@ -43,7 +44,7 @@ export const idJob: Messages<typeof tJob> = {
     tunnel_restart: "Mulai ulang cloudflared",
     domain_probe: "Mencoba domain",
     apps_remove: "Menghapus entri apps.json",
-    app_remove: "Menghapus aplikasi pm2",
+    app_remove: "Menghapus layanan situs",
     database_drop: "Menghapus database",
     folder_remove: "Menghapus folder situs",
     stage: "Menyiapkan binary",
@@ -51,7 +52,7 @@ export const idJob: Messages<typeof tJob> = {
     chmod: "Memberi izin jalan",
     swap: "Menukar binary",
     run_script: "Menulis skrip jalan",
-    apps_entry: "Mendaftarkan aplikasi di pm2",
+    apps_entry: "Mendaftarkan aplikasi di apps.json",
     app_restart: "Mulai ulang aplikasi",
     health: "Cek kesehatan",
   } satisfies Record<JobStepKey, string>,
@@ -115,14 +116,17 @@ export const idJob: Messages<typeof tJob> = {
     domain_not_yet: (p) => `${s(p.hostname)} belum menjawab (${s(p.status)}). DNS bisa butuh beberapa menit.`,
     apps_removed: (p) => `Entri ${s(p.name)} dihapus dari apps.json.`,
     apps_absent: () => "Tidak ada entri di apps.json.",
-    apps_adopted_skip: () => "Situs adopsi: entri pm2 ditulis manual, tidak diubah.",
+    apps_adopted_skip: () => "Situs adopsi: entri apps.json-nya ditulis manual, tidak diubah.",
     apps_json_invalid: () =>
       "File apps.json rusak. Tekan Perbaiki di kartu Persiapan (halaman Situs) agar panel membangunnya ulang, lalu coba lagi.",
-    app_removed: (p) => `Aplikasi ${s(p.name)} dihapus dari pm2.`,
+    app_removed: (p) => `Layanan ${s(p.name)} dihapus.`,
     app_not_deployed: () => "Aplikasi belum pernah di-deploy.",
-    app_adopted_skip: () => "Situs adopsi: aplikasi pm2 dibiarkan.",
-    pm2_failed: () => "Perintah pm2 gagal. Lihat detail teknis.",
-    pm2_not_running: () => "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Jalankan pm2, lalu coba lagi.",
+    app_adopted_skip: () => "Situs adopsi: layanannya dibiarkan.",
+    app_failed: () => "Perintah runit untuk situs ini gagal. Lihat detail teknis.",
+    unsupervised: () => idSiteSetup.refused.unsupervised,
+    pm2_present: () => idSiteSetup.refused.pm2_present,
+    foreign_service: () => idSiteSetup.refused.foreign_service,
+    tools_missing: () => idSiteSetup.refused.tools_missing,
     database_dropped: (p) => `Database ${s(p.name)} dihapus.`,
     database_kept: () => "Database disimpan.",
     database_none: () => "Situs ini tanpa database.",
@@ -144,7 +148,7 @@ export const idJob: Messages<typeof tJob> = {
     runtime_grun: () => "Binary glibc, dijalankan lewat grun.",
     invalid_binary: () => "File ini bukan binary Linux arm64 yang bisa dijalankan.",
     runtime_mismatch: (p) =>
-      `Binary ini untuk ${runtime(p.got)}, tetapi pm2 menjalankan situs ini sebagai ${runtime(p.expected)}.`,
+      `Binary ini untuk ${runtime(p.got)}, tetapi situs ini berjalan sebagai ${runtime(p.expected)}.`,
     chmod_done: () => "Izin jalan diberikan.",
     chmod_failed: () => "Izin jalan tidak bisa diberikan. Lihat detail teknis.",
     swap_first: () => "Binary pertama dipasang.",
@@ -159,22 +163,18 @@ export const idJob: Messages<typeof tJob> = {
     apps_registered: () => "Aplikasi didaftarkan di apps.json.",
     apps_unchanged: () => "Entri apps.json sudah sesuai.",
     apps_migrated: () => "Entri lama apps.json diperbarui ke skrip jalan.",
-    integration_not_ready: () =>
-      "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs.",
+    integration_not_ready: () => "Panel belum siap menjalankan situs. Selesaikan persiapan di halaman Situs.",
     app_restarted: (p) => `Aplikasi ${s(p.name)} dimulai ulang.`,
     app_started: (p) => `Aplikasi ${s(p.name)} dijalankan.`,
-    app_missing: (p) => `Aplikasi ${s(p.name)} tidak ada di pm2.`,
-    app_not_loaded: (p) => `pm2 tidak memuat aplikasi ${s(p.name)} dari ecosystem.config.js.`,
-    app_not_in_ecosystem: (p) =>
-      `Entri aplikasi ${s(p.name)} tidak ada lagi di ecosystem.config.js, jadi panel tidak bisa menjalankannya. Tambahkan lagi entrinya di file itu, atau hapus situs ini dari panel.`,
+    app_missing: (p) => `Aplikasi ${s(p.name)} belum punya layanan.`,
+    app_not_loaded: (p) => `Layanan ${s(p.name)} tidak mau menyala. Lihat log aplikasi di bawah.`,
     healthy: (p) => `HTTP ${s(p.status)} dari \`${s(p.path)}\` dalam ${s(p.ms)} ms, stabil.`,
     health_timeout: (p) =>
       `Aplikasi tidak sehat setelah ${s(p.seconds)} dtk (${lastAnswer(p.last)}). Lihat log aplikasi di bawah.`,
-    app_errored: (p) => `pm2 melaporkan aplikasi ${s(p.name)} bermasalah. Lihat log aplikasi di bawah.`,
     app_unstable: (p) =>
-      `Aplikasi sempat menjawab, lalu dimulai ulang ${s(p.restarts)}× oleh pm2. Biasanya karena crash saat start.`,
+      `Aplikasi sempat menjawab, lalu dimulai ulang ${s(p.restarts)}×. Biasanya karena crash saat start.`,
     app_no_pid: () =>
-      "pm2 melaporkan aplikasi berjalan, tetapi tidak ada prosesnya. Biasanya binary tidak bisa dijalankan.",
+      "Layanan melaporkan aplikasi berjalan, tetapi tidak ada prosesnya. Biasanya binary tidak bisa dijalankan.",
     unexpected: () => "Terjadi kesalahan tak terduga. Lihat detail teknis.",
     interrupted: () => "Terhenti di langkah ini karena panel dimulai ulang.",
   } satisfies Record<string, Outcome>,
@@ -208,7 +208,7 @@ export const idJob: Messages<typeof tJob> = {
   },
   allSites: "Ke daftar situs",
   whyFailed: "Kenapa gagal",
-  appLog: "Log aplikasi (stderr, 50 baris terakhir)",
+  appLog: "Log aplikasi (50 baris terakhir)",
   appLogEmpty: "Log aplikasi kosong.",
   appLogMissing: "Log aplikasi tidak tersedia.",
   technical: "Detail teknis",

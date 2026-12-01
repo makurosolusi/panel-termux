@@ -3,8 +3,8 @@ import { decodeEnvValue, envValueProblem, expandsVariable } from "@/shared/env.c
 import { ENV_KEY_RE } from "@/shared/site.types";
 import { type EnvDraft, newEnvRow } from "./env.rows";
 
-/** What is wrong (or worth knowing) about one pasted line; `pm2` and `dollar` do not block applying it. */
-export type PasteProblem = "invalid" | "locked" | "pm2" | "duplicate" | "multiline" | "quote" | "too_long" | "dollar";
+/** What is wrong (or worth knowing) about one pasted line; `entry` and `dollar` do not block applying it. */
+export type PasteProblem = "invalid" | "locked" | "entry" | "duplicate" | "multiline" | "quote" | "too_long" | "dollar";
 
 /** One `KEY=value` line of the paste; `action: "skip"` lines are not applied. */
 export type PasteEntry = {
@@ -41,7 +41,7 @@ function openQuote(raw: string): string | null {
 /** Preview rows of a pasted `.env`. Blank and `#` lines are skipped; for repeated keys the last line wins. */
 export function parseEnvPaste(
   text: string,
-  ctx: { existing: readonly string[]; locked: readonly string[]; pm2: readonly string[] },
+  ctx: { existing: readonly string[]; locked: readonly string[]; entry: readonly string[] },
 ): PasteEntry[] {
   const entries: PasteEntry[] = [];
   const lines = text.split("\n");
@@ -63,7 +63,7 @@ export function parseEnvPaste(
     const problems: PasteProblem[] = [];
     if (!ENV_KEY_RE.test(key)) problems.push("invalid");
     else if (ctx.locked.includes(key)) problems.push("locked");
-    else if (ctx.pm2.includes(key)) problems.push("pm2");
+    else if (ctx.entry.includes(key)) problems.push("entry");
     quote = openQuote(raw);
     const value = quote ? "" : decodeEnvValue(raw);
     const valueProblem = quote ? "multiline" : envValueProblem(value);

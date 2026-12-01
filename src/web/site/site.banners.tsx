@@ -7,7 +7,6 @@ import { noFolderText } from "@/web/deploy/deploy.state";
 import { tSiteDetail } from "@/web/i18n/en.site-detail";
 import { TOUCH_BOX } from "@/web/panel/panel.touch";
 import type { ErrorCodes } from "@/web/shared/api.client";
-import { ServiceStartButton } from "@/web/shared/service-start";
 import { jobPath } from "./site.api";
 import { RestartAction } from "./site.header";
 import { type SiteBanner, siteBanners } from "./site-detail.state";
@@ -23,13 +22,12 @@ type BannersProps = {
   site: SiteDetail;
   interrupted: Job | null;
   codes: ErrorCodes;
-  onChanged?: () => void;
   /** Opens the delete dialog (missing folder: delete and create again). */
   onDelete?: () => void;
 };
 
-/** Running / interrupted change, restart pending and deploy blocker notices of one site (pm2 down: "Start pm2"). */
-export function SiteBanners({ site, interrupted, codes, onChanged, onDelete }: BannersProps) {
+/** Running / interrupted change, restart pending and deploy blocker notices of one site. */
+export function SiteBanners({ site, interrupted, codes, onDelete }: BannersProps) {
   const job = site.activeJob;
   const link = (to: string, label: string) => (
     <Link className={linkCls} to={to}>
@@ -61,12 +59,9 @@ export function SiteBanners({ site, interrupted, codes, onChanged, onDelete }: B
           {link("/panel/backups", tSiteDetail.remove.backupNow)}
         </span>,
       ];
-    const action =
-      blocker === "integration" ? (
-        link("/panel/sites", b.toSites)
-      ) : blocker === "pm2_not_running" ? (
-        <ServiceStartButton service="pm2" onStarted={onChanged} />
-      ) : null;
+    // every blocker but the Android setting and a foreign service is fixed on the Setup card
+    const setup = blocker && blocker !== "child_process" && blocker !== "foreign_service";
+    const action = setup ? link("/panel/sites#setup", b.toSites) : null;
     return ["warning", blocker && b.blockers[blocker], action];
   };
   return siteBanners(site, interrupted).map((kind) => {

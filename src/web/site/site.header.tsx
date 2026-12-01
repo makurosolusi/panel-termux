@@ -9,7 +9,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { type JobAccepted, missingFromPm2, type SiteDetail } from "@/shared/site.types";
+import { type JobAccepted, missingService, type SiteDetail } from "@/shared/site.types";
 import { CodeText } from "@/web/components/code-text";
 import { ConfirmAction } from "@/web/components/confirm-action";
 import { PageHeader, type PageMeta } from "@/web/components/page-header";
@@ -25,7 +25,6 @@ import {
 import { tSiteDetail } from "@/web/i18n/en.site-detail";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { apiErrorMessage, apiFetch, type ErrorCodes } from "@/web/shared/api.client";
-import { ServiceStartButton } from "@/web/shared/service-start";
 import { toast } from "@/web/shared/toast.lazy";
 import { deployOutcomeSuffix } from "./job.status-key";
 import { jobPath, siteUrl } from "./site.api";
@@ -36,13 +35,13 @@ const t = tSiteDetail.header;
 
 /**
  * "Restart" with its confirmation (job `site.restart` → progress page); disabled while busy or not deployed.
- * While pm2 does not run the app it is the primary "Start again" (the same job loads it again, PLAN/06 §6.3),
- * unless the folder is gone: then nothing can run and the no_folder banner leads (QA fix-07 N9). pm2 down: the
- * dialog carries "Start pm2" itself (QA fix-04 MINOR-8).
+ * While the site has no service it is the primary "Start again" (the same job sets it up again, PLAN/06 §6.3),
+ * unless the folder is gone: then nothing can run and the no_folder banner leads (QA fix-07 N9). A refusal
+ * (supervisor not running, pm2 still present …) comes back as its own error text in the toast.
  */
-export function RestartAction({ site, codes, variant = "outline", onChanged }: RestartProps) {
+export function RestartAction({ site, codes, variant = "outline" }: RestartProps) {
   const navigate = useNavigate();
-  const missing = missingFromPm2(site);
+  const missing = missingService(site);
   const noFolder = site.deployBlocker === "no_folder";
   const label = missing ? t.runAgain : t.restart;
   return (
@@ -52,12 +51,6 @@ export function RestartAction({ site, codes, variant = "outline", onChanged }: R
         <>
           <span>{missing ? t.runAgainBody : t.restartBody}</span>
           <span>{t.restartAfter}</span>
-          {site.deployBlocker === "pm2_not_running" && (
-            <span className="flex flex-col items-start gap-2 text-foreground">
-              {t.pm2Down}
-              <ServiceStartButton service="pm2" onStarted={onChanged} />
-            </span>
-          )}
         </>
       }
       confirmLabel={label}
@@ -78,7 +71,7 @@ export function RestartAction({ site, codes, variant = "outline", onChanged }: R
     />
   );
 }
-type RestartProps = { site: SiteDetail; codes: ErrorCodes; variant?: "outline" | "default"; onChanged?: () => void };
+type RestartProps = { site: SiteDetail; codes: ErrorCodes; variant?: "outline" | "default" };
 
 async function checkHealth(name: string) {
   try {
@@ -115,23 +108,23 @@ export function SiteHeader(props: { site: SiteDetail; meta: PageMeta; codes: Err
             )}
           </span>
           {!site.managed && <span>{t.adopted}</span>}
-          {site.appStatus === "unknown" && <span>{t.pm2Unknown}</span>}
-          {missingFromPm2(site) && site.deployBlocker !== "no_folder" && (
+          {site.appStatus === "unknown" && <span>{t.statusUnknown}</span>}
+          {missingService(site) && site.deployBlocker !== "no_folder" && (
             <span className="text-danger">
-              <CodeText>{site.managed ? t.missingFromPm2Help : t.missingFromPm2Adopted}</CodeText>
+              <CodeText>{site.managed ? t.missingServiceHelp : t.missingServiceAdopted}</CodeText>
             </span>
           )}
         </span>
       }
       actions={
         <>
-          <Button size="sm" variant={missingFromPm2(site) ? "outline" : "default"} asChild>
+          <Button size="sm" variant={missingService(site) ? "outline" : "default"} asChild>
             <a href="#deploy">
               <UploadIcon aria-hidden />
               {t.deploy}
             </a>
           </Button>
-          <RestartAction site={site} codes={props.codes} onChanged={props.meta.onRefresh} />
+          <RestartAction site={site} codes={props.codes} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label={t.more(site.name)}>

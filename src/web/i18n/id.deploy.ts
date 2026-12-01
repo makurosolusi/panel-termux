@@ -3,6 +3,7 @@ import type { Messages } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
 import type { tDeploy } from "./en.deploy";
 import { idAndroid } from "./id.android";
+import { idSiteSetup } from "./id.site.setup";
 
 /** Why chunk 0 is not a runnable binary (`invalid_binary.reason`). */
 type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "truncated";
@@ -11,7 +12,7 @@ type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "trunca
 export const idDeploy: Messages<typeof tDeploy> = {
   title: "Deploy",
   adoptedNote:
-    "Situs ini diadopsi: entri pm2-nya ditulis manual di ecosystem.config.js. Panel hanya mengganti binary lalu memulai ulang aplikasi; runtime (native/grun) tidak diubah.",
+    "Situs ini diadopsi: entri apps.json-nya ditulis manual. Panel hanya mengganti binary lalu memulai ulang aplikasi; runtime (native/grun) tidak diubah.",
   live: {
     title: "Versi berjalan",
     none: "Belum ada binary. Unggah binary pertama untuk menjalankan situs ini.",
@@ -78,7 +79,7 @@ export const idDeploy: Messages<typeof tDeploy> = {
     truncated: "Binary ini terpotong. Build ulang, lalu unggah lagi.",
   } satisfies Record<InvalidReason, string>,
   runtimeMismatch: (got: string, expected: string) =>
-    `Binary ini untuk ${got}, tetapi pm2 menjalankan situs ini sebagai ${expected}. Build ulang dengan target yang sesuai, lalu unggah lagi.`,
+    `Binary ini untuk ${got}, tetapi situs ini berjalan sebagai ${expected}. Build ulang dengan target yang sesuai, lalu unggah lagi.`,
   noSpace: (need: string, free: string) =>
     `Penyimpanan HP tidak cukup: butuh ${need}, tersisa ${free}. Kosongkan ruang, lalu coba lagi.`,
   /** 409 no_folder / deploy blocker: a database site's folder held its only DATABASE_URL; an adopted one is the owner's. */
@@ -98,13 +99,12 @@ export const idDeploy: Messages<typeof tDeploy> = {
     no_folder:
       "Folder situs ini tidak ada lagi di HP, jadi binary tidak bisa dipasang. Hapus situs ini lalu buat ulang dengan nama yang sama.",
     child_process_restrictions_required: idAndroid.errorCodes.child_process_restrictions_required,
-    integration_required: "pm2 belum siap menjalankan situs buatan panel. Selesaikan persiapan di halaman Situs.",
-    pm2_not_running:
-      "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Tekan Jalankan pm2 di atas, lalu coba lagi.",
+    integration_required: "Panel belum siap menjalankan situs. Selesaikan persiapan di halaman Situs.",
+    ...idSiteSetup.refused,
     no_previous: "Belum ada versi sebelumnya. Rollback bisa dipakai setelah deploy kedua.",
     no_current: "Tidak ada binary yang berjalan, jadi tidak ada yang bisa dikembalikan.",
     invalid_binary: "Binary versi sebelumnya tidak bisa dijalankan di HP ini.",
-    runtime_mismatch: "Runtime binary tidak cocok dengan cara pm2 menjalankan situs ini.",
+    runtime_mismatch: "Runtime binary tidak cocok dengan cara situs ini berjalan.",
     no_space: "Penyimpanan HP tidak cukup. Kosongkan ruang, lalu coba lagi.",
   },
   rollback: {

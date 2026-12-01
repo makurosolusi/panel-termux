@@ -102,9 +102,8 @@ describe("describeAudit", () => {
     "log.download": { target: "web" },
     "job.recover": { target: "blog" },
     "setup.update": { target: "access", meta: { key: "access", done: true } },
-    "integration.fix": { target: "ecosystem_block", meta: { key: "ecosystem_block", file: "ecosystem" } },
-    "integration.restore": { target: "pm2_run", meta: { file: "pm2_run", forced: false } },
-    "integration.pm2_restart": { target: "pm2", meta: { missing: 0 } },
+    "integration.fix": { target: "apps_json_rebuild", meta: { key: "apps_json_rebuild", file: "apps_json" } },
+    "integration.restore": { target: "apps_json", meta: { file: "apps_json", forced: false } },
   };
   test.each(Object.entries(META))("%s has its own sentence (no fallback, no raw action)", (action, over) => {
     const { text } = describeAudit(entry({ action, ...over }));
@@ -150,7 +149,7 @@ describe("describeAudit", () => {
       "Citra signed rina@contoh.test out of 2 sessions",
     ],
     [{ action: "session.revoke", meta: { scope: "user" } }, "Citra signed another user out of all sessions"],
-    [{ action: "log.download", target: "app:kasir-lama:err" }, "Citra downloaded the error log of the app kasir-lama"],
+    [{ action: "log.download", target: "app:kasir-lama:err" }, "Citra downloaded the log of the app kasir-lama"],
     [{ action: "log.download", target: "app:blog:out" }, "Citra downloaded the log of the app blog"],
     [{ action: "log.download", target: "service:sshd" }, "Citra downloaded the log of the service sshd"],
     [{ action: "log.download", target: "web" }, "Citra downloaded the web log"],
@@ -159,7 +158,11 @@ describe("describeAudit", () => {
       "Citra added the domain a.x.co to the site blog",
     ],
     [{ action: "auth.sign_in", actor: null, actorDeleted: true }, "Citra (deleted) signed in"],
-    [{ action: "integration.restore", meta: { file: "pm2_run" } }, "Citra undid the fix to pm2 run script"],
+    [{ action: "integration.restore", meta: { file: "apps_json" } }, "Citra undid the fix to apps.json"],
+    [{ action: "log.download", target: "app:blog" }, "Citra downloaded the log of the app blog"],
+    // rows written before the combined log still carry the stream and read the same
+    // the retired pm2 restart falls back to the raw action
+    [{ action: "integration.pm2_restart" }, "Citra ran integration.pm2_restart"],
   ] as const)("%o → %s", (over, text) => expect(describeAudit(entry(over as Partial<DevAuditEntry>)).text).toBe(text));
 
   test("unknown/retired action → fallback with the raw action", () =>
@@ -182,13 +185,9 @@ describe("describeAudit", () => {
       },
     );
     expect(describeAudit(entry({ action: "cloudflare.verify", meta: { ok: true } })).tone).toBe("neutral");
-    expect(describeAudit(entry({ action: "integration.pm2_restart", meta: { missing: 2 } }))).toEqual({
-      text: "Citra restarted pm2 from the Setup card; 2 apps are no longer running",
-      tone: "warning",
-    });
     const fix = (m: Record<string, unknown>) => describeAudit(entry({ action: "integration.fix", meta: m })).text;
-    expect(fix({ file: "ecosystem" })).toBe("Citra fixed the pm2 integration (ecosystem.config.js)");
-    expect(fix({ key: "sites_dir_create" })).toBe("Citra fixed the pm2 integration (sites folder)");
+    expect(fix({ file: "apps_json" })).toBe("Citra fixed the sites setup (apps.json)");
+    expect(fix({ key: "sites_dir_create" })).toBe("Citra fixed the sites setup (sites folder)");
   });
 });
 

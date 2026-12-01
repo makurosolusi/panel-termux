@@ -31,7 +31,6 @@ const FINAL_TONE: Record<Exclude<Job["status"], "running">, StatusTone> = {
 
 /** Core service a failed job needs started first (PLAN/06 §6.1), by its error code. */
 const SERVICE_FOR_ERROR: Readonly<Record<string, StartableService>> = {
-  pm2_not_running: "pm2",
   database_failed: "postgres",
 };
 /** The service to offer "Start …" for after this job, or null. */
@@ -72,9 +71,9 @@ export function RollbackFromJob({ site }: { site: string }) {
   return query.data ? <RollbackAction site={query.data} variant="default" /> : null;
 }
 
-/** Last 50 stderr lines of the app that failed to start (redacted server side). */
+/** Last 50 log lines of the app that failed to start (redacted server side). */
 function AppLog({ app }: { app: string }) {
-  const query = useApiQuery<LogChunk>(panelUrl(`/apps/${encodeURIComponent(app)}/log`, { stream: "err", lines: 50 }));
+  const query = useApiQuery<LogChunk>(panelUrl(`/apps/${encodeURIComponent(app)}/log`, { lines: 50 }));
   const lines = (query.data?.lines ?? []).map((l, i) => ({ ...l, seq: i + 1 }));
   return (
     <LogViewer

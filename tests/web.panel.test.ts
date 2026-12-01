@@ -8,7 +8,7 @@ import { tPanel } from "@/web/i18n/en.panel";
 import { appColumns } from "@/web/panel/apps.page";
 import { isBackupStale } from "@/web/panel/databases.page";
 import { domainRows, domainTarget } from "@/web/panel/domains.page";
-import { logUrls, parseStream } from "@/web/panel/log.page";
+import { logUrls } from "@/web/panel/log.page";
 import {
   batteryView,
   countBadge,
@@ -91,10 +91,8 @@ describe("serviceKey / appKey", () => {
   test.each([
     ["online", false, "running"],
     ["launching", false, "starting"],
-    ["errored", false, "errored"],
     ["stopped", false, "stopped"],
     ["online", true, "crash_loop"],
-    ["errored", true, "errored"],
   ] as const)("app %s crashLoop=%p → %s", (status, loop, key) => expect(appKey({ status }, loop)).toBe(key));
 });
 
@@ -143,9 +141,9 @@ describe("domainVerdict (PLAN/02 §5.4)", () => {
   test("wildcard is never probed", () =>
     expect(domainVerdict(health(), { wildcard: true })).toEqual({ key: "unchecked", reason: r.wildcard }));
 
-  test("domainHolder precedence: internet, cloudflared, pm2 (app targets), own app", () => {
-    const own = problem({ code: "app_errored", kind: "app", target: "blog-app" });
-    const pm2 = problem({ code: "pm2_unavailable", kind: "service", target: "pm2" });
+  test("domainHolder precedence: internet, cloudflared, apps unreadable (app targets), own app", () => {
+    const own = problem({ code: "app_crash_loop", kind: "app", target: "blog-app" });
+    const pm2 = problem({ code: "apps_unavailable", kind: "service", target: "apps" });
     const cf = problem({ code: "service_down", kind: "service", target: "cloudflared" });
     const net = problem({ code: "internet_down", kind: "network", target: "" });
     const d = domain();
@@ -183,9 +181,8 @@ test("every ProblemCode has a title and a detail", () => {
     service_down: true,
     service_crash_loop: true,
     service_unsupervised: true,
-    pm2_unavailable: true,
+    apps_unavailable: true,
     child_process_restrictions: true,
-    app_errored: true,
     app_crash_loop: true,
     domain_unreachable: true,
     domain_http_error: true,
@@ -218,7 +215,7 @@ describe("control tiers (PLAN/02 §5.2)", () => {
   const plan = (s: Partial<Service>) => controlPlan({ kind: "services", item: svc(s) });
   test("ordinary running service: restart primary, restart+stop confirm, start without dialog", () =>
     expect(plan({})).toEqual({ primary: "restart", tiers: { start: "none", restart: "confirm", stop: "confirm" } }));
-  test.each(["sshd", "pm2", "postgres"])("protected %s: stop typed, restart confirm", (name) => {
+  test.each(["sshd", "postgres"])("protected %s: stop typed, restart confirm", (name) => {
     const p = plan({ name, protected: true });
     expect(p.tiers.stop).toBe("typed");
     expect(p.tiers.restart).toBe("confirm");
@@ -235,7 +232,6 @@ describe("control tiers (PLAN/02 §5.2)", () => {
   test("apps: stop confirm, never typed; stopped app offers start", () => {
     expect(controlPlan({ kind: "apps", item: app() }).tiers.stop).toBe("confirm");
     expect(controlPlan({ kind: "apps", item: app({ status: "stopped" }) }).primary).toBe("start");
-    expect(controlPlan({ kind: "apps", item: app({ status: "errored" }) }).primary).toBe("start");
   });
   test("only service restarts of panel/cloudflared are deferred", () => {
     expect(isDeferredRestart("services", "panel", "restart")).toBe(true);
@@ -283,7 +279,7 @@ describe("Overview state", () => {
     expect(countBadge(["app"], [loop])).toEqual({ tone: "warning", text: "1 to check" });
   });
   test("domain tile counts held domains: 'All running' only when every domain is healthy (QA N1)", () => {
-    const errored = problem({ code: "app_errored", kind: "app", target: "blog-app" });
+    const errored = problem({ code: "apps_unavailable", kind: "app", target: "blog-app" });
     const held = domain({ health: health({ status: 502, failures: 3 }) });
     const healthy = domain({ hostname: "ok.example.com" });
     expect(heldDomains([held, healthy], [errored], [])).toBe(1);
@@ -350,13 +346,12 @@ describe("Overview state", () => {
   test("second link goes to the unit log unless the main link already is the log", () => {
     expect(problemLogHref(danger)).toBe("/panel/services/postgres/log");
     expect(
-      problemLogHref(
-        problem({ code: "app_errored", kind: "app", target: "web", href: "/panel/apps/web/log?stream=err" }),
-      ),
+      problemLogHref(problem({ code: "app_crash_loop", kind: "app", target: "web", href: "/panel/apps/web/log" })),
     ).toBeNull();
-    expect(problemLogHref(problem({ code: "pm2_unavailable", kind: "service", target: "pm2" }))).toBe(
-      "/panel/services/pm2/log",
+    expect(problemLogHref(problem({ code: "service_down", kind: "service", target: "sshd" }))).toBe(
+      "/panel/services/sshd/log",
     );
+    expect(problemLogHref(problem({ code: "app_crash_loop", kind: "app", target: "web" }))).toBe("/panel/apps/web/log");
     expect(problemLogHref(info)).toBeNull();
   });
 });
@@ -384,14 +379,12 @@ describe("list pages", () => {
     expect(isBackupStale("2026-11-27T01:00:00Z", now)).toBe(false);
     expect(isBackupStale(null, now)).toBe(false);
   });
-  test("log urls: stream only for apps, download beside follow", () => {
-    expect(logUrls("apps", "blog app", "err")).toEqual({
-      follow: "/api/panel/apps/blog%20app/log?stream=err",
-      download: "/api/panel/apps/blog%20app/log/download?stream=err",
+  test("log urls: one combined log per unit, download beside follow, no stream parameter", () => {
+    expect(logUrls("apps", "blog app")).toEqual({
+      follow: "/api/panel/apps/blog%20app/log",
+      download: "/api/panel/apps/blog%20app/log/download",
     });
-    expect(logUrls("services", "sshd", "err").follow).toBe("/api/panel/services/sshd/log");
-    expect(parseStream(new URLSearchParams("stream=err"))).toBe("err");
-    expect(parseStream(new URLSearchParams("stream=x"))).toBe("out");
+    expect(logUrls("services", "sshd").follow).toBe("/api/panel/services/sshd/log");
   });
 });
 
@@ -400,7 +393,7 @@ describe("panel error messages", () => {
     [409, "lockout", "cuts off access"],
     [409, "job_running", "Wait until it finishes"],
     [409, "not_supervised", "runit"],
-    [503, "pm2_unavailable", "pm2 service isn't running"],
+    [502, "system_error", "system command"],
     [429, "too_soon", "Wait a moment"],
   ] as const)("%i %s", (status, error, text) =>
     expect(apiErrorMessage(errorFromResponse(status, { error }), tPanel.errorCodes)).toContain(text),

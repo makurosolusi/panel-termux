@@ -8,7 +8,7 @@ The reference for all interface text (`src/web/i18n/en.*.ts` and the `id.*` over
 - Address the reader as **"you"**. Avoid "the user", "please" on every line, and "Oops".
 - Short sentences, active verbs: "Save changes", not "Changes can be saved".
 - Use contractions the way people speak: "can't", "isn't", "didn't", "you'll". Write "cannot" only where the stress matters.
-- Use technical terms when that is what people look for (pm2, runit, cloudflared, `.env`, port). Put file names, commands, and variables in code format.
+- Use technical terms when that is what people look for (runit, cloudflared, `.env`, port). Put file names, commands, and variables in code format.
 - Natural product English, not a translation of the Indonesian text. Translate the concept, then check the glossary.
 
 ## Product name
@@ -24,7 +24,7 @@ One term per concept, in every locale and on every surface (web, server, CLI). D
 | ------------------------- | -------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------- |
 | site                      | **Site** / **Sites**                                           | Website, web app         | Situs                                                               |
 | runit service             | **Service**                                                    | Daemon                   | Layanan                                                             |
-| pm2 app                   | **App**                                                        | Process, application     | Aplikasi                                                            |
+| site app                  | **App**                                                        | Process, application     | Aplikasi                                                            |
 | hostname                  | **Domain**                                                     | Hostname, host           | Domain                                                              |
 | database                  | **Database**                                                   | DB (except tight spaces) | Database                                                            |
 | backup (noun / verb)      | **Backup** / **Back up**                                       | Snapshot                 | Cadangan / Cadangkan                                                |
@@ -36,7 +36,6 @@ One term per concept, in every locale and on every surface (web, server, CLI). D
 | overview (`/panel`)       | **Overview**                                                   | Dashboard                | Ringkasan                                                           |
 | setup card                | **Setup**                                                      | Integration              | Persiapan                                                           |
 | fix / fix all             | **Fix** / **Fix all**                                          | Repair, resolve          | Perbaiki / Perbaiki semua                                           |
-| manual steps              | **Manual steps**                                               | Instructions             | Cara manual                                                         |
 | health (`/dev`)           | **System health**                                              | Health, status           | Kesehatan sistem                                                    |
 | `/dev` console            | **Administration**                                             | Dev, developer, system   | Administrasi                                                        |
 | user / role               | **User** / **Role**                                            | Account type             | Pengguna / Peran                                                    |
@@ -60,7 +59,7 @@ Job ids (`job_…`), API paths and codes (`/api/jobs`, `JOB_*`), log keys, audit
 
 - **Sentence case** for titles, labels, buttons, and menus: "Change history", not "Change History".
 - Proper names stay as they are: Panel Termux, Cloudflare, Google, PostgreSQL, Bun, Android, Termux, Super Admin (and the role names User, Admin, Super Admin).
-- Commands, files, and services are written exactly: `pm2`, `cloudflared`, `sshd`.
+- Commands, files, and services are written exactly: `runit`, `cloudflared`, `sshd`.
 
 ## Numbers, dates, time
 
@@ -124,12 +123,13 @@ Never show a raw technical message as the only content. Server detail may go bel
 
 ### Technical work: the panel does it
 
-Never tell people to do technical work by hand (run a command in Termux, open ssh, edit a file) when the panel can do it. Give a button that does it: "Fix", "Start pm2", "Start again".
+Never tell people to do technical work by hand (run a command in Termux, open ssh, edit a file) when the panel can do it. Give a button that does it: "Fix", "Fix all", "Start again".
 
-- The main message says what happened and names the button: "pm2 isn't running, so every site is down. Press Start pm2, then try again."
-- Manual steps (commands, file paths, blocks to paste) only go in the collapsed **"Manual steps (for technical users)"** section, closed by default. Open it automatically only when the panel can't fix the problem itself, and say why.
-- ✅ "The panel can't fix this automatically. Follow Manual steps on the Setup card."
-- ❌ "Run `sv up pm2` on the phone." / "Fix it over ssh."
+- The main message says what happened and names the button: "The panel can't read the site services. Press Check again on the Setup card."
+- When only the phone can fix it (runit not running, the old pm2 service still present, a missing package), the message itself says the one thing to do in plain words and gives the single command in code format: "Stop it in Termux with `sv down pm2`, then try again." Never a list of steps, never "ssh".
+- Refusals of a site change (`unsupervised`, `pm2_present`, `foreign_service`, `tools_missing`) read the same everywhere: toast, job step, deploy blocker and the Setup supervisor row.
+- ✅ "The panel can't fix this automatically. Fix it by hand in Termux, then check again."
+- ❌ "Start pm2" (there is no pm2 any more) / "Fix it over ssh."
 
 ### Empty states
 
@@ -175,7 +175,7 @@ The rules below apply to the Indonesian overlays (`src/web/i18n/id.*.ts`, `probl
 - **Jelas, tenang, langsung.** Sebut apa yang terjadi dan apa yang bisa dilakukan. Tanpa basa-basi, tanpa tanda seru, tanpa menyalahkan pengguna.
 - Sapa pengguna dengan **"kamu"**. Hindari "Anda", "user", dan "Silakan" berulang.
 - Kalimat pendek, kata kerja aktif. "Simpan perubahan", bukan "Perubahan dapat disimpan".
-- Istilah teknis dipakai bila memang itu yang dicari pengguna (pm2, runit, cloudflared, `.env`, port). Tulis dalam format kode bila berupa nama file, perintah, atau variabel.
+- Istilah teknis dipakai bila memang itu yang dicari pengguna (runit, cloudflared, `.env`, port). Tulis dalam format kode bila berupa nama file, perintah, atau variabel.
 
 ### Nama produk
 
@@ -189,8 +189,8 @@ Satu istilah untuk satu konsep. Jangan bergantian.
 | Konsep (kode)     | Pakai                                                                   | Jangan                 | Catatan                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | site              | **Situs**                                                               | Site, web              | "Buat situs", "Hapus situs"                                                                                       |
-| runit service     | **Layanan**                                                             | Service                | sshd, postgres, pm2, cloudflared                                                                                  |
-| pm2 app           | **Aplikasi**                                                            | App                    |                                                                                                                   |
+| runit service     | **Layanan**                                                             | Service                | sshd, postgres, cloudflared                                                                                       |
+| site app          | **Aplikasi**                                                            | App                    |                                                                                                                   |
 | hostname          | **Domain**                                                              | Hostname, host         |                                                                                                                   |
 | database          | **Database**                                                            | Basis data, DB         | "DB" hanya di ruang sempit teknis                                                                                 |
 | backup            | **Cadangan**                                                            | Backup                 | Tombol: "Cadangkan sekarang". Nama file/perintah teknis tetap                                                     |
@@ -223,7 +223,7 @@ Satu istilah untuk satu konsep. Jangan bergantian.
 
 - **Huruf kapital di awal saja** (sentence case) untuk judul, label, tombol, menu: "Riwayat perubahan", bukan "Riwayat Perubahan".
 - Nama diri tetap: Panel Termux, Cloudflare, Google, PostgreSQL, Bun, Android, Termux, Super Admin.
-- Nama perintah, file, dan layanan ditulis apa adanya: `pm2`, `cloudflared`, `sshd`.
+- Nama perintah, file, dan layanan ditulis apa adanya: `runit`, `cloudflared`, `sshd`.
 
 ### Angka, tanggal, waktu
 
@@ -281,12 +281,13 @@ Jangan menampilkan pesan teknis mentah sebagai satu-satunya isi. Detail server b
 
 #### Pekerjaan teknis: panel yang mengerjakan
 
-Jangan pernah menyuruh pengguna mengerjakan hal teknis dengan tangan (menjalankan perintah di Termux, membuka ssh, mengedit file) bila panel bisa mengerjakannya sendiri. Beri tombol yang melakukannya: "Perbaiki", "Jalankan pm2", "Jalankan lagi".
+Jangan pernah menyuruh pengguna mengerjakan hal teknis dengan tangan (menjalankan perintah di Termux, membuka ssh, mengedit file) bila panel bisa mengerjakannya sendiri. Beri tombol yang melakukannya: "Perbaiki", "Perbaiki semua", "Jalankan lagi".
 
-- Pesan utama menyebut apa yang terjadi dan tombolnya: "Layanan pm2 tidak berjalan, jadi semua situs ikut berhenti. Tekan Jalankan pm2, lalu coba lagi."
-- Langkah manual (perintah, path file, blok untuk ditempel) hanya di bagian lipat **"Cara manual (untuk pengguna teknis)"**, tertutup secara bawaan. Buka otomatis hanya bila panel tidak bisa memperbaikinya sendiri, dan sebut alasannya.
-- ✅ "Panel tidak bisa memperbaiki ini otomatis. Ikuti Cara manual di kartu Persiapan."
-- ❌ "Jalankan `sv up pm2` di HP." / "Perbaiki lewat ssh."
+- Pesan utama menyebut apa yang terjadi dan tombolnya: "Panel tidak bisa membaca layanan situs. Tekan Periksa lagi di kartu Persiapan."
+- Bila hanya HP yang bisa memperbaikinya (runit tidak berjalan, layanan pm2 lama masih ada, paket belum terpasang), pesannya sendiri menyebut satu hal yang harus dilakukan dengan kata sederhana dan satu perintahnya dalam format kode: "Hentikan di Termux dengan `sv down pm2`, lalu coba lagi." Bukan daftar langkah, bukan "ssh".
+- Penolakan perubahan situs (`unsupervised`, `pm2_present`, `foreign_service`, `tools_missing`) bunyinya sama di mana-mana: toast, langkah job, penghalang deploy, dan baris pengawas di kartu Persiapan.
+- ✅ "Panel tidak bisa memperbaiki ini otomatis. Perbaiki sendiri di Termux, lalu periksa lagi."
+- ❌ "Jalankan pm2" (pm2 sudah tidak ada) / "Perbaiki lewat ssh."
 
 #### Status kosong
 

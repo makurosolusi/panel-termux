@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](README.id.md)
 
-Turn a spare Android phone into a server for Bun apps: a web panel to manage runit services, pm2 apps, Cloudflare Tunnel domains, Postgres databases, sites, binary deploys, and backups. Access it with Google sign-in, no root and no Docker.
+Turn a spare Android phone into a server for Bun apps: a web panel to manage runit services, site apps, Cloudflare Tunnel domains, Postgres databases, sites, binary deploys, and backups. Access it with Google sign-in, no root and no Docker.
 
 > The interface is in English; Indonesian is available under **Profile → Language** (for the CLI, `panel init` asks, or set `PANEL_LANG=id`). See [Language](#language).
 
@@ -23,7 +23,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 
 ![Overview on a phone screen in dark mode](README_ASSETS/02-ringkasan-hp.png)
 
-**The panel fixes things itself.** **Sites → Setup** checks the pm2 integration and shows one row per problem. The **Fix** or **Fix all** button first explains the change in plain language, with a diff under **Show the file changes**. A copy of the old file is kept, and **Undo change** restores it. No need to open `nano` in Termux. Details in [pm2 integration](#pm2-integration-appsjson).
+**The panel fixes things itself.** **Sites → Setup** checks that the panel can run your sites (supervisor, `apps.json`, sites folder) and shows one row per problem. The **Fix** or **Fix all** button first explains the change in plain language, with a diff under **Show the file changes**. A copy of the old file is kept, and **Undo change** restores it. When only the phone can fix it, the row names the one command to run in Termux. Details in [Sites under runit](#sites-under-runit-appsjson).
 
 ![Setup card with the Fix button](README_ASSETS/03-persiapan-perbaiki.png)
 ![Fix preview before applying](README_ASSETS/04-perbaiki-pratinjau.png)
@@ -32,7 +32,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 
 ![Site deploy page](README_ASSETS/05-situs-deploy.png)
 
-**New-site wizard with automatic DNS.** Fill in the name, hostname, port, and an optional database. The panel creates the folder, database, `.env`, pm2 entry, tunnel ingress, and DNS CNAME in one go, and undoes earlier steps if one step fails. See [Creating a site](#creating-a-site).
+**New-site wizard with automatic DNS.** Fill in the name, hostname, port, and an optional database. The panel creates the folder, database, `.env`, site service, tunnel ingress, and DNS CNAME in one go, and undoes earlier steps if one step fails. See [Creating a site](#creating-a-site).
 
 ![Create site wizard](README_ASSETS/06-situs-baru.png)
 
@@ -67,7 +67,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 
 ## Problems it solves
 
-- **A spare phone becomes a server without root or Docker.** Bun apps are compiled to a single binary and run by pm2 in Termux; public domains go through Cloudflare Tunnel, with no public IP or port forwarding.
+- **A spare phone becomes a server without root or Docker.** Bun apps are compiled to a single binary and run by runit in Termux, each as its own service; public domains go through Cloudflare Tunnel, with no public IP or port forwarding.
 - **No Termux commands to memorize.** Installation is one line; after that, services, sites, domains, and databases are managed from the browser. Setup problems are fixed with the **Fix** button, not by editing files.
 - **Deploys do not take sites down.** The old binary is kept, app health is checked, and a failed version is rolled back automatically.
 - **No data loss if the phone breaks or is stolen.** Daily backups to S3/R2 with a [Restore to a new phone](#restore-to-a-new-phone) runbook.
@@ -92,7 +92,7 @@ In short: set up the Android apps, create a Google OAuth client, run one line in
 
    This line only works from v0.5.1 on (earlier releases have no `panel` asset). For a specific version, replace `latest/download` with `download/<tag>`. To see the plan first without changing anything: `./panel-termux init --dry-run`.
 
-   `panel init` installs the binary to `~/panel/panel`, then sets up packages, runit, PostgreSQL, `~/panel/.env`, the panel service, pm2, the cloudflared tunnel, Termux:Boot, and starts the panel. Before changing anything, init prints its plan and asks for approval. It is safe to run again: what already exists is not overwritten. It asks for (only what is still empty):
+   `panel init` installs the binary to `~/panel/panel`, then sets up packages, runit, PostgreSQL, `~/panel/.env`, the panel service, the sites folder, the cloudflared tunnel, Termux:Boot, and starts the panel. Before changing anything, init prints its plan and asks for approval. It is safe to run again: what already exists is not overwritten. It asks for (only what is still empty):
    - **Language / Bahasa** for the CLI (asked once, saved as `PANEL_LANG`);
    - **panel address**, e.g. `panel.example.com` (becomes `APP_BASE_URL`);
    - **admin Google email** (`SUPER_ADMIN_EMAILS`);
@@ -120,7 +120,7 @@ In short: set up the Android apps, create a Google OAuth client, run one line in
    <summary>Init modes, what init protects, and the self-check</summary>
 
    The mode is chosen from the phone's state:
-   - **New phone** (no PostgreSQL, `~/.cloudflared`, `~/.pm2`, `~/sites`, or `panel.db` yet): all steps.
+   - **New phone** (no PostgreSQL, `~/.cloudflared`, `~/sites`, or `panel.db` yet): all steps.
    - **Upgrade** (this binary is newer than the installed one): only the binary is swapped and the panel service restarted.
    - **Repair** (same version): only completes what is missing. Packages, PostgreSQL, and Termux:Boot need a terminal.
 
@@ -128,9 +128,9 @@ In short: set up the Android apps, create a Google OAuth client, run one line in
 
    What init protects:
    - `pkg upgrade` only on a new phone without PostgreSQL. If PostgreSQL data exists, there is never a `pkg upgrade`, and installing packages that would replace `cloudflared`, `postgresql`, or `nodejs` is refused. `cloudflared` and `postgresql` are held from `pkg upgrade`, see `panel docs packages`.
-   - A hand-written `ecosystem.config.js` and an existing pm2 setup are not touched. Anything that needs adjusting is done through **Sites → Setup → Fix**.
+   - A phone that still runs its sites with pm2 is not changed: init stops before the first write and points to `panel docs pm2`. Your sites and the old panel keep running.
    - DNS records pointing to another tunnel are only moved after you answer yes in the terminal.
-   - pm2 is never restarted. The panel is only restarted on upgrade; in other modes a running panel is left alone.
+   - Sites are never restarted by init. The panel is only restarted on upgrade; in other modes a running panel is left alone.
 
    If a site change is in progress (deploy, create site, etc.), the panel restart during an upgrade waits for it to finish, **up to 2 minutes**. During that time the panel is unreachable. Changes not finished after 2 minutes are interrupted and shown as "Interrupted" in Change history, with a **Recover** button to clean them up.
 
@@ -186,7 +186,7 @@ A local build has no release tag, so it cannot be checked against `SHA256SUMS`, 
 
 ### Requirements
 
-- **Phone**: 64-bit Android (arm64). Termux from F-Droid/GitHub, plus Termux:Boot and Termux:API from the same source. `panel init` installs the rest: `termux-services` (runit), `pm2` run by runit and reading `~/sites/ecosystem.config.js` (see [pm2 integration](#pm2-integration-appsjson)), `cloudflared` as a runit service with `~/.cloudflared/config.yml`, local PostgreSQL (role `postgres`, or set `PGUSER`), and `curl`. `grun` is only needed for sites with a glibc binary. The [server-termux](https://github.com/makurosolusi/server-termux) repo can also prepare the phone.
+- **Phone**: 64-bit Android (arm64). Termux from F-Droid/GitHub, plus Termux:Boot and Termux:API from the same source. `panel init` installs the rest: `termux-services` (runit), `util-linux` (`flock`, `setsid`) for the per-site services (see [Sites under runit](#sites-under-runit-appsjson)), `cloudflared` as a runit service with `~/.cloudflared/config.yml`, local PostgreSQL (role `postgres`, or set `PGUSER`), and `curl`. `grun` is only needed for sites with a glibc binary. The [server-termux](https://github.com/makurosolusi/server-termux) repo can also prepare the phone.
 - **A domain on Cloudflare** (for the tunnel, DNS, and Access).
 - **A Google Cloud account** for the OAuth client.
 - **Development**: [Bun](https://bun.sh) (the version in `bun.lock`/`@types/bun`), macOS/Linux.
@@ -226,32 +226,32 @@ All other settings are entered under **Administration → Settings** (`/dev/sett
 <details>
 <summary>Full list of settings</summary>
 
-| Group           | Key                            | Label in the panel         | Default                               | Notes                                                                                                                                                                                                                    |
-| --------------- | ------------------------------ | -------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cloudflare      | `cloudflare.api_token`         | Cloudflare API token       | –                                     | Secret. Permissions **Zone:Read** and **DNS:Edit** (look up the zone and create the site CNAME to the tunnel). Without a token, the DNS step is skipped and the record is created manually. Can be tested before saving. |
-| Cloudflare      | `cloudflare.account_id`        | Cloudflare account ID      | –                                     | 32 hex. Needed to verify account-owned tokens.                                                                                                                                                                           |
-| Backup          | `backup.s3_endpoint`           | S3 endpoint                | –                                     | Path-style, e.g. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                                                           |
-| Backup          | `backup.s3_bucket`             | Bucket name                | –                                     | Target bucket.                                                                                                                                                                                                           |
-| Backup          | `backup.s3_region`             | Region                     | `auto`                                | R2 uses `auto`.                                                                                                                                                                                                          |
-| Backup          | `backup.s3_access_key_id`      | Access key ID              | –                                     | Secret.                                                                                                                                                                                                                  |
-| Backup          | `backup.s3_secret_access_key`  | Secret access key          | –                                     | Secret.                                                                                                                                                                                                                  |
-| Backup          | `backup.prefix`                | Folder prefix              | `panel-termux/`                       | Retention only deletes under this prefix. Must end with `/`. Use a different prefix if several phones share one bucket.                                                                                                  |
-| Backup          | `backup.hour`                  | Daily backup time          | `3`                                   | Local hour (0-23), or `off` for manual only.                                                                                                                                                                             |
-| Backup          | `backup.retention_days`        | Keep backups (days)        | `14`                                  | 1-365. See [Retention](#backup-and-restore).                                                                                                                                                                             |
-| Backup          | `backup.keep_min_runs`         | Minimum successful backups | `3`                                   | 1-50. Number of latest successful runs that retention never deletes.                                                                                                                                                     |
-| Backup          | `backup.max_item_mb`           | Size limit per file (MB)   | `2048`                                | Larger backup files are not uploaded and are flagged in the history.                                                                                                                                                     |
-| Backup          | `backup.include_secrets`       | Include secret keys        | `off`                                 | `on` = the data key, panel `.env`, and tunnel credentials go to the bucket too. Anyone who can read the bucket can take over the panel. Turning it on needs a fresh session.                                             |
-| Telegram alerts | `alerts.enabled`               | Telegram alerts            | `on`                                  | Turn off temporarily without deleting the token.                                                                                                                                                                         |
-| Telegram alerts | `alerts.telegram_bot_token`    | Telegram bot token         | –                                     | Secret. From @BotFather.                                                                                                                                                                                                 |
-| Telegram alerts | `alerts.telegram_chat_id`      | Telegram chat ID           | –                                     | Numeric ID or `@channel`. The "Find chats" button fills it in after you send a message to the bot.                                                                                                                       |
-| Telegram alerts | `alerts.language`              | Telegram language          | `en`                                  | `en` or `id`. Set to `id` automatically for panels that had Telegram set up before 0.6.0.                                                                                                                                |
-| Telegram alerts | `alerts.min_severity`          | Alert level                | `warning`                             | `warning` (all problems, warnings sent silently) or `danger` (critical only).                                                                                                                                            |
-| Sites           | `sites.dir`                    | Sites folder               | `~/sites`                             | `apps.json` and `ecosystem.config.js` live here.                                                                                                                                                                         |
-| Sites           | `sites.port_range`             | Site port range            | `3001-3999`                           | Local ports for new sites.                                                                                                                                                                                               |
-| Monitoring      | `monitor.sample_interval_sec`  | Check interval (seconds)   | `60`                                  | 30-600. Larger = less battery and fewer flash writes.                                                                                                                                                                    |
-| Monitoring      | `monitor.battery_warn_percent` | Battery warning below (%)  | `25`                                  | 16-100 or `off`. Only while the phone is not charging; below 15% is always severe.                                                                                                                                       |
-| Security        | `panel.protected_services`     | Core services              | `sshd,cloudflared,panel,pm2,postgres` | Can only be stopped by typing their name. `panel` and `cloudflared` can never be stopped from the panel, even if removed from the list.                                                                                  |
-| Security        | `audit.retention_days`         | Keep audit log (days)      | `365`                                 | 90-3650. Older entries are deleted automatically (at boot and daily).                                                                                                                                                    |
+| Group           | Key                            | Label in the panel         | Default                           | Notes                                                                                                                                                                                                                    |
+| --------------- | ------------------------------ | -------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cloudflare      | `cloudflare.api_token`         | Cloudflare API token       | –                                 | Secret. Permissions **Zone:Read** and **DNS:Edit** (look up the zone and create the site CNAME to the tunnel). Without a token, the DNS step is skipped and the record is created manually. Can be tested before saving. |
+| Cloudflare      | `cloudflare.account_id`        | Cloudflare account ID      | –                                 | 32 hex. Needed to verify account-owned tokens.                                                                                                                                                                           |
+| Backup          | `backup.s3_endpoint`           | S3 endpoint                | –                                 | Path-style, e.g. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                                                           |
+| Backup          | `backup.s3_bucket`             | Bucket name                | –                                 | Target bucket.                                                                                                                                                                                                           |
+| Backup          | `backup.s3_region`             | Region                     | `auto`                            | R2 uses `auto`.                                                                                                                                                                                                          |
+| Backup          | `backup.s3_access_key_id`      | Access key ID              | –                                 | Secret.                                                                                                                                                                                                                  |
+| Backup          | `backup.s3_secret_access_key`  | Secret access key          | –                                 | Secret.                                                                                                                                                                                                                  |
+| Backup          | `backup.prefix`                | Folder prefix              | `panel-termux/`                   | Retention only deletes under this prefix. Must end with `/`. Use a different prefix if several phones share one bucket.                                                                                                  |
+| Backup          | `backup.hour`                  | Daily backup time          | `3`                               | Local hour (0-23), or `off` for manual only.                                                                                                                                                                             |
+| Backup          | `backup.retention_days`        | Keep backups (days)        | `14`                              | 1-365. See [Retention](#backup-and-restore).                                                                                                                                                                             |
+| Backup          | `backup.keep_min_runs`         | Minimum successful backups | `3`                               | 1-50. Number of latest successful runs that retention never deletes.                                                                                                                                                     |
+| Backup          | `backup.max_item_mb`           | Size limit per file (MB)   | `2048`                            | Larger backup files are not uploaded and are flagged in the history.                                                                                                                                                     |
+| Backup          | `backup.include_secrets`       | Include secret keys        | `off`                             | `on` = the data key, panel `.env`, and tunnel credentials go to the bucket too. Anyone who can read the bucket can take over the panel. Turning it on needs a fresh session.                                             |
+| Telegram alerts | `alerts.enabled`               | Telegram alerts            | `on`                              | Turn off temporarily without deleting the token.                                                                                                                                                                         |
+| Telegram alerts | `alerts.telegram_bot_token`    | Telegram bot token         | –                                 | Secret. From @BotFather.                                                                                                                                                                                                 |
+| Telegram alerts | `alerts.telegram_chat_id`      | Telegram chat ID           | –                                 | Numeric ID or `@channel`. The "Find chats" button fills it in after you send a message to the bot.                                                                                                                       |
+| Telegram alerts | `alerts.language`              | Telegram language          | `en`                              | `en` or `id`. Set to `id` automatically for panels that had Telegram set up before 0.6.0.                                                                                                                                |
+| Telegram alerts | `alerts.min_severity`          | Alert level                | `warning`                         | `warning` (all problems, warnings sent silently) or `danger` (critical only).                                                                                                                                            |
+| Sites           | `sites.dir`                    | Sites folder               | `~/sites`                         | `apps.json` and the site folders live here.                                                                                                                                                                              |
+| Sites           | `sites.port_range`             | Site port range            | `3001-3999`                       | Local ports for new sites.                                                                                                                                                                                               |
+| Monitoring      | `monitor.sample_interval_sec`  | Check interval (seconds)   | `60`                              | 30-600. Larger = less battery and fewer flash writes.                                                                                                                                                                    |
+| Monitoring      | `monitor.battery_warn_percent` | Battery warning below (%)  | `25`                              | 16-100 or `off`. Only while the phone is not charging; below 15% is always severe.                                                                                                                                       |
+| Security        | `panel.protected_services`     | Core services              | `sshd,cloudflared,panel,postgres` | Can only be stopped by typing their name. `panel` and `cloudflared` can never be stopped from the panel, even if removed from the list.                                                                                  |
+| Security        | `audit.retention_days`         | Keep audit log (days)      | `365`                             | 90-3650. Older entries are deleted automatically (at boot and daily).                                                                                                                                                    |
 
 </details>
 
@@ -266,7 +266,7 @@ The web panel, the landing page, the CLI, Telegram alerts, and the offline guide
 - **CLI**: `panel init` asks **Language / Bahasa** once and saves `PANEL_LANG` in `~/panel/.env`. Every command also accepts `--lang en|id`, and `PANEL_LANG=id` in the environment works for one shell. Without either, the CLI follows `LC_ALL`/`LC_MESSAGES`/`LANG`, then English. Upgrading from 0.5.x and want to keep the Indonesian CLI: set `PANEL_LANG=id` in `~/panel/.env`.
 - **Telegram alerts**: **Telegram language** under Settings → Telegram alerts. Panels that had Telegram set up before 0.6.0 keep Indonesian after the upgrade.
 
-Things that stay English in every language: the audit CSV header, the data key file, and the comments in the ecosystem block.
+Things that stay English in every language: the audit CSV header, the data key file, and the comments in generated files.
 
 Page anchors are English since 0.6.0: Sites `#setup`, `#overview`, `#not-managed`; Administration (`/dev`) `#setup`, `#data-key`; Settings `#backup`, `#alerts`, `#sites`, `#monitor`, `#security`; landing `#install`, `#features`, `#how-it-works`, `#limits`, `#screens`. The 0.5.x Indonesian anchors (`#persiapan`, `#kunci-data`, `#cadangan`, `#pasang`, …) still land on the same place during 0.6.x, and `?akun=dihapus` is still accepted next to `?account=deleted`.
 
@@ -291,30 +291,30 @@ Every command accepts `--lang en|id` ([Language](#language)). Exit codes: 0 succ
 
 First step for any problem: `cd ~/panel && ./panel doctor`. Every ❌/⚠️ is followed by the next step (→). Over ssh, first set `export SVDIR=$PREFIX/var/service` before using `sv`.
 
-| Symptom                                                                                   | Cause                                                                                                                                                                   | Fix                                                                                                                                                                                                                                                |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The panel cannot be opened from outside (error 1033/502 from Cloudflare)                  | The `cloudflared` tunnel or the panel service is down, or the hostname is not in `~/.cloudflared/config.yml` yet.                                                       | `sv status cloudflared panel` (must be `run:`). `panel doctor` checks the tunnel; run the install line again to complete the hostname and DNS. Guide: `panel docs cloudflare`.                                                                     |
-| `/panel` keeps asking for the Access login, or is refused                                 | The email is not allowed in the Access policy, or the Access session expired (24 hours by default).                                                                     | Add the email to the Access policy. Open `https://panel.<domain>/panel` directly in the address bar. Check that Access paths are written without `/*` ([step 4](#install-on-your-phone)).                                                          |
-| The landing page `/` asks for the Access login                                            | The Access application's Path field was left empty, so the whole hostname is protected.                                                                                 | Fill in a Path per hostname: `panel`, `dev`, `api/panel`, `api/dev`.                                                                                                                                                                               |
-| Google sign-in fails (`redirect_uri_mismatch`)                                            | The redirect URI in the OAuth client does not exactly match `APP_BASE_URL`.                                                                                             | Add `<APP_BASE_URL>/api/auth/callback/google` to Authorized redirect URIs ([Google OAuth client](#google-oauth-client)). Scheme, domain, and port must match. Google does not accept LAN/Tailscale IPs.                                            |
-| Sign-in works but you only see "doesn't have access to this panel yet"                    | New accounts start as `user`.                                                                                                                                           | The super admin changes the role under **Administration → Users**, or add the email to `SUPER_ADMIN_EMAILS` then `sv restart panel`.                                                                                                               |
-| The panel does not start, the log names an env variable                                   | A required variable is empty or invalid.                                                                                                                                | Run the install line again: init asks for what is empty. Compare with `panel env --full`.                                                                                                                                                          |
-| `panel serve` exits with code 1: another panel already answers on the port                | The panel run by runit is alive; a second panel refuses to start before touching any data.                                                                              | Use `sv restart panel`, not `panel serve`.                                                                                                                                                                                                         |
-| The **Sites → Setup** card is red                                                         | `ecosystem.config.js`, `apps.json`, the pm2 run script, or the site folder is not right yet (e.g. a 0.2.x snippet).                                                     | Press **Fix** or **Fix all**. If the file cannot be changed safely, that row opens **Manual steps**. See [pm2 integration](#pm2-integration-appsjson).                                                                                             |
-| pm2 stops and takes all apps down with it                                                 | pm2 run script without `--no-auto-exit`, a 0.2.x `apps.json` snippet (one missing binary stops all apps), or an ecosystem with no apps because `pm2-guard` was removed. | **Fix** in Setup adds `--no-auto-exit` and the panel block; do not remove `pm2-guard`. Pages that need pm2 offer **Start pm2**.                                                                                                                    |
-| `pkg upgrade` skips `cloudflared`/`postgresql`                                            | Both are deliberately held because upgrading them kills the tunnel or makes the database unreadable.                                                                    | Follow `panel docs packages` for a safe upgrade. Do not `pkg upgrade` to fix "installed incomplete" packages; use `dpkg --configure -a`.                                                                                                           |
-| The server dies when the screen is off or after the phone restarts                        | Android battery optimization, Termux:Boot never opened, wake-lock not active, or the phantom process killer.                                                            | Follow `panel docs android`: battery "Unrestricted" for Termux, Termux:Boot, Termux:API (Xiaomi/POCO: Autostart), open Termux:Boot once, allow wake-lock, disable the phantom process killer (Android 12+). After a reboot, unlock the phone once. |
-| A red banner: Android can kill your server, new sites are refused                         | "Disable child process restrictions" is off in Developer options (`child_process_restrictions_required`).                                                               | Turn it on (the banner has the steps), then press **Check again**.                                                                                                                                                                                 |
-| Deploy cancelled: app not healthy                                                         | The app did not answer the health check within the time limit, or pm2 restarted it.                                                                                     | The deploy has already been rolled back to `app.prev`. Check the log in **Change history**, check the health check path/status/time limit in the site details, then deploy again. See [Deploying binaries](#deploying-binaries).                   |
-| Deploy upload interrupted                                                                 | The network dropped or the page was reloaded.                                                                                                                           | **Resume upload** within 1 hour. Needs free space equal to the file size + 200 MB.                                                                                                                                                                 |
-| Backup fails                                                                              | The S3/R2 endpoint, bucket, or keys are wrong, or the token lacks a needed permission.                                                                                  | **Settings → Backup → Test connection**, then **Back up now**. Retention being refused by a token without delete permission is expected ([Backup and restore](#backup-and-restore)).                                                               |
-| "The data key doesn't match"                                                              | `PANEL_DATA_DIR/secret` is missing or swapped.                                                                                                                          | Restore the old file, or choose "Delete old secret settings" and re-enter them ([Data key](#data-key)).                                                                                                                                            |
-| `panel init` exits with code 3                                                            | A step needs action in the terminal (Cloudflare login, moving DNS, restarting cloudflared, approving the plan).                                                         | Run the same line in the Termux app (not ssh without `-t`) and follow its messages.                                                                                                                                                                |
-| `panel doctor` says sshd does not start when the phone boots                              | The package's `down` file is still in `$PREFIX/var/service/sshd`, or sshd was started by hand instead of through runit. After a reboot you could not ssh in.            | Run `panel init --ssh-key <https-url\|file\|->` (an existing key is not added twice). If sshd runs by hand, init prints the `kill <pid>` and `sv up sshd` to run.                                                                                  |
-| `panel init` was interrupted (Ctrl-C, or the Cloudflare login timed out after 10 minutes) | The install did not reach its last step.                                                                                                                                | Run the `panel init` line it prints; it resumes where it stopped.                                                                                                                                                                                  |
-| `panel init` exits with code 1                                                            | Problems remain at the end; init prints the list with hints.                                                                                                            | Follow those hints, then run the same line again. If the new panel fails to start: [`panel rollback`](#rollback).                                                                                                                                  |
-| The panel does not start after an upgrade, the log mentions a failed snapshot             | The pre-migration snapshot failed, usually because storage is full.                                                                                                     | Free up space, or set `PANEL_SKIP_SNAPSHOT=1` in `~/panel/.env` for one start and then remove it. Or `panel rollback`.                                                                                                                             |
-| Upgrade refused: binary is older                                                          | The binary being run is older than the installed one.                                                                                                                   | To go back to an older version use `panel rollback`.                                                                                                                                                                                               |
+| Symptom                                                                                   | Cause                                                                                                                                                                                                                           | Fix                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The panel cannot be opened from outside (error 1033/502 from Cloudflare)                  | The `cloudflared` tunnel or the panel service is down, or the hostname is not in `~/.cloudflared/config.yml` yet.                                                                                                               | `sv status cloudflared panel` (must be `run:`). `panel doctor` checks the tunnel; run the install line again to complete the hostname and DNS. Guide: `panel docs cloudflare`.                                                                         |
+| `/panel` keeps asking for the Access login, or is refused                                 | The email is not allowed in the Access policy, or the Access session expired (24 hours by default).                                                                                                                             | Add the email to the Access policy. Open `https://panel.<domain>/panel` directly in the address bar. Check that Access paths are written without `/*` ([step 4](#install-on-your-phone)).                                                              |
+| The landing page `/` asks for the Access login                                            | The Access application's Path field was left empty, so the whole hostname is protected.                                                                                                                                         | Fill in a Path per hostname: `panel`, `dev`, `api/panel`, `api/dev`.                                                                                                                                                                                   |
+| Google sign-in fails (`redirect_uri_mismatch`)                                            | The redirect URI in the OAuth client does not exactly match `APP_BASE_URL`.                                                                                                                                                     | Add `<APP_BASE_URL>/api/auth/callback/google` to Authorized redirect URIs ([Google OAuth client](#google-oauth-client)). Scheme, domain, and port must match. Google does not accept LAN/Tailscale IPs.                                                |
+| Sign-in works but you only see "doesn't have access to this panel yet"                    | New accounts start as `user`.                                                                                                                                                                                                   | The super admin changes the role under **Administration → Users**, or add the email to `SUPER_ADMIN_EMAILS` then `sv restart panel`.                                                                                                                   |
+| The panel does not start, the log names an env variable                                   | A required variable is empty or invalid.                                                                                                                                                                                        | Run the install line again: init asks for what is empty. Compare with `panel env --full`.                                                                                                                                                              |
+| `panel serve` exits with code 1: another panel already answers on the port                | The panel run by runit is alive; a second panel refuses to start before touching any data.                                                                                                                                      | Use `sv restart panel`, not `panel serve`.                                                                                                                                                                                                             |
+| The **Sites → Setup** card is red                                                         | The supervisor row is red (runit not running, the old pm2 service still present, `flock`/`setsid` missing), or `apps.json` or the site folder is not right yet.                                                                 | Press **Fix** or **Fix all** where there is a button. Otherwise the row names the one command to run in Termux (`sv down pm2`, `pkg install util-linux`, or reboot so Termux:Boot starts runit). See [Sites under runit](#sites-under-runit-appsjson). |
+| A site change is refused with a message about the supervisor, pm2 or a `site-` service    | `unsupervised`: runit does not supervise that site. `pm2_present`: the old pm2 service is still running. `foreign_service`: a `site-<name>` service was not made by the panel. `tools_missing`: `flock` or `setsid` is missing. | Follow the one command in the message, then press **Check again** on the Setup card. Nothing was changed by the refused action.                                                                                                                        |
+| `pkg upgrade` skips `cloudflared`/`postgresql`                                            | Both are deliberately held because upgrading them kills the tunnel or makes the database unreadable.                                                                                                                            | Follow `panel docs packages` for a safe upgrade. Do not `pkg upgrade` to fix "installed incomplete" packages; use `dpkg --configure -a`.                                                                                                               |
+| The server dies when the screen is off or after the phone restarts                        | Android battery optimization, Termux:Boot never opened, wake-lock not active, or the phantom process killer.                                                                                                                    | Follow `panel docs android`: battery "Unrestricted" for Termux, Termux:Boot, Termux:API (Xiaomi/POCO: Autostart), open Termux:Boot once, allow wake-lock, disable the phantom process killer (Android 12+). After a reboot, unlock the phone once.     |
+| A red banner: Android can kill your server, new sites are refused                         | "Disable child process restrictions" is off in Developer options (`child_process_restrictions_required`).                                                                                                                       | Turn it on (the banner has the steps), then press **Check again**.                                                                                                                                                                                     |
+| Deploy cancelled: app not healthy                                                         | The app did not answer the health check within the time limit, or it kept restarting.                                                                                                                                           | The deploy has already been rolled back to `app.prev`. Check the log in **Change history**, check the health check path/status/time limit in the site details, then deploy again. See [Deploying binaries](#deploying-binaries).                       |
+| Deploy upload interrupted                                                                 | The network dropped or the page was reloaded.                                                                                                                                                                                   | **Resume upload** within 1 hour. Needs free space equal to the file size + 200 MB.                                                                                                                                                                     |
+| Backup fails                                                                              | The S3/R2 endpoint, bucket, or keys are wrong, or the token lacks a needed permission.                                                                                                                                          | **Settings → Backup → Test connection**, then **Back up now**. Retention being refused by a token without delete permission is expected ([Backup and restore](#backup-and-restore)).                                                                   |
+| "The data key doesn't match"                                                              | `PANEL_DATA_DIR/secret` is missing or swapped.                                                                                                                                                                                  | Restore the old file, or choose "Delete old secret settings" and re-enter them ([Data key](#data-key)).                                                                                                                                                |
+| `panel init` exits with code 3                                                            | A step needs action in the terminal (Cloudflare login, moving DNS, restarting cloudflared, approving the plan).                                                                                                                 | Run the same line in the Termux app (not ssh without `-t`) and follow its messages.                                                                                                                                                                    |
+| `panel doctor` says sshd does not start when the phone boots                              | The package's `down` file is still in `$PREFIX/var/service/sshd`, or sshd was started by hand instead of through runit. After a reboot you could not ssh in.                                                                    | Run `panel init --ssh-key <https-url\|file\|->` (an existing key is not added twice). If sshd runs by hand, init prints the `kill <pid>` and `sv up sshd` to run.                                                                                      |
+| `panel init` was interrupted (Ctrl-C, or the Cloudflare login timed out after 10 minutes) | The install did not reach its last step.                                                                                                                                                                                        | Run the `panel init` line it prints; it resumes where it stopped.                                                                                                                                                                                      |
+| `panel init` exits with code 1                                                            | Problems remain at the end; init prints the list with hints.                                                                                                                                                                    | Follow those hints, then run the same line again. If the new panel fails to start: [`panel rollback`](#rollback).                                                                                                                                      |
+| The panel does not start after an upgrade, the log mentions a failed snapshot             | The pre-migration snapshot failed, usually because storage is full.                                                                                                                                                             | Free up space, or set `PANEL_SKIP_SNAPSHOT=1` in `~/panel/.env` for one start and then remove it. Or `panel rollback`.                                                                                                                                 |
+| Upgrade refused: binary is older                                                          | The binary being run is older than the installed one.                                                                                                                                                                           | To go back to an older version use `panel rollback`.                                                                                                                                                                                                   |
 
 ### Rollback
 
@@ -331,11 +331,11 @@ The panel creates a snapshot `panel.db.<old version>.<time>` in `<PANEL_DATA_DIR
 
 ## Screens and roles
 
-| Role          | Home page  | Contents                                                                                                                             |
-| ------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `user`        | `/profile` | Own profile: active sessions, theme, delete account                                                                                  |
-| `admin`       | `/panel`   | Overview, Sites (create/adopt/deploy/delete), runit Services, pm2 Apps, Domains, Databases, Backups, Change history, Problem history |
-| `super_admin` | `/panel`   | Everything in `admin`, plus Administration at `/dev`: System health, Users, Audit, Logs, Settings                                    |
+| Role          | Home page  | Contents                                                                                                                         |
+| ------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `user`        | `/profile` | Own profile: active sessions, theme, delete account                                                                              |
+| `admin`       | `/panel`   | Overview, Sites (create/adopt/deploy/delete), runit Services, Apps, Domains, Databases, Backups, Change history, Problem history |
+| `super_admin` | `/panel`   | Everything in `admin`, plus Administration at `/dev`: System health, Users, Audit, Logs, Settings                                |
 
 Higher roles can open all pages of the roles below them. The super admin also lands on `/panel`; Administration is in the side menu (on a phone: the **More** menu in the bottom bar).
 
@@ -352,7 +352,7 @@ Higher roles can open all pages of the roles below them. The super admin also la
 
 ## Monitoring and notifications
 
-- One sampler reads the phone (battery, memory, storage, load), runit services, pm2 apps, domains, and backups every `monitor.sample_interval_sec` (default 60 seconds). **Overview** (`/panel`) shows problems first, or "All healthy". Idle CPU cost is about 1% on the test phone.
+- One sampler reads the phone (battery, memory, storage, load), runit services, site apps, domains, and backups every `monitor.sample_interval_sec` (default 60 seconds). **Overview** (`/panel`) shows problems first, or "All healthy". Idle CPU cost is about 1% on the test phone.
 - Metric history (24-hour and 7-day battery/memory charts) and the last 30 checks per domain are kept for 7 days (±3 MB); problem history (`/panel/problems`) for 30 days. Flash writes are about 70-100 MB per day at the default interval; a larger interval cuts that.
 - Battery level only counts as a problem when it is **low and not charging** (`monitor.battery_warn_percent`; below 15% is always severe); unplugging the charger by itself is not a problem. A hot battery is reported separately. A temperature that cannot be read is shown as "Not available", not 0 °C.
 - An app that crashes repeatedly is only detected after the panel has been running for a few minutes, because the count is kept in memory.
@@ -360,71 +360,22 @@ Higher roles can open all pages of the roles below them. The super admin also la
 - The panel **cannot report its own death**. When it comes back up, the panel reports if the phone has just rebooted or the previous panel stopped abnormally. To know when the phone is down, use an external monitor (e.g. a periodic HTTP check to `https://panel.<domain>/api/health`).
 - The log pages mask known secret values (site `.env` contents, tokens) before showing or downloading them. This masking is not perfect: do not write secrets to your app logs.
 
-## pm2 integration (`apps.json`)
+## Sites under runit (`apps.json`)
 
-The panel owns `~/sites/apps.json` (created automatically at start if missing). For pm2 to run sites created by the panel, `~/sites/ecosystem.config.js` must include the entries from `apps.json`. The **Sites → Setup** page checks this (loading the ecosystem with `node` like pm2 does) and shows one row per problem.
+Every site runs as its own runit service, `$SVDIR/site-<name>`, started and restarted by runit with no extra process manager. `~/sites/apps.json` is the list the services are generated from (mode 600, created at start if missing). Each entry has `name`, `cwd`, `script`, `args` and `env`; any other key makes the file invalid and the Setup row names the key (never a value).
 
-**Fix from the panel.** When the panel can fix it itself, the row has a **Fix** button, and the card has **Fix all (n)**. The panel first shows what it means in plain language (hand-written apps that stay, panel sites that are added), with **Show the file changes** for the diff, then **Apply**:
+**Sites → Setup** checks the sites folder, `apps.json`, the supervisor (runit is running, no old pm2 service, `flock` and `setsid` installed), the tunnel and the Android setting, and shows one row per problem. The **Fix** button on a row (or **Fix all (n)**) first shows what it will do, with **Show the file changes** for the diff, then **Apply**:
 
-- In `ecosystem.config.js` the panel only adds a block marked `panel-termux:apps v2` at the **end** of the file (and removes an old `...require("./apps.json")` if present). Hand-written apps are not changed or restarted. The `pm2-guard` keeper is only added when there are no hand-written apps. A `v1` block from 0.5.x still works (its code is the same, only the comments were Indonesian); Setup reports it as an older version and **Fix** replaces it.
-- In the pm2 service run script the panel only adds `--no-auto-exit` after `pm2-runtime`. This takes effect at the next pm2 start (phone or pm2 restarted). **Restart pm2 now** (optional, asks for a confirmation that names the running apps) checks that all apps are running again; if not, the panel offers **Restore the ecosystem file and restart pm2**. If the restart would stop apps not listed in `ecosystem.config.js`, the confirmation names them and asks you to type `pm2`.
-- Site folders that do not exist yet can be created from the same card. A broken `apps.json` is rebuilt from the panel's site list, and a missing `ecosystem.config.js` is created from the template [`deploy/pm2/ecosystem.config.js`](deploy/pm2/ecosystem.config.js). After a fix that takes effect at the next pm2 start, the card offers **Restart pm2 now**.
-- Before writing, the panel validates the result with `node`; if that fails, the old file stays in use ("Not applied"). pm2 is never restarted by the fix itself.
-- **Undo change** restores each changed file to its version before the fix (one undo per file). Copies are kept in `<PANEL_DATA_DIR>/fix-backups/`, the last 10 per file, only on the phone (not included in R2/S3 backups because the ecosystem can contain secret `env`).
-- Files that cannot be changed safely (not UTF-8, symlink, broken block marker, `apps.json` used in another way) are not touched. The row states the reason and opens **Manual steps (for technical users)**.
+- Create the sites folder and `apps.json`.
+- Rebuild a broken `apps.json`: from `apps.json.bak` when that file is readable (adopted sites stay), otherwise from the panel's site list.
+- **Undo change** restores each changed file to its version before the fix. Copies are kept in `<PANEL_DATA_DIR>/fix-backups/`, the last 10 per file, only on the phone (not included in backups, because they can hold env values).
 
-<details>
-<summary>Manual steps (for technical users)</summary>
+A refused change tells you why and what to do, in the toast, the job step, the deploy blocker and the Setup row: `unsupervised` (runit does not supervise that site: reboot so Termux:Boot starts it), `pm2_present` (stop the old pm2 service with `sv down pm2`; `panel docs pm2` explains the move), `foreign_service` (a `site-<name>` service the panel did not make: rename the site or remove that folder), `tools_missing` (`pkg install util-linux`).
 
-New phones use the template [`deploy/pm2/ecosystem.config.js`](deploy/pm2/ecosystem.config.js) (an exact copy of `files/sites/ecosystem.config.js` in [server-termux](https://github.com/makurosolusi/server-termux), its source), which ends with the following part (copied from the file): the `panelApps` block, the `pm2-guard` keeper, and `apps` with `...panelApps` as its last element. Setup still considers this snippet correct:
-
-```js
-// Panel Termux: sites created by the panel are listed in apps.json (managed by the panel, do not edit by hand).
-// Safe when apps.json is missing, empty or broken; entries whose binary does not exist yet are skipped,
-// because one missing script makes pm2-runtime stop every app.
-const panelApps = (() => {
-  try {
-    const fs = require("fs");
-    const path = require("path");
-    const list = require("./apps.json");
-    return Array.isArray(list)
-      ? list.filter(
-          (a) => a && typeof a.name === "string" && fs.existsSync(path.resolve(a.cwd || __dirname, a.script || "")),
-        )
-      : [];
-  } catch (e) {
-    console.error(`[ecosystem] apps.json skipped: ${e.message}`);
-    return [];
-  }
-})();
-
-// pm2-runtime exits when the ecosystem has no app at start, even with --no-auto-exit.
-// This keeper (sleep, ~1 MB) keeps it alive on a phone with no sites yet. Do not delete it.
-const guard = {
-  name: "pm2-guard",
-  script: `${PREFIX}/bin/sleep`,
-  args: "infinity",
-  interpreter: "none",
-  autorestart: true,
-};
-
-module.exports = {
-  apps: [
-    guard,
-    // site('blog'),
-    ...panelApps,
-  ],
-};
-```
-
-For hand-written files, the Manual steps section of the Setup card shows a ready-to-copy `panel-termux:apps v2` block to paste at the end of the file.
-
-</details>
-
-- The old `...require("./apps.json")` snippet from 0.2.x is flagged as an error in Setup. That snippet throws if `apps.json` is missing or broken, and one entry with a missing binary makes pm2-runtime stop **all** apps. **Fix** replaces it with the panel block.
-- **Do not remove `pm2-guard`.** pm2-runtime exits if the ecosystem has no apps at start, even with `--no-auto-exit`. The `pm2-guard` keeper app (`sleep infinity`, ±1 MB) keeps it alive on phones that have no sites yet. The panel hides it from the Apps list.
-- The `pm2` runit service should run `pm2-runtime --no-auto-exit` (see [`deploy/pm2/run`](deploy/pm2/run)). The panel never calls the `pm2` CLI while that service is down, so it does not start a second pm2 daemon; pages that need pm2 show "pm2 isn't running" with a **Start pm2** button (**Start postgres** for postgres). That button also removes the service's `down` file so the service starts again after the phone restarts.
-- Sites recorded in the panel but missing from pm2 are marked "Not running in pm2" with a **Start again** button. Adopted sites are loaded from `ecosystem.config.js`.
+- **Stop** survives a reboot: a stopped site stays stopped until you press Start.
+- Each site has one combined log, shown on the app log page and under `$PREFIX/var/log/sv/site-<name>`.
+- Sites recorded in the panel without a service are marked "No site service" with a **Start again** button; the panel sets the service up again from `apps.json`.
+- Env variables set in an adopted site's `apps.json` entry win over `.env` and are marked "Set in apps.json".
 
 ## Creating a site
 
@@ -450,12 +401,12 @@ bun build --compile --target=bun-linux-arm64 src/index.ts --outfile app         
 ```
 
 - Uploads are sent in 8 MB chunks (Cloudflare limits request bodies to 100 MB), up to 300 MB, and each chunk's SHA-256 is checked. An interrupted upload (network, page reload) can be continued with **Lanjutkan unggahan** (Resume upload) for 1 hour; after that it is discarded. Uploads need free space in the data dir equal to the file size + 200 MB.
-- The panel keeps the old binary as `app.prev` (on Termux this is a copy, so every deploy writes about the binary's size to flash, ±89 MB for a typical Bun app), swaps `app`, adjusts the runtime in `apps.json`, restarts the pm2 app, then waits until the app is **healthy**: the port answers according to the health check settings twice in a row **and** pm2 shows the same pid with no new restart, still true after 5 seconds. If it is not healthy within the time limit, the deploy is rolled back automatically.
+- The panel keeps the old binary as `app.prev` (on Termux this is a copy, so every deploy writes about the binary's size to flash, ±89 MB for a typical Bun app), swaps `app`, adjusts the runtime in `apps.json`, restarts the site service, then waits until the app is **healthy**: the port answers according to the health check settings twice in a row **and** the service shows the same pid with no new restart, still true after 5 seconds. If it is not healthy within the time limit, the deploy is rolled back automatically.
 - **Restore previous version** uses `app.prev`. What is not restored: environment variables (`.env`), database contents and structure, files in `data/`, and domains.
 
 ## Adopting existing sites
 
-pm2 apps that are already running but not yet managed by the panel appear under **Not managed yet** on the Sites page and can be adopted: the panel records them (name, hostname from the ingress, port, pm2 app name, runtime) without changing any files. Deploying to an adopted site swaps `~/sites/<name>/app` and restarts its pm2 app; `apps.json` is not touched. Deleting an adopted site only removes the ingress/DNS the panel added and its record.
+Apps listed in `apps.json` that are not yet managed by the panel appear under **Not managed yet** on the Sites page and can be adopted: the panel records them (name, hostname from the ingress, port, app name, runtime) without changing any files. Deploying to an adopted site swaps `~/sites/<name>/app` and restarts its service; `apps.json` is not touched. Deleting an adopted site only removes the ingress/DNS the panel added and its record.
 
 ## Backup and restore
 
@@ -508,8 +459,8 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
 
    ```sh
    export SVDIR=$PREFIX/var/service
-   sv down cloudflared panel pm2
-   touch $SVDIR/cloudflared/down $SVDIR/panel/down $SVDIR/pm2/down
+   sv down cloudflared panel
+   touch $SVDIR/cloudflared/down $SVDIR/panel/down
    ```
 
    If the old phone is lost or stolen, run the [stolen phone runbook](#lost-or-stolen-phone) first, then continue here with a **new data key** (step 10, the path without a key).
@@ -543,7 +494,7 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
    cat 030012-manifest.json            # note paths, appBaseUrl, tunnel, sites, postgresVersion
    ```
 
-5. **Site files and tunnel configuration**. This must be done **before** `panel init` (step 11). If these folders already exist, init uses them: the restored `ecosystem.config.js` is not overwritten and the old tunnel is reused. The target folders must not exist yet or be empty:
+5. **Site files and tunnel configuration**. This must be done **before** `panel init` (step 11). If these folders already exist, init uses them: the restored `apps.json` is not overwritten and the old tunnel is reused. The target folders must not exist yet or be empty:
 
    ```sh
    mkdir -p ~/sites && tar -xzf 030012-sites.tar.gz -C ~/sites          # paths.sitesDir from the manifest
@@ -596,11 +547,11 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
     cd && ./panel-termux init --hostname <address from appBaseUrl> --admin-email <your email>
     ```
 
-    Because `~/sites`, `~/.cloudflared`, and `panel.db` already exist, init picks **Repair** mode: no `pkg upgrade`; missing packages (termux-services, nodejs, postgresql, cloudflared, termux-api) are installed one by one after a check; `cloudflared` and `postgresql` are held from upgrades; PostgreSQL is set up empty with the role `postgres`; the restored `ecosystem.config.js` and `config.yml` are used as they are; then Termux:Boot is installed and the panel started. Answer the `.env` questions with the values from step 9. If init asks for the Cloudflare login, open its link and choose the domain. Want ssh from a laptop again: add `--ssh-key https://github.com/<account>.keys`.
+    Because `~/sites`, `~/.cloudflared`, and `panel.db` already exist, init picks **Repair** mode: no `pkg upgrade`; missing packages (termux-services, nodejs, postgresql, cloudflared, termux-api) are installed one by one after a check; `cloudflared` and `postgresql` are held from upgrades; PostgreSQL is set up empty with the role `postgres`; the restored `apps.json` and `config.yml` are used as they are; then Termux:Boot is installed and the panel started. Answer the `.env` questions with the values from step 9. If init asks for the Cloudflare login, open its link and choose the domain. Want ssh from a laptop again: add `--ssh-key https://github.com/<account>.keys`.
 
-    Follow the notes init prints at the end (battery permission, open Termux:Boot once), then reboot and unlock the phone once. Check with `SVDIR=$PREFIX/var/service sv status postgres cloudflared pm2 panel`: all must be `run:`. If interrupted midway, run the same command again.
+    Follow the notes init prints at the end (battery permission, open Termux:Boot once), then reboot and unlock the phone once. Check with `SVDIR=$PREFIX/var/service sv status postgres cloudflared panel`: all must be `run:`. If interrupted midway, run the same command again.
 
-    Hand-written apps in `ecosystem.config.js` (e.g. your own `apps` list) are still run by pm2-runtime, which reads that file; init does not change or restart them. If **Sites → Setup** asks for adjustments, press **Fix** there. pm2 apps will be **errored** until step 14 because site binaries are not backed up.
+    Sites come back from `~/sites/apps.json`, which is restored with the sites folder; init starts one runit service per entry. Sites stay **stopped** until step 14 because site binaries are not backed up.
 
 12. **Postgres roles and databases**. Compare `postgresVersion` in the manifest with `psql -V`: the new phone's major version must be ≥ the old major.
 
@@ -613,7 +564,7 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
 13. **Sign-in and key**: open `APP_BASE_URL`, sign in with Google.
     - If step 10 (c): Administration → System health → Data key → "Delete old secret settings", then Settings → re-enter the Cloudflare API token, new R2 keys with read/write/delete permission (not the read-only token from step 3), and the Telegram bot token. Then "Test connection".
     - Delete the read-only token from step 3 in the R2 dashboard.
-14. **Site binaries**: for every `sites[].needsBinary` in the manifest, open the site in the panel → Deploy → upload the binary from your build (CI/laptop). The deploy restarts its app, and pm2-runtime reads `~/sites/ecosystem.config.js`, so `pm2 save` is not needed.
+14. **Site binaries**: for every `sites[].needsBinary` in the manifest, open the site in the panel → Deploy → upload the binary from your build (CI/laptop). The deploy restarts its app; nothing else needs saving.
 15. **Final check**:
     - every site hostname answers;
     - Overview with no red problems;
@@ -660,7 +611,7 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
 - A single binary built with `bun build --compile`: an Elysia server (`/api/*`) and an embedded React SPA (`/*`).
 - SQLite (`panel.db`) in `PANEL_DATA_DIR`; Drizzle migrations are embedded and run automatically at boot. Before new migrations run on an existing database, the panel saves a snapshot of `panel.db` (see [Rollback](#rollback)).
 - Auth: Better Auth + Google OAuth.
-- System adapters (runit, pm2, cloudflared, postgres, device): `termux` mode is chosen automatically if `$PREFIX/bin/sv` exists, otherwise `fake` (a healthy, fully offline demo phone, for development and QA). The mode in use is logged at start.
+- System adapters (runit, cloudflared, postgres, device): `termux` mode is chosen automatically if `$PREFIX/bin/sv` exists, otherwise `fake` (a healthy, fully offline demo phone, for development and QA). The mode in use is logged at start.
 - One background sampler reads the phone, services, apps, and domains periodically; panel pages read its latest results (see [Monitoring and notifications](#monitoring-and-notifications)).
 - The panel only listens on `127.0.0.1`. Outside access goes through Cloudflare Tunnel.
 
@@ -672,7 +623,7 @@ cp .env.example .env   # fill in: APP_BASE_URL=http://localhost:3200, Google cli
 bun run dev            # hot reload, fake adapter mode (not Termux)
 ```
 
-Open `APP_BASE_URL` (the address printed after `open` in the start log, e.g. `http://localhost:3200`); opening it through another address (e.g. `127.0.0.1`) redirects there automatically. In fake mode, services/apps/domains are demo data from a healthy phone, and the panel does not contact the outside at all (S3, Telegram, Cloudflare DNS, and the internet check are answered by offline clients). Demo files (site folders, `ecosystem.config.js`, `config.yml`) live in `<PANEL_DATA_DIR>/fake-home` and persist across restarts.
+Open `APP_BASE_URL` (the address printed after `open` in the start log, e.g. `http://localhost:3200`); opening it through another address (e.g. `127.0.0.1`) redirects there automatically. In fake mode, services/apps/domains are demo data from a healthy phone, and the panel does not contact the outside at all (S3, Telegram, Cloudflare DNS, and the internet check are answered by offline clients). Demo files (site folders, `apps.json`, `config.yml`) live in `<PANEL_DATA_DIR>/fake-home` and persist across restarts.
 
 <details>
 <summary>Demo data for QA and screenshots</summary>
@@ -682,7 +633,7 @@ bun scripts/demo-seed.ts --data-dir /tmp/panel-demo --base-url http://demo.local
 SUPER_ADMIN_EMAILS=demo@contoh.test PANEL_DATA_DIR=/tmp/panel-demo APP_BASE_URL=http://demo.localhost:3421 PORT=3421 bun run dev
 ```
 
-The seed fills a **new** data dir with fictional data (sites, changes, deploys, backups, audit, 7 days of metrics, one domain with a problem, one adoptable app, one site that can be rolled back) and writes session cookies for `user`, `admin`, and `super_admin` to `demo-cookies.json` (mode 600) in that data dir. The seed refuses `./data` and `~/panel`, and only refills a data dir it created itself. `SUPER_ADMIN_EMAILS` must include `demo@contoh.test`, because boot demotes super admins that are not in env. `--integration <scenario>` picks the state of the Setup card: `ready` (default), `poco` (hand-written ecosystem without the panel block and a run script without `--no-auto-exit`), `old_spread` (0.2.x snippet), `exotic` (non-UTF-8 file), or `broken` (ecosystem cannot be loaded). Run each instance on its own host (`demo1.localhost`, `demo2.localhost`): browser cookies apply per host, not per port.
+The seed fills a **new** data dir with fictional data (sites, changes, deploys, backups, audit, 7 days of metrics, one domain with a problem, one adoptable app, one site that can be rolled back) and writes session cookies for `user`, `admin`, and `super_admin` to `demo-cookies.json` (mode 600) in that data dir. The seed refuses `./data` and `~/panel`, and only refills a data dir it created itself. `SUPER_ADMIN_EMAILS` must include `demo@contoh.test`, because boot demotes super admins that are not in env. `--integration <scenario>` picks the state of the Setup card: `ready` (default), `poco` (a phone with `cert.pem` and no Cloudflare token), `broken_apps` (`apps.json` cannot be read), or `no_sites_dir` (no sites folder yet). Run each instance on its own host (`demo1.localhost`, `demo2.localhost`): browser cookies apply per host, not per port.
 
 </details>
 

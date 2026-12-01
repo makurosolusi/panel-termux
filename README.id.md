@@ -2,7 +2,7 @@
 
 [English](README.md) · **Bahasa Indonesia**
 
-Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola layanan runit, aplikasi pm2, domain Cloudflare Tunnel, database Postgres, situs, deploy binary, dan cadangan. Akses lewat login Google, tanpa root dan tanpa Docker.
+Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola layanan runit, aplikasi situs, domain Cloudflare Tunnel, database Postgres, situs, deploy binary, dan cadangan. Akses lewat login Google, tanpa root dan tanpa Docker.
 
 > Antarmuka berbahasa Inggris secara bawaan; bahasa Indonesia tersedia di **Profil → Bahasa** (untuk CLI, `panel init` menanyakannya, atau isi `PANEL_LANG=id`). Lihat [Bahasa](#bahasa). Label di README ini memakai teks antarmuka bahasa Indonesia.
 
@@ -23,7 +23,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 
 ![Ringkasan di layar HP dalam mode gelap](README_ASSETS/02-ringkasan-hp.png)
 
-**Panel memperbaiki sendiri.** **Situs → Persiapan** memeriksa integrasi pm2 dan menampilkan satu baris per masalah. Tombol **Perbaiki** atau **Perbaiki semua** menjelaskan dulu perubahannya dalam bahasa awam, dengan diff di **Lihat perubahan pada file**. Salinan file lama disimpan, dan **Batalkan perubahan** mengembalikannya. Tidak perlu membuka `nano` di Termux. Rinciannya di [Integrasi pm2](#integrasi-pm2-appsjson).
+**Panel memperbaiki sendiri.** **Situs → Persiapan** memeriksa apakah panel bisa menjalankan situsmu (pengawas, `apps.json`, folder situs) dan menampilkan satu baris per masalah. Tombol **Perbaiki** atau **Perbaiki semua** menjelaskan dulu perubahannya dalam bahasa awam, dengan diff di **Lihat perubahan pada file**. Salinan file lama disimpan, dan **Batalkan perubahan** mengembalikannya. Bila hanya HP yang bisa memperbaikinya, barisnya menyebut satu perintah yang dijalankan di Termux. Rinciannya di [Situs di bawah runit](#situs-di-bawah-runit-appsjson).
 
 ![Kartu Persiapan dengan tombol Perbaiki](README_ASSETS/03-persiapan-perbaiki.png)
 ![Pratinjau perbaikan sebelum diterapkan](README_ASSETS/04-perbaiki-pratinjau.png)
@@ -32,7 +32,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 
 ![Halaman deploy situs](README_ASSETS/05-situs-deploy.png)
 
-**Wizard situs baru dengan DNS otomatis.** Isi nama, hostname, port, dan database opsional. Panel membuat folder, database, `.env`, entri pm2, ingress tunnel, dan CNAME DNS sekaligus, dan meng-undo langkah sebelumnya bila satu langkah gagal. Lihat [Membuat situs](#membuat-situs).
+**Wizard situs baru dengan DNS otomatis.** Isi nama, hostname, port, dan database opsional. Panel membuat folder, database, `.env`, layanan situs, ingress tunnel, dan CNAME DNS sekaligus, dan meng-undo langkah sebelumnya bila satu langkah gagal. Lihat [Membuat situs](#membuat-situs).
 
 ![Wizard buat situs](README_ASSETS/06-situs-baru.png)
 
@@ -67,7 +67,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 
 ## Masalah yang diselesaikan
 
-- **HP bekas jadi server tanpa root dan tanpa Docker.** Aplikasi Bun di-compile jadi satu binary dan dijalankan pm2 di Termux; domain publik lewat Cloudflare Tunnel, tanpa IP publik atau port forwarding.
+- **HP bekas jadi server tanpa root dan tanpa Docker.** Aplikasi Bun di-compile jadi satu binary dan dijalankan runit di Termux, masing-masing sebagai layanan sendiri; domain publik lewat Cloudflare Tunnel, tanpa IP publik atau port forwarding.
 - **Tidak perlu menghafal perintah Termux.** Pemasangan satu baris; sesudahnya layanan, situs, domain, dan database dikelola dari browser. Masalah setup diperbaiki dengan tombol **Perbaiki**, bukan dengan mengedit file.
 - **Deploy tidak membuat situs mati.** Binary lama disimpan, kesehatan aplikasi dicek, dan versi yang gagal dikembalikan otomatis.
 - **Data tidak hilang bila HP rusak atau dicuri.** Cadangan harian ke S3/R2 dengan runbook [Pulihkan ke HP baru](#pulihkan-ke-hp-baru).
@@ -90,7 +90,7 @@ Ringkasnya: siapkan aplikasi Android, buat Google OAuth client, jalankan satu ba
 
    Baris ini baru jalan setelah v0.5.1 dirilis (aset `panel` belum ada di rilis sebelumnya). Untuk versi tertentu, ganti `latest/download` dengan `download/<tag>`. Mau melihat rencananya dulu tanpa mengubah apa pun: `./panel-termux init --dry-run`.
 
-   `panel init` memasang binary ke `~/panel/panel`, lalu menyiapkan paket, runit, PostgreSQL, `~/panel/.env`, layanan panel, pm2, tunnel cloudflared, Termux:Boot, dan menyalakan panel. Sebelum mengubah apa pun, init mencetak rencananya dan meminta persetujuan. Aman dijalankan ulang: yang sudah ada tidak ditimpa. Yang ditanyakan (hanya yang masih kosong):
+   `panel init` memasang binary ke `~/panel/panel`, lalu menyiapkan paket, runit, PostgreSQL, `~/panel/.env`, layanan panel, folder situs, tunnel cloudflared, Termux:Boot, dan menyalakan panel. Sebelum mengubah apa pun, init mencetak rencananya dan meminta persetujuan. Aman dijalankan ulang: yang sudah ada tidak ditimpa. Yang ditanyakan (hanya yang masih kosong):
    - **Language / Bahasa** untuk CLI (ditanya sekali, disimpan sebagai `PANEL_LANG`);
    - **alamat panel**, mis. `panel.contoh.com` (menjadi `APP_BASE_URL`);
    - **email Google admin** (`SUPER_ADMIN_EMAILS`);
@@ -118,7 +118,7 @@ Ringkasnya: siapkan aplikasi Android, buat Google OAuth client, jalankan satu ba
    <summary>Mode init, yang dijaga init, dan cek diri</summary>
 
    Mode dipilih sendiri dari keadaan HP:
-   - **HP baru** (belum ada PostgreSQL, `~/.cloudflared`, `~/.pm2`, `~/sites`, atau `panel.db`): semua langkah.
+   - **HP baru** (belum ada PostgreSQL, `~/.cloudflared`, `~/sites`, atau `panel.db`): semua langkah.
    - **Upgrade** (binary ini lebih baru dari yang terpasang): hanya binary ditukar dan layanan panel di-restart.
    - **Perbaiki** (versi sama): hanya melengkapi yang belum ada. Paket, PostgreSQL, dan Termux:Boot butuh terminal.
 
@@ -126,9 +126,9 @@ Ringkasnya: siapkan aplikasi Android, buat Google OAuth client, jalankan satu ba
 
    Yang dijaga init:
    - `pkg upgrade` hanya di HP baru tanpa PostgreSQL. Bila data PostgreSQL ada, tidak pernah ada `pkg upgrade`, dan pemasangan paket yang akan mengganti `cloudflared`, `postgresql`, atau `nodejs` ditolak. `cloudflared` dan `postgresql` ditahan (hold) dari `pkg upgrade`, lihat `panel docs packages`.
-   - `ecosystem.config.js` tulisan tangan dan setup pm2 yang sudah ada tidak disentuh. Yang perlu disesuaikan dikerjakan lewat **Situs → Persiapan → Perbaiki**.
+   - HP yang masih menjalankan situsnya dengan pm2 tidak diubah: init berhenti sebelum menulis apa pun dan menunjuk ke `panel docs pm2`. Situs dan panel lamamu tetap berjalan.
    - Record DNS yang mengarah ke tunnel lain hanya dipindah setelah kamu menjawab ya di terminal.
-   - pm2 tidak pernah di-restart. Panel hanya di-restart saat upgrade; di mode lain panel yang sedang jalan dibiarkan.
+   - Situs tidak pernah di-restart oleh init. Panel hanya di-restart saat upgrade; di mode lain panel yang sedang jalan dibiarkan.
 
    Bila ada perubahan situs yang sedang berjalan (deploy, buat situs, dll.), restart panel saat upgrade menunggu perubahan itu selesai, **sampai 2 menit**. Selama itu panel tidak terjangkau. Perubahan yang belum selesai setelah 2 menit terputus dan tampil sebagai "Terputus" di Riwayat perubahan, dengan tombol **Pulihkan** untuk membereskannya.
 
@@ -184,7 +184,7 @@ Build lokal tidak punya tag rilis sehingga tidak bisa dicek dengan `SHA256SUMS`,
 
 ### Kebutuhan
 
-- **HP**: Android 64-bit (arm64). Termux dari F-Droid/GitHub, plus Termux:Boot dan Termux:API dari sumber yang sama. `panel init` memasang sisanya: `termux-services` (runit), `pm2` yang dijalankan runit dan membaca `~/sites/ecosystem.config.js` (lihat [Integrasi pm2](#integrasi-pm2-appsjson)), `cloudflared` sebagai service runit dengan `~/.cloudflared/config.yml`, PostgreSQL lokal (role `postgres`, atau set `PGUSER`), dan `curl`. `grun` hanya perlu untuk site dengan binary glibc. Repo [server-termux](https://github.com/makurosolusi/server-termux) juga bisa menyiapkan HP.
+- **HP**: Android 64-bit (arm64). Termux dari F-Droid/GitHub, plus Termux:Boot dan Termux:API dari sumber yang sama. `panel init` memasang sisanya: `termux-services` (runit), `util-linux` (`flock`, `setsid`) untuk layanan per situs (lihat [Situs di bawah runit](#situs-di-bawah-runit-appsjson)), `cloudflared` sebagai service runit dengan `~/.cloudflared/config.yml`, PostgreSQL lokal (role `postgres`, atau set `PGUSER`), dan `curl`. `grun` hanya perlu untuk site dengan binary glibc. Repo [server-termux](https://github.com/makurosolusi/server-termux) juga bisa menyiapkan HP.
 - **Domain di Cloudflare** (untuk tunnel, DNS, dan Access).
 - **Akun Google Cloud** untuk OAuth client.
 - **Development**: [Bun](https://bun.sh) (versi yang ada di `bun.lock`/`@types/bun`), macOS/Linux.
@@ -224,32 +224,32 @@ Semua pengaturan lain diisi di **Administrasi → Pengaturan** (`/dev/settings`)
 <details>
 <summary>Daftar lengkap pengaturan</summary>
 
-| Grup                | Key                            | Label di panel                  | Default                               | Keterangan                                                                                                                                                                             |
-| ------------------- | ------------------------------ | ------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cloudflare          | `cloudflare.api_token`         | Token API Cloudflare            | –                                     | Rahasia. Izin **Zone:Read** dan **DNS:Edit** (mencari zone dan membuat CNAME site ke tunnel). Tanpa token, langkah DNS dilewati dan record dibuat manual. Bisa diuji sebelum disimpan. |
-| Cloudflare          | `cloudflare.account_id`        | ID akun Cloudflare              | –                                     | 32 hex. Perlu untuk memverifikasi token milik akun (account-owned token).                                                                                                              |
-| Cadangan            | `backup.s3_endpoint`           | Endpoint S3                     | –                                     | Path-style, mis. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                         |
-| Cadangan            | `backup.s3_bucket`             | Nama bucket                     | –                                     | Bucket tujuan.                                                                                                                                                                         |
-| Cadangan            | `backup.s3_region`             | Region                          | `auto`                                | R2 memakai `auto`.                                                                                                                                                                     |
-| Cadangan            | `backup.s3_access_key_id`      | Access key ID                   | –                                     | Rahasia.                                                                                                                                                                               |
-| Cadangan            | `backup.s3_secret_access_key`  | Secret access key               | –                                     | Rahasia.                                                                                                                                                                               |
-| Cadangan            | `backup.prefix`                | Awalan folder                   | `panel-termux/`                       | Retensi hanya menghapus di bawah awalan ini. Harus diakhiri `/`. Pakai awalan berbeda bila satu bucket dipakai beberapa HP.                                                            |
-| Cadangan            | `backup.hour`                  | Jam cadangan harian             | `3`                                   | Jam lokal (0-23), atau `off` untuk manual saja.                                                                                                                                        |
-| Cadangan            | `backup.retention_days`        | Simpan cadangan (hari)          | `14`                                  | 1-365. Lihat [Retensi](#cadangan-dan-pemulihan).                                                                                                                                       |
-| Cadangan            | `backup.keep_min_runs`         | Cadangan berhasil minimal       | `3`                                   | 1-50. Jumlah run berhasil terbaru yang tidak pernah dihapus retensi.                                                                                                                   |
-| Cadangan            | `backup.max_item_mb`           | Batas per file (MB)             | `2048`                                | File cadangan yang lebih besar tidak diunggah dan ditandai di riwayat.                                                                                                                 |
-| Cadangan            | `backup.include_secrets`       | Ikut cadangkan kunci rahasia    | `off`                                 | `on` = kunci data, `.env` panel, dan kredensial tunnel ikut ke bucket. Siapa pun yang bisa membaca bucket bisa mengambil alih panel. Menyalakannya butuh sesi segar.                   |
-| Notifikasi Telegram | `alerts.enabled`               | Notifikasi Telegram             | `on`                                  | Matikan sementara tanpa menghapus token.                                                                                                                                               |
-| Notifikasi Telegram | `alerts.telegram_bot_token`    | Token bot Telegram              | –                                     | Rahasia. Dari @BotFather.                                                                                                                                                              |
-| Notifikasi Telegram | `alerts.telegram_chat_id`      | ID chat Telegram                | –                                     | ID angka atau `@kanal`. Tombol "Cari chat" mengisinya setelah kamu mengirim pesan ke bot.                                                                                              |
-| Notifikasi Telegram | `alerts.language`              | Bahasa Telegram                 | `en`                                  | `en` atau `id`. Otomatis `id` untuk panel yang sudah memasang Telegram sebelum 0.6.0.                                                                                                  |
-| Notifikasi Telegram | `alerts.min_severity`          | Kirim mulai dari                | `warning`                             | `warning` (semua masalah, peringatan dikirim senyap) atau `danger` (hanya yang gawat).                                                                                                 |
-| Situs               | `sites.dir`                    | Folder situs                    | `~/sites`                             | `apps.json` dan `ecosystem.config.js` ada di sini.                                                                                                                                     |
-| Situs               | `sites.port_range`             | Rentang port situs              | `3001-3999`                           | Port lokal untuk site baru.                                                                                                                                                            |
-| Pemantauan          | `monitor.sample_interval_sec`  | Interval pemantauan (detik)     | `60`                                  | 30-600. Lebih besar = lebih hemat baterai dan tulis flash.                                                                                                                             |
-| Pemantauan          | `monitor.battery_warn_percent` | Peringatan baterai di bawah (%) | `25`                                  | 16-100 atau `off`. Hanya saat HP tidak mengisi; di bawah 15% selalu gawat.                                                                                                             |
-| Keamanan            | `panel.protected_services`     | Layanan inti                    | `sshd,cloudflared,panel,pm2,postgres` | Hanya bisa dihentikan dengan mengetik namanya. `panel` dan `cloudflared` tidak pernah bisa dihentikan dari panel, walau dilepas dari daftar.                                           |
-| Keamanan            | `audit.retention_days`         | Simpan log audit (hari)         | `365`                                 | 90-3650. Entri lebih tua dihapus otomatis (saat boot dan tiap hari).                                                                                                                   |
+| Grup                | Key                            | Label di panel                  | Default                           | Keterangan                                                                                                                                                                             |
+| ------------------- | ------------------------------ | ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare          | `cloudflare.api_token`         | Token API Cloudflare            | –                                 | Rahasia. Izin **Zone:Read** dan **DNS:Edit** (mencari zone dan membuat CNAME site ke tunnel). Tanpa token, langkah DNS dilewati dan record dibuat manual. Bisa diuji sebelum disimpan. |
+| Cloudflare          | `cloudflare.account_id`        | ID akun Cloudflare              | –                                 | 32 hex. Perlu untuk memverifikasi token milik akun (account-owned token).                                                                                                              |
+| Cadangan            | `backup.s3_endpoint`           | Endpoint S3                     | –                                 | Path-style, mis. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                         |
+| Cadangan            | `backup.s3_bucket`             | Nama bucket                     | –                                 | Bucket tujuan.                                                                                                                                                                         |
+| Cadangan            | `backup.s3_region`             | Region                          | `auto`                            | R2 memakai `auto`.                                                                                                                                                                     |
+| Cadangan            | `backup.s3_access_key_id`      | Access key ID                   | –                                 | Rahasia.                                                                                                                                                                               |
+| Cadangan            | `backup.s3_secret_access_key`  | Secret access key               | –                                 | Rahasia.                                                                                                                                                                               |
+| Cadangan            | `backup.prefix`                | Awalan folder                   | `panel-termux/`                   | Retensi hanya menghapus di bawah awalan ini. Harus diakhiri `/`. Pakai awalan berbeda bila satu bucket dipakai beberapa HP.                                                            |
+| Cadangan            | `backup.hour`                  | Jam cadangan harian             | `3`                               | Jam lokal (0-23), atau `off` untuk manual saja.                                                                                                                                        |
+| Cadangan            | `backup.retention_days`        | Simpan cadangan (hari)          | `14`                              | 1-365. Lihat [Retensi](#cadangan-dan-pemulihan).                                                                                                                                       |
+| Cadangan            | `backup.keep_min_runs`         | Cadangan berhasil minimal       | `3`                               | 1-50. Jumlah run berhasil terbaru yang tidak pernah dihapus retensi.                                                                                                                   |
+| Cadangan            | `backup.max_item_mb`           | Batas per file (MB)             | `2048`                            | File cadangan yang lebih besar tidak diunggah dan ditandai di riwayat.                                                                                                                 |
+| Cadangan            | `backup.include_secrets`       | Ikut cadangkan kunci rahasia    | `off`                             | `on` = kunci data, `.env` panel, dan kredensial tunnel ikut ke bucket. Siapa pun yang bisa membaca bucket bisa mengambil alih panel. Menyalakannya butuh sesi segar.                   |
+| Notifikasi Telegram | `alerts.enabled`               | Notifikasi Telegram             | `on`                              | Matikan sementara tanpa menghapus token.                                                                                                                                               |
+| Notifikasi Telegram | `alerts.telegram_bot_token`    | Token bot Telegram              | –                                 | Rahasia. Dari @BotFather.                                                                                                                                                              |
+| Notifikasi Telegram | `alerts.telegram_chat_id`      | ID chat Telegram                | –                                 | ID angka atau `@kanal`. Tombol "Cari chat" mengisinya setelah kamu mengirim pesan ke bot.                                                                                              |
+| Notifikasi Telegram | `alerts.language`              | Bahasa Telegram                 | `en`                              | `en` atau `id`. Otomatis `id` untuk panel yang sudah memasang Telegram sebelum 0.6.0.                                                                                                  |
+| Notifikasi Telegram | `alerts.min_severity`          | Kirim mulai dari                | `warning`                         | `warning` (semua masalah, peringatan dikirim senyap) atau `danger` (hanya yang gawat).                                                                                                 |
+| Situs               | `sites.dir`                    | Folder situs                    | `~/sites`                         | `apps.json` dan folder situs ada di sini.                                                                                                                                              |
+| Situs               | `sites.port_range`             | Rentang port situs              | `3001-3999`                       | Port lokal untuk site baru.                                                                                                                                                            |
+| Pemantauan          | `monitor.sample_interval_sec`  | Interval pemantauan (detik)     | `60`                              | 30-600. Lebih besar = lebih hemat baterai dan tulis flash.                                                                                                                             |
+| Pemantauan          | `monitor.battery_warn_percent` | Peringatan baterai di bawah (%) | `25`                              | 16-100 atau `off`. Hanya saat HP tidak mengisi; di bawah 15% selalu gawat.                                                                                                             |
+| Keamanan            | `panel.protected_services`     | Layanan inti                    | `sshd,cloudflared,panel,postgres` | Hanya bisa dihentikan dengan mengetik namanya. `panel` dan `cloudflared` tidak pernah bisa dihentikan dari panel, walau dilepas dari daftar.                                           |
+| Keamanan            | `audit.retention_days`         | Simpan log audit (hari)         | `365`                             | 90-3650. Entri lebih tua dihapus otomatis (saat boot dan tiap hari).                                                                                                                   |
 
 </details>
 
@@ -264,7 +264,7 @@ Panel web, landing page, CLI, notifikasi Telegram, dan panduan offline berbahasa
 - **CLI**: `panel init` menanyakan **Language / Bahasa** sekali dan menyimpan `PANEL_LANG` di `~/panel/.env`. Semua perintah juga menerima `--lang en|id`, dan `PANEL_LANG=id` di environment berlaku untuk satu shell. Tanpa keduanya, CLI mengikuti `LC_ALL`/`LC_MESSAGES`/`LANG`, lalu bahasa Inggris. Upgrade dari 0.5.x dan ingin CLI tetap berbahasa Indonesia: isi `PANEL_LANG=id` di `~/panel/.env`.
 - **Notifikasi Telegram**: **Bahasa Telegram** di Pengaturan → Notifikasi Telegram. Panel yang sudah memasang Telegram sebelum 0.6.0 tetap berbahasa Indonesia setelah upgrade.
 
-Yang selalu berbahasa Inggris di bahasa apa pun: header CSV audit, file kunci data, dan komentar di blok ecosystem.
+Yang selalu berbahasa Inggris di bahasa apa pun: header CSV audit, file kunci data, dan komentar di file yang dibuat otomatis.
 
 Anchor halaman sekarang berbahasa Inggris (mis. `/panel/sites#setup`, `/dev#data-key`, `/dev/settings#backup`, `/#install`); anchor lama (`#persiapan`, `#kunci-data`, `#cadangan`, `#pasang`, …) tetap diarahkan ke tempat yang sama selama 0.6.x.
 
@@ -289,30 +289,30 @@ Semua perintah menerima `--lang en|id` ([Bahasa](#bahasa)). Kode keluar: 0 berha
 
 Langkah pertama untuk masalah apa pun: `cd ~/panel && ./panel doctor`. Setiap ❌/⚠️ diikuti langkah berikutnya (→). Lewat ssh, set dulu `export SVDIR=$PREFIX/var/service` sebelum memakai `sv`.
 
-| Gejala                                                                             | Penyebab                                                                                                                                                                     | Perbaikan                                                                                                                                                                                                                                         |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Panel tidak bisa dibuka dari luar (error 1033/502 dari Cloudflare)                 | Tunnel `cloudflared` atau layanan panel mati, atau hostname belum ada di `~/.cloudflared/config.yml`.                                                                        | `sv status cloudflared panel` (harus `run:`). `panel doctor` memeriksa tunnel; jalankan lagi baris pasang untuk melengkapi hostname dan DNS. Panduan: `panel docs cloudflare`.                                                                    |
-| `/panel` terus diminta login Access, atau ditolak                                  | Email belum diizinkan di policy Access, atau sesi Access habis (bawaan 24 jam).                                                                                              | Tambahkan email ke policy Access. Buka `https://panel.<domain>/panel` langsung di address bar. Cek path Access ditulis tanpa `/*` ([langkah 4](#instal-di-hp)).                                                                                   |
-| Landing page `/` meminta login Access                                              | Kolom Path aplikasi Access dikosongkan, sehingga seluruh hostname terlindungi.                                                                                               | Isi Path per hostname: `panel`, `dev`, `api/panel`, `api/dev`.                                                                                                                                                                                    |
-| Login Google gagal (`redirect_uri_mismatch`)                                       | Redirect URI di OAuth client tidak persis sama dengan `APP_BASE_URL`.                                                                                                        | Tambahkan `<APP_BASE_URL>/api/auth/callback/google` di Authorized redirect URIs ([Google OAuth client](#google-oauth-client)). Skema, domain, dan port harus sama. IP LAN/Tailscale tidak diterima Google.                                        |
-| Login berhasil tapi hanya melihat "belum punya akses"                              | Akun baru masuk sebagai `user`.                                                                                                                                              | Super admin mengubah peran di **Administrasi → Pengguna**, atau tambahkan email ke `SUPER_ADMIN_EMAILS` lalu `sv restart panel`.                                                                                                                  |
-| Panel tidak menyala, log menyebut variabel env                                     | Variabel wajib kosong atau tidak valid.                                                                                                                                      | Jalankan lagi baris pasang: init menanyakan yang kosong. Bandingkan dengan `panel env --full`.                                                                                                                                                    |
-| `panel serve` keluar kode 1: panel lain sudah menjawab di port                     | Panel yang dijalankan runit sedang hidup; panel kedua menolak start sebelum menyentuh data.                                                                                  | Pakai `sv restart panel`, bukan `panel serve`.                                                                                                                                                                                                    |
-| Kartu **Situs → Persiapan** merah                                                  | `ecosystem.config.js`, `apps.json`, run script pm2, atau folder situs belum sesuai (mis. snippet 0.2.x).                                                                     | Tekan **Perbaiki** atau **Perbaiki semua**. Bila file tidak bisa diubah dengan aman, baris itu membuka **Cara manual**. Lihat [Integrasi pm2](#integrasi-pm2-appsjson).                                                                           |
-| pm2 berhenti dan semua aplikasi ikut mati                                          | Run script pm2 tanpa `--no-auto-exit`, snippet `apps.json` 0.2.x (satu binary hilang menghentikan semua aplikasi), atau ecosystem tanpa aplikasi karena `pm2-guard` dihapus. | **Perbaiki** di Persiapan menambah `--no-auto-exit` dan blok panel; jangan hapus `pm2-guard`. Halaman yang butuh pm2 menawarkan **Jalankan pm2**.                                                                                                 |
-| `pkg upgrade` melewati `cloudflared`/`postgresql`                                  | Keduanya sengaja ditahan (hold) karena upgrade-nya mematikan tunnel atau membuat database tidak bisa dibuka.                                                                 | Ikuti `panel docs packages` untuk upgrade aman. Jangan `pkg upgrade` untuk memperbaiki paket "terpasang tidak lengkap"; pakai `dpkg --configure -a`.                                                                                              |
-| Server mati saat layar mati atau setelah HP dinyalakan ulang                       | Optimasi baterai Android, Termux:Boot belum pernah dibuka, wake-lock tidak aktif, atau pembatas proses anak.                                                                 | Ikuti `panel docs android`: baterai "Tanpa batasan" untuk Termux, Termux:Boot, Termux:API (Xiaomi/POCO: Autostart), buka Termux:Boot sekali, izinkan wake-lock, matikan pembatas proses anak (Android 12+). Setelah reboot, buka kunci HP sekali. |
-| Banner merah: Android bisa mematikan server, situs baru ditolak                    | "Disable child process restrictions" belum menyala di Opsi pengembang (`child_process_restrictions_required`).                                                               | Nyalakan (banner berisi langkahnya), lalu tekan **Periksa lagi**.                                                                                                                                                                                 |
-| Deploy dibatalkan: aplikasi tidak sehat                                            | Aplikasi tidak menjawab cek kesehatan dalam batas waktu, atau pm2 me-restart-nya.                                                                                            | Deploy sudah dikembalikan otomatis ke `app.prev`. Lihat log di **Riwayat perubahan**, cek path/status/batas waktu cek kesehatan di detail situs, lalu deploy ulang. Lihat [Deploy binary](#deploy-binary).                                        |
-| Unggahan deploy terputus                                                           | Jaringan putus atau halaman dimuat ulang.                                                                                                                                    | **Lanjutkan unggahan** dalam 1 jam. Butuh ruang kosong sebesar ukuran file + 200 MB.                                                                                                                                                              |
-| Cadangan gagal                                                                     | Endpoint, bucket, atau kunci S3/R2 salah, atau token tanpa izin yang dibutuhkan.                                                                                             | **Pengaturan → Cadangan → Uji koneksi**, lalu **Cadangkan sekarang**. Retensi ditolak oleh token tanpa izin hapus itu wajar ([Cadangan dan pemulihan](#cadangan-dan-pemulihan)).                                                                  |
-| "Kunci data tidak cocok"                                                           | `PANEL_DATA_DIR/secret` hilang atau tertukar.                                                                                                                                | Kembalikan file lama, atau pilih "Hapus pengaturan rahasia lama" lalu isi ulang ([Kunci data](#kunci-data)).                                                                                                                                      |
-| `panel init` keluar dengan kode 3                                                  | Ada langkah yang butuh tindakan di terminal (login Cloudflare, memindah DNS, restart cloudflared, persetujuan rencana).                                                      | Jalankan baris yang sama di aplikasi Termux (bukan ssh tanpa `-t`) dan ikuti pesannya.                                                                                                                                                            |
-| `panel doctor` bilang sshd tidak menyala saat HP hidup                             | File `down` bawaan paket masih ada di `$PREFIX/var/service/sshd`, atau sshd dinyalakan manual, bukan lewat runit. Setelah HP restart, ssh tidak bisa masuk.                  | Jalankan `panel init --ssh-key <url-https\|file\|->` (kunci yang sudah ada tidak ditambah dua kali). Bila sshd berjalan manual, init mencetak `kill <pid>` dan `sv up sshd` yang perlu dijalankan.                                                |
-| `panel init` terhenti (Ctrl-C, atau login Cloudflare habis waktu setelah 10 menit) | Instalasi belum sampai langkah terakhir.                                                                                                                                     | Jalankan baris `panel init` yang dicetak; init melanjutkan dari yang tertinggal.                                                                                                                                                                  |
-| `panel init` keluar dengan kode 1                                                  | Masih ada masalah di akhir; init mencetak daftar beserta petunjuknya.                                                                                                        | Ikuti petunjuk itu, lalu jalankan baris yang sama lagi. Bila panel baru gagal menyala: [`panel rollback`](#rollback).                                                                                                                             |
-| Panel tidak menyala setelah upgrade, log menyebut snapshot gagal                   | Snapshot pra-migrasi gagal, biasanya penyimpanan penuh.                                                                                                                      | Kosongkan ruang, atau `PANEL_SKIP_SNAPSHOT=1` di `~/panel/.env` untuk satu kali start lalu hapus lagi. Atau `panel rollback`.                                                                                                                     |
-| Upgrade ditolak: binary lebih lama                                                 | Binary yang dijalankan lebih tua dari yang terpasang.                                                                                                                        | Untuk kembali ke versi lama pakai `panel rollback`.                                                                                                                                                                                               |
+| Gejala                                                                             | Penyebab                                                                                                                                                                                                              | Perbaikan                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Panel tidak bisa dibuka dari luar (error 1033/502 dari Cloudflare)                 | Tunnel `cloudflared` atau layanan panel mati, atau hostname belum ada di `~/.cloudflared/config.yml`.                                                                                                                 | `sv status cloudflared panel` (harus `run:`). `panel doctor` memeriksa tunnel; jalankan lagi baris pasang untuk melengkapi hostname dan DNS. Panduan: `panel docs cloudflare`.                                                                                                         |
+| `/panel` terus diminta login Access, atau ditolak                                  | Email belum diizinkan di policy Access, atau sesi Access habis (bawaan 24 jam).                                                                                                                                       | Tambahkan email ke policy Access. Buka `https://panel.<domain>/panel` langsung di address bar. Cek path Access ditulis tanpa `/*` ([langkah 4](#instal-di-hp)).                                                                                                                        |
+| Landing page `/` meminta login Access                                              | Kolom Path aplikasi Access dikosongkan, sehingga seluruh hostname terlindungi.                                                                                                                                        | Isi Path per hostname: `panel`, `dev`, `api/panel`, `api/dev`.                                                                                                                                                                                                                         |
+| Login Google gagal (`redirect_uri_mismatch`)                                       | Redirect URI di OAuth client tidak persis sama dengan `APP_BASE_URL`.                                                                                                                                                 | Tambahkan `<APP_BASE_URL>/api/auth/callback/google` di Authorized redirect URIs ([Google OAuth client](#google-oauth-client)). Skema, domain, dan port harus sama. IP LAN/Tailscale tidak diterima Google.                                                                             |
+| Login berhasil tapi hanya melihat "belum punya akses"                              | Akun baru masuk sebagai `user`.                                                                                                                                                                                       | Super admin mengubah peran di **Administrasi → Pengguna**, atau tambahkan email ke `SUPER_ADMIN_EMAILS` lalu `sv restart panel`.                                                                                                                                                       |
+| Panel tidak menyala, log menyebut variabel env                                     | Variabel wajib kosong atau tidak valid.                                                                                                                                                                               | Jalankan lagi baris pasang: init menanyakan yang kosong. Bandingkan dengan `panel env --full`.                                                                                                                                                                                         |
+| `panel serve` keluar kode 1: panel lain sudah menjawab di port                     | Panel yang dijalankan runit sedang hidup; panel kedua menolak start sebelum menyentuh data.                                                                                                                           | Pakai `sv restart panel`, bukan `panel serve`.                                                                                                                                                                                                                                         |
+| Kartu **Situs → Persiapan** merah                                                  | Baris pengawas merah (runit tidak berjalan, layanan pm2 lama masih ada, `flock`/`setsid` belum terpasang), atau `apps.json` atau folder situs belum sesuai.                                                           | Tekan **Perbaiki** atau **Perbaiki semua** bila ada tombolnya. Selain itu barisnya menyebut satu perintah di Termux (`sv down pm2`, `pkg install util-linux`, atau nyalakan ulang HP agar Termux:Boot menyalakan runit). Lihat [Situs di bawah runit](#situs-di-bawah-runit-appsjson). |
+| Perubahan situs ditolak dengan pesan soal pengawas, pm2, atau layanan `site-`      | `unsupervised`: runit tidak mengawasi situs itu. `pm2_present`: layanan pm2 lama masih berjalan. `foreign_service`: layanan `site-<nama>` bukan buatan panel. `tools_missing`: `flock` atau `setsid` belum terpasang. | Jalankan satu perintah di pesan itu, lalu tekan **Periksa lagi** di kartu Persiapan. Aksi yang ditolak tidak mengubah apa pun.                                                                                                                                                         |
+| `pkg upgrade` melewati `cloudflared`/`postgresql`                                  | Keduanya sengaja ditahan (hold) karena upgrade-nya mematikan tunnel atau membuat database tidak bisa dibuka.                                                                                                          | Ikuti `panel docs packages` untuk upgrade aman. Jangan `pkg upgrade` untuk memperbaiki paket "terpasang tidak lengkap"; pakai `dpkg --configure -a`.                                                                                                                                   |
+| Server mati saat layar mati atau setelah HP dinyalakan ulang                       | Optimasi baterai Android, Termux:Boot belum pernah dibuka, wake-lock tidak aktif, atau pembatas proses anak.                                                                                                          | Ikuti `panel docs android`: baterai "Tanpa batasan" untuk Termux, Termux:Boot, Termux:API (Xiaomi/POCO: Autostart), buka Termux:Boot sekali, izinkan wake-lock, matikan pembatas proses anak (Android 12+). Setelah reboot, buka kunci HP sekali.                                      |
+| Banner merah: Android bisa mematikan server, situs baru ditolak                    | "Disable child process restrictions" belum menyala di Opsi pengembang (`child_process_restrictions_required`).                                                                                                        | Nyalakan (banner berisi langkahnya), lalu tekan **Periksa lagi**.                                                                                                                                                                                                                      |
+| Deploy dibatalkan: aplikasi tidak sehat                                            | Aplikasi tidak menjawab cek kesehatan dalam batas waktu, atau aplikasi terus restart.                                                                                                                                 | Deploy sudah dikembalikan otomatis ke `app.prev`. Lihat log di **Riwayat perubahan**, cek path/status/batas waktu cek kesehatan di detail situs, lalu deploy ulang. Lihat [Deploy binary](#deploy-binary).                                                                             |
+| Unggahan deploy terputus                                                           | Jaringan putus atau halaman dimuat ulang.                                                                                                                                                                             | **Lanjutkan unggahan** dalam 1 jam. Butuh ruang kosong sebesar ukuran file + 200 MB.                                                                                                                                                                                                   |
+| Cadangan gagal                                                                     | Endpoint, bucket, atau kunci S3/R2 salah, atau token tanpa izin yang dibutuhkan.                                                                                                                                      | **Pengaturan → Cadangan → Uji koneksi**, lalu **Cadangkan sekarang**. Retensi ditolak oleh token tanpa izin hapus itu wajar ([Cadangan dan pemulihan](#cadangan-dan-pemulihan)).                                                                                                       |
+| "Kunci data tidak cocok"                                                           | `PANEL_DATA_DIR/secret` hilang atau tertukar.                                                                                                                                                                         | Kembalikan file lama, atau pilih "Hapus pengaturan rahasia lama" lalu isi ulang ([Kunci data](#kunci-data)).                                                                                                                                                                           |
+| `panel init` keluar dengan kode 3                                                  | Ada langkah yang butuh tindakan di terminal (login Cloudflare, memindah DNS, restart cloudflared, persetujuan rencana).                                                                                               | Jalankan baris yang sama di aplikasi Termux (bukan ssh tanpa `-t`) dan ikuti pesannya.                                                                                                                                                                                                 |
+| `panel doctor` bilang sshd tidak menyala saat HP hidup                             | File `down` bawaan paket masih ada di `$PREFIX/var/service/sshd`, atau sshd dinyalakan manual, bukan lewat runit. Setelah HP restart, ssh tidak bisa masuk.                                                           | Jalankan `panel init --ssh-key <url-https\|file\|->` (kunci yang sudah ada tidak ditambah dua kali). Bila sshd berjalan manual, init mencetak `kill <pid>` dan `sv up sshd` yang perlu dijalankan.                                                                                     |
+| `panel init` terhenti (Ctrl-C, atau login Cloudflare habis waktu setelah 10 menit) | Instalasi belum sampai langkah terakhir.                                                                                                                                                                              | Jalankan baris `panel init` yang dicetak; init melanjutkan dari yang tertinggal.                                                                                                                                                                                                       |
+| `panel init` keluar dengan kode 1                                                  | Masih ada masalah di akhir; init mencetak daftar beserta petunjuknya.                                                                                                                                                 | Ikuti petunjuk itu, lalu jalankan baris yang sama lagi. Bila panel baru gagal menyala: [`panel rollback`](#rollback).                                                                                                                                                                  |
+| Panel tidak menyala setelah upgrade, log menyebut snapshot gagal                   | Snapshot pra-migrasi gagal, biasanya penyimpanan penuh.                                                                                                                                                               | Kosongkan ruang, atau `PANEL_SKIP_SNAPSHOT=1` di `~/panel/.env` untuk satu kali start lalu hapus lagi. Atau `panel rollback`.                                                                                                                                                          |
+| Upgrade ditolak: binary lebih lama                                                 | Binary yang dijalankan lebih tua dari yang terpasang.                                                                                                                                                                 | Untuk kembali ke versi lama pakai `panel rollback`.                                                                                                                                                                                                                                    |
 
 ### Rollback
 
@@ -329,11 +329,11 @@ Panel membuat snapshot `panel.db.<versi lama>.<waktu>` di `<PANEL_DATA_DIR>/snap
 
 ## Layar dan peran
 
-| Peran         | Halaman awal | Isi                                                                                                                                      |
-| ------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`        | `/profile`   | Profil sendiri: sesi aktif, tema, bahasa, hapus akun                                                                                     |
-| `admin`       | `/panel`     | Ringkasan, Situs (buat/adopsi/deploy/hapus), Layanan runit, Aplikasi pm2, Domain, Database, Cadangan, Riwayat perubahan, Riwayat masalah |
-| `super_admin` | `/panel`     | Semua isi `admin`, plus Administrasi di `/dev`: Kesehatan sistem, Pengguna, Audit, Log, Pengaturan                                       |
+| Peran         | Halaman awal | Isi                                                                                                                                  |
+| ------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `user`        | `/profile`   | Profil sendiri: sesi aktif, tema, bahasa, hapus akun                                                                                 |
+| `admin`       | `/panel`     | Ringkasan, Situs (buat/adopsi/deploy/hapus), Layanan runit, Aplikasi, Domain, Database, Cadangan, Riwayat perubahan, Riwayat masalah |
+| `super_admin` | `/panel`     | Semua isi `admin`, plus Administrasi di `/dev`: Kesehatan sistem, Pengguna, Audit, Log, Pengaturan                                   |
 
 Peran lebih tinggi bisa membuka semua halaman peran di bawahnya. Super admin juga mendarat di `/panel`; Administrasi ada di menu samping (di HP: menu **Lainnya** di bar bawah).
 
@@ -350,7 +350,7 @@ Peran lebih tinggi bisa membuka semua halaman peran di bawahnya. Super admin jug
 
 ## Pemantauan dan notifikasi
 
-- Satu sampler membaca HP (baterai, memori, penyimpanan, beban), layanan runit, aplikasi pm2, domain, dan cadangan setiap `monitor.sample_interval_sec` (default 60 detik). **Ringkasan** (`/panel`) menampilkan masalah lebih dulu, atau "Semua sehat". Biaya CPU saat diam sekitar 1% di HP uji.
+- Satu sampler membaca HP (baterai, memori, penyimpanan, beban), layanan runit, aplikasi situs, domain, dan cadangan setiap `monitor.sample_interval_sec` (default 60 detik). **Ringkasan** (`/panel`) menampilkan masalah lebih dulu, atau "Semua sehat". Biaya CPU saat diam sekitar 1% di HP uji.
 - Histori metrik (grafik baterai/memori 24 jam dan 7 hari) dan 30 cek terakhir per domain disimpan 7 hari (±3 MB); riwayat masalah (`/panel/problems`) 30 hari. Tulis ke flash sekitar 70-100 MB per hari dengan interval default; interval yang lebih besar memotongnya.
 - Level baterai hanya dianggap masalah saat **rendah dan tidak mengisi** (`monitor.battery_warn_percent`; di bawah 15% selalu gawat); mencabut charger sendiri bukan masalah. Baterai panas dilaporkan terpisah. Suhu yang tidak terbaca ditampilkan "tidak ada data", bukan 0 °C.
 - Aplikasi yang crash berulang baru terdeteksi setelah panel berjalan beberapa menit, karena hitungannya disimpan di memori.
@@ -358,71 +358,22 @@ Peran lebih tinggi bisa membuka semua halaman peran di bawahnya. Super admin jug
 - Panel **tidak bisa melaporkan dirinya sendiri mati**. Saat menyala lagi, panel melaporkan bila HP baru menyala ulang atau panel sebelumnya berhenti tidak wajar. Untuk tahu saat HP mati, pakai monitor luar (mis. cek HTTP berkala ke `https://panel.<domain>/api/health`).
 - Halaman log menyamarkan nilai rahasia yang dikenal (isi `.env` situs, token) sebelum ditampilkan atau diunduh. Penyamaran ini tidak sempurna: jangan menulis rahasia ke log aplikasimu.
 
-## Integrasi pm2 (`apps.json`)
+## Situs di bawah runit (`apps.json`)
 
-Panel memiliki `~/sites/apps.json` (dibuat otomatis saat start bila belum ada). Agar pm2 menjalankan situs buatan panel, `~/sites/ecosystem.config.js` harus memuat entri dari `apps.json`. Halaman **Situs → Persiapan** memeriksa ini (memuat ecosystem dengan `node` seperti pm2) dan menampilkan satu baris per masalah.
+Setiap situs berjalan sebagai layanan runit sendiri, `$SVDIR/site-<nama>`, dinyalakan dan di-restart runit tanpa pengelola proses tambahan. `~/sites/apps.json` adalah daftar tempat layanan dibuat (mode 600, dibuat saat start bila belum ada). Tiap entri punya `name`, `cwd`, `script`, `args`, dan `env`; kunci lain membuat file tidak valid dan baris Persiapan menyebut kuncinya (tidak pernah nilainya).
 
-**Perbaiki dari panel.** Bila panel bisa memperbaikinya sendiri, baris itu punya tombol **Perbaiki**, dan kartu punya **Perbaiki semua (n)**. Panel menampilkan dulu apa artinya dalam bahasa awam (aplikasi tulisan tangan yang tetap, situs panel yang ditambahkan), dengan **Lihat perubahan pada file** untuk diff-nya, lalu **Terapkan**:
+**Situs → Persiapan** memeriksa folder situs, `apps.json`, pengawas (runit berjalan, tanpa layanan pm2 lama, `flock` dan `setsid` terpasang), tunnel, dan pengaturan Android, lalu menampilkan satu baris per masalah. Tombol **Perbaiki** di baris (atau **Perbaiki semua (n)**) menunjukkan dulu yang akan dikerjakan, dengan **Lihat perubahan pada file** untuk diff, lalu **Terapkan**:
 
-- Di `ecosystem.config.js` panel hanya menambahkan blok bertanda `panel-termux:apps v2` di **akhir** file (dan menghapus `...require("./apps.json")` lama bila ada). Aplikasi tulisan tangan tidak diubah dan tidak di-restart. Penjaga `pm2-guard` hanya ditambahkan bila tidak ada aplikasi tulisan tangan. Blok `v1` dari 0.5.x tetap jalan (kodenya sama, hanya komentarnya yang dulu berbahasa Indonesia); Persiapan menandainya sebagai versi lama dan **Perbaiki** menggantinya. Komentar dan pesan log blok `v2` berbahasa Inggris.
-- Di run script layanan pm2 panel hanya menambahkan `--no-auto-exit` setelah `pm2-runtime`. Ini berlaku saat pm2 start berikutnya (HP atau pm2 dinyalakan ulang). **Mulai ulang pm2 sekarang** (opsional, meminta konfirmasi yang menyebut aplikasi yang berjalan) memeriksa semua aplikasi kembali berjalan; bila tidak, panel menawarkan **Kembalikan file ecosystem dan mulai ulang pm2**. Bila restart akan menghentikan aplikasi yang tidak tercantum di `ecosystem.config.js`, konfirmasi itu menyebut namanya dan meminta kamu mengetik `pm2`.
-- Folder situs yang belum ada bisa dibuat dari kartu yang sama. `apps.json` yang rusak disusun ulang dari daftar situs panel, dan `ecosystem.config.js` yang belum ada dibuat dari template [`deploy/pm2/ecosystem.config.js`](deploy/pm2/ecosystem.config.js). Setelah perbaikan yang berlaku saat pm2 start berikutnya, kartu menawarkan **Mulai ulang pm2 sekarang**.
-- Sebelum menulis, panel memvalidasi hasilnya dengan `node`; bila gagal, file lama tetap dipakai ("Tidak diterapkan"). pm2 tidak pernah di-restart oleh perbaikan itu sendiri.
-- **Batalkan perubahan** mengembalikan tiap file yang diubah ke versi sebelum perbaikan (satu undo per file). Salinan disimpan di `<PANEL_DATA_DIR>/fix-backups/`, 10 terakhir per file, hanya di HP (tidak ikut cadangan R2/S3 karena ecosystem bisa memuat `env` rahasia).
-- File yang tidak bisa diubah dengan aman (bukan UTF-8, symlink, penanda blok rusak, `apps.json` dipakai dengan cara lain) tidak disentuh. Baris itu menyebut alasannya dan membuka **Cara manual (untuk pengguna teknis)**.
+- Membuat folder situs dan `apps.json`.
+- Menyusun ulang `apps.json` yang rusak: dari `apps.json.bak` bila file itu terbaca (situs adopsi tetap ada), selain itu dari daftar situs panel.
+- **Batalkan perubahan** mengembalikan tiap file ke versi sebelum perbaikan. Salinan disimpan di `<PANEL_DATA_DIR>/fix-backups/`, 10 terakhir per file, hanya di HP (tidak ikut cadangan, karena bisa berisi nilai env).
 
-<details>
-<summary>Cara manual (untuk pengguna teknis)</summary>
+Perubahan yang ditolak menyebut sebabnya dan yang harus dilakukan, di toast, langkah job, penghalang deploy, dan baris Persiapan: `unsupervised` (runit tidak mengawasi situs itu: nyalakan ulang HP agar Termux:Boot menyalakannya), `pm2_present` (hentikan layanan pm2 lama dengan `sv down pm2`; `panel docs pm2` menjelaskan langkah pindahnya), `foreign_service` (layanan `site-<nama>` bukan buatan panel: ganti nama situs atau hapus foldernya), `tools_missing` (`pkg install util-linux`).
 
-HP baru memakai template [`deploy/pm2/ecosystem.config.js`](deploy/pm2/ecosystem.config.js) (salinan persis `files/sites/ecosystem.config.js` di [server-termux](https://github.com/makurosolusi/server-termux), sumbernya), yang diakhiri bagian berikut (disalin dari file itu): blok `panelApps`, penjaga `pm2-guard`, dan `apps` dengan `...panelApps` sebagai elemen terakhirnya. Snippet ini tetap dianggap benar oleh Persiapan. Komentar di kode ini berbahasa Inggris karena disalin persis dari template:
-
-```js
-// Panel Termux: sites created by the panel are listed in apps.json (managed by the panel, do not edit by hand).
-// Safe when apps.json is missing, empty or broken; entries whose binary does not exist yet are skipped,
-// because one missing script makes pm2-runtime stop every app.
-const panelApps = (() => {
-  try {
-    const fs = require("fs");
-    const path = require("path");
-    const list = require("./apps.json");
-    return Array.isArray(list)
-      ? list.filter(
-          (a) => a && typeof a.name === "string" && fs.existsSync(path.resolve(a.cwd || __dirname, a.script || "")),
-        )
-      : [];
-  } catch (e) {
-    console.error(`[ecosystem] apps.json skipped: ${e.message}`);
-    return [];
-  }
-})();
-
-// pm2-runtime exits when the ecosystem has no app at start, even with --no-auto-exit.
-// This keeper (sleep, ~1 MB) keeps it alive on a phone with no sites yet. Do not delete it.
-const guard = {
-  name: "pm2-guard",
-  script: `${PREFIX}/bin/sleep`,
-  args: "infinity",
-  interpreter: "none",
-  autorestart: true,
-};
-
-module.exports = {
-  apps: [
-    guard,
-    // site('blog'),
-    ...panelApps,
-  ],
-};
-```
-
-Untuk file tulisan tangan, bagian Cara manual di kartu Persiapan menampilkan blok `panel-termux:apps v2` siap salin untuk ditempel di akhir file.
-
-</details>
-
-- Snippet lama `...require("./apps.json")` dari versi 0.2.x ditandai error di Persiapan. Snippet itu melempar error bila `apps.json` hilang atau rusak, dan satu entri yang binary-nya hilang membuat pm2-runtime menghentikan **semua** aplikasi. **Perbaiki** menggantinya dengan blok panel.
-- **Jangan hapus `pm2-guard`.** pm2-runtime keluar bila ecosystem tidak punya aplikasi saat start, juga dengan `--no-auto-exit`. Aplikasi penjaga `pm2-guard` (`sleep infinity`, ±1 MB) menahannya hidup di HP yang belum punya situs. Panel menyembunyikannya dari daftar Aplikasi.
-- Service runit `pm2` sebaiknya menjalankan `pm2-runtime --no-auto-exit` (lihat [`deploy/pm2/run`](deploy/pm2/run)). Panel tidak pernah memanggil CLI `pm2` saat service itu mati, agar tidak menyalakan daemon pm2 kedua; halaman yang butuh pm2 menampilkan "pm2 tidak berjalan" dengan tombol **Jalankan pm2** (tombol **Jalankan postgres** untuk postgres). Tombol itu juga menghapus file `down` layanan sehingga layanan menyala lagi setelah HP dinyalakan ulang.
-- Situs yang tercatat di panel tetapi tidak ada di pm2 ditandai "Tidak berjalan di pm2" dengan tombol **Jalankan lagi**. Situs adopsi dimuat dari `ecosystem.config.js`.
+- **Hentikan** bertahan setelah reboot: situs yang dihentikan tetap berhenti sampai kamu menekan Mulai.
+- Setiap situs punya satu log gabungan, tampil di halaman log aplikasi dan di `$PREFIX/var/log/sv/site-<nama>`.
+- Situs yang tercatat di panel tanpa layanan ditandai "Belum punya layanan situs" dengan tombol **Jalankan lagi**; panel menyiapkan lagi layanannya dari `apps.json`.
+- Variabel env di entri `apps.json` situs adopsi menang atas `.env` dan ditandai "Diatur di apps.json".
 
 ## Membuat situs
 
@@ -448,12 +399,12 @@ bun build --compile --target=bun-linux-arm64 src/index.ts --outfile app         
 ```
 
 - Upload dikirim per potongan 8 MB (Cloudflare membatasi body request 100 MB), maksimal 300 MB, dan tiap potongan diperiksa SHA-256-nya. Upload yang terputus (jaringan, muat ulang halaman) bisa dilanjutkan dengan **Lanjutkan unggahan** selama 1 jam; setelah itu dibuang. Upload butuh ruang kosong di data dir sebesar ukuran file + 200 MB.
-- Panel menyimpan binary lama sebagai `app.prev` (di Termux berupa salinan, jadi tiap deploy menulis sekitar ukuran binary ke flash, ±89 MB untuk app Bun biasa), menukar `app`, menyesuaikan runtime di `apps.json`, me-restart app pm2, lalu menunggu sampai app **sehat**: port menjawab sesuai pengaturan cek kesehatan dua kali berturut-turut **dan** pm2 menunjukkan pid yang sama tanpa restart baru, masih benar setelah 5 detik. Bila tidak sehat dalam batas waktu, deploy dikembalikan otomatis.
+- Panel menyimpan binary lama sebagai `app.prev` (di Termux berupa salinan, jadi tiap deploy menulis sekitar ukuran binary ke flash, ±89 MB untuk app Bun biasa), menukar `app`, menyesuaikan runtime di `apps.json`, me-restart layanan situs, lalu menunggu sampai app **sehat**: port menjawab sesuai pengaturan cek kesehatan dua kali berturut-turut **dan** layanannya menunjukkan pid yang sama tanpa restart baru, masih benar setelah 5 detik. Bila tidak sehat dalam batas waktu, deploy dikembalikan otomatis.
 - **Kembalikan versi sebelumnya** memakai `app.prev`. Yang tidak ikut dikembalikan: variabel lingkungan (`.env`), isi dan struktur database, file di `data/`, dan domain.
 
 ## Adopsi situs lama
 
-Aplikasi pm2 yang sudah berjalan tetapi belum dikelola panel muncul di bagian **Belum dikelola** halaman Situs dan bisa diadopsi: panel mencatatnya (nama, hostname dari ingress, port, nama app pm2, runtime) tanpa mengubah file. Deploy ke situs adopsi menukar `~/sites/<nama>/app` dan me-restart app pm2-nya; `apps.json` tidak disentuh. Menghapus situs adopsi hanya menghapus ingress/DNS yang ditambahkan panel dan catatannya.
+Aplikasi di `apps.json` yang belum dikelola panel muncul di bagian **Belum dikelola** halaman Situs dan bisa diadopsi: panel mencatatnya (nama, hostname dari ingress, port, nama aplikasi, runtime) tanpa mengubah file. Deploy ke situs adopsi menukar `~/sites/<nama>/app` dan me-restart layanannya; `apps.json` tidak disentuh. Menghapus situs adopsi hanya menghapus ingress/DNS yang ditambahkan panel dan catatannya.
 
 ## Cadangan dan pemulihan
 
@@ -504,8 +455,8 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
 
    ```sh
    export SVDIR=$PREFIX/var/service
-   sv down cloudflared panel pm2
-   touch $SVDIR/cloudflared/down $SVDIR/panel/down $SVDIR/pm2/down
+   sv down cloudflared panel
+   touch $SVDIR/cloudflared/down $SVDIR/panel/down
    ```
 
    Bila HP lama hilang atau dicuri, jalankan [runbook HP dicuri](#hp-hilang-atau-dicuri) lebih dulu, lalu lanjut di sini dengan **kunci data baru** (langkah 10, jalan tanpa kunci).
@@ -539,7 +490,7 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
    cat 030012-manifest.json            # catat paths, appBaseUrl, tunnel, sites, postgresVersion
    ```
 
-5. **File situs dan konfigurasi tunnel**. Ini harus dilakukan **sebelum** `panel init` (langkah 11). Bila folder ini sudah ada, init memakainya: `ecosystem.config.js` yang dipulihkan tidak ditimpa dan tunnel lama dipakai lagi. Folder tujuan harus belum ada atau kosong:
+5. **File situs dan konfigurasi tunnel**. Ini harus dilakukan **sebelum** `panel init` (langkah 11). Bila folder ini sudah ada, init memakainya: `apps.json` yang dipulihkan tidak ditimpa dan tunnel lama dipakai lagi. Folder tujuan harus belum ada atau kosong:
 
    ```sh
    mkdir -p ~/sites && tar -xzf 030012-sites.tar.gz -C ~/sites          # paths.sitesDir dari manifest
@@ -592,11 +543,11 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
     cd && ./panel-termux init --hostname <alamat dari appBaseUrl> --admin-email <email kamu>
     ```
 
-    Karena `~/sites`, `~/.cloudflared`, dan `panel.db` sudah ada, init memilih mode **Perbaiki**: tidak ada `pkg upgrade`; paket yang kurang (termux-services, nodejs, postgresql, cloudflared, termux-api) dipasang satu per satu setelah dicek; `cloudflared` dan `postgresql` ditahan (hold) dari upgrade; PostgreSQL disiapkan kosong dengan role `postgres`; `ecosystem.config.js` dan `config.yml` yang dipulihkan dipakai apa adanya; lalu Termux:Boot dipasang dan panel dinyalakan. Jawab pertanyaan `.env` dengan nilai dari langkah 9. Bila init meminta login Cloudflare, buka tautannya dan pilih domain. Mau ssh lagi dari laptop: tambahkan `--ssh-key https://github.com/<akun>.keys`.
+    Karena `~/sites`, `~/.cloudflared`, dan `panel.db` sudah ada, init memilih mode **Perbaiki**: tidak ada `pkg upgrade`; paket yang kurang (termux-services, nodejs, postgresql, cloudflared, termux-api) dipasang satu per satu setelah dicek; `cloudflared` dan `postgresql` ditahan (hold) dari upgrade; PostgreSQL disiapkan kosong dengan role `postgres`; `apps.json` dan `config.yml` yang dipulihkan dipakai apa adanya; lalu Termux:Boot dipasang dan panel dinyalakan. Jawab pertanyaan `.env` dengan nilai dari langkah 9. Bila init meminta login Cloudflare, buka tautannya dan pilih domain. Mau ssh lagi dari laptop: tambahkan `--ssh-key https://github.com/<akun>.keys`.
 
-    Ikuti catatan yang dicetak init di akhir (izin baterai, buka Termux:Boot sekali), lalu reboot dan buka kunci HP sekali. Cek dengan `SVDIR=$PREFIX/var/service sv status postgres cloudflared pm2 panel`: semua harus `run:`. Bila terputus di tengah, jalankan perintah yang sama lagi.
+    Ikuti catatan yang dicetak init di akhir (izin baterai, buka Termux:Boot sekali), lalu reboot dan buka kunci HP sekali. Cek dengan `SVDIR=$PREFIX/var/service sv status postgres cloudflared panel`: semua harus `run:`. Bila terputus di tengah, jalankan perintah yang sama lagi.
 
-    Aplikasi tulisan tangan di `ecosystem.config.js` (mis. daftar `apps` buatan sendiri) tetap dijalankan pm2-runtime yang membaca file itu; init tidak mengubah atau me-restart-nya. Bila **Situs → Persiapan** meminta penyesuaian, tekan **Perbaiki** di sana. Aplikasi pm2 akan **errored** sampai langkah 14 karena binary situs tidak dicadangkan.
+    Situs kembali dari `~/sites/apps.json`, yang dipulihkan bersama folder situs; init menyalakan satu layanan runit per entri. Situs tetap **berhenti** sampai langkah 14 karena binary situs tidak dicadangkan.
 
 12. **Role dan database Postgres**. Cocokkan `postgresVersion` di manifest dengan `psql -V`: major HP baru harus ≥ major lama.
 
@@ -609,7 +560,7 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
 13. **Login dan kunci**: buka `APP_BASE_URL`, login Google.
     - Bila langkah 10 (c): Administrasi → Kesehatan sistem → Kunci data → "Hapus pengaturan rahasia lama", lalu Pengaturan → isi ulang token API Cloudflare, kunci R2 baru dengan izin baca/tulis/hapus (bukan token baca-saja dari langkah 3), dan token bot Telegram. Lalu "Uji koneksi".
     - Hapus token baca-saja langkah 3 di dashboard R2.
-14. **Binary situs**: untuk setiap `sites[].needsBinary` di manifest, buka situs di panel → Deploy → unggah binary dari build-mu (CI/laptop). Deploy me-restart aplikasinya, dan pm2-runtime membaca `~/sites/ecosystem.config.js` sehingga `pm2 save` tidak perlu.
+14. **Binary situs**: untuk setiap `sites[].needsBinary` di manifest, buka situs di panel → Deploy → unggah binary dari build-mu (CI/laptop). Deploy me-restart aplikasinya; tidak ada yang perlu disimpan lagi.
 15. **Cek akhir**:
     - setiap hostname situs menjawab;
     - Ringkasan tanpa masalah merah;
@@ -656,7 +607,7 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
 - Satu binary hasil `bun build --compile`: server Elysia (`/api/*`) dan SPA React yang di-embed (`/*`).
 - SQLite (`panel.db`) di `PANEL_DATA_DIR`; migrasi Drizzle ikut di-embed dan jalan otomatis saat boot. Sebelum migrasi baru dijalankan pada database yang sudah ada, panel menyimpan snapshot `panel.db` (lihat [Rollback](#rollback)).
 - Auth: Better Auth + Google OAuth.
-- Adapter sistem (runit, pm2, cloudflared, postgres, perangkat): mode `termux` dipilih otomatis bila `$PREFIX/bin/sv` ada, selain itu `fake` (HP demo yang sehat dan sepenuhnya offline, untuk development dan QA). Mode yang dipakai tercatat di log saat start.
+- Adapter sistem (runit, cloudflared, postgres, perangkat): mode `termux` dipilih otomatis bila `$PREFIX/bin/sv` ada, selain itu `fake` (HP demo yang sehat dan sepenuhnya offline, untuk development dan QA). Mode yang dipakai tercatat di log saat start.
 - Satu sampler di latar belakang membaca HP, layanan, aplikasi, dan domain secara berkala; halaman panel membaca hasil terakhirnya (lihat [Pemantauan dan notifikasi](#pemantauan-dan-notifikasi)).
 - Panel hanya listen di `127.0.0.1`. Akses dari luar lewat Cloudflare Tunnel.
 
@@ -668,7 +619,7 @@ cp .env.example .env   # isi: APP_BASE_URL=http://localhost:3200, client Google,
 bun run dev            # hot reload, adapter mode fake (bukan Termux)
 ```
 
-Buka `APP_BASE_URL` (alamat yang dicetak setelah `open` di log start, mis. `http://localhost:3200`); membuka lewat alamat lain (mis. `127.0.0.1`) otomatis diarahkan ke sana. Di mode fake, layanan/aplikasi/domain adalah data demo dari HP yang sehat, dan panel tidak menghubungi luar sama sekali (S3, Telegram, DNS Cloudflare, dan cek internet dijawab klien offline). File demo (folder situs, `ecosystem.config.js`, `config.yml`) ada di `<PANEL_DATA_DIR>/fake-home` dan bertahan antar-restart.
+Buka `APP_BASE_URL` (alamat yang dicetak setelah `open` di log start, mis. `http://localhost:3200`); membuka lewat alamat lain (mis. `127.0.0.1`) otomatis diarahkan ke sana. Di mode fake, layanan/aplikasi/domain adalah data demo dari HP yang sehat, dan panel tidak menghubungi luar sama sekali (S3, Telegram, DNS Cloudflare, dan cek internet dijawab klien offline). File demo (folder situs, `apps.json`, `config.yml`) ada di `<PANEL_DATA_DIR>/fake-home` dan bertahan antar-restart.
 
 <details>
 <summary>Data demo untuk QA dan screenshot</summary>
@@ -678,7 +629,7 @@ bun scripts/demo-seed.ts --data-dir /tmp/panel-demo --base-url http://demo.local
 SUPER_ADMIN_EMAILS=demo@contoh.test PANEL_DATA_DIR=/tmp/panel-demo APP_BASE_URL=http://demo.localhost:3421 PORT=3421 bun run dev
 ```
 
-Seed mengisi data dir **baru** dengan data fiktif (situs, perubahan, deploy, cadangan, audit, 7 hari metrik, satu domain bermasalah, satu aplikasi yang bisa diadopsi, satu situs yang bisa dikembalikan) dan menulis cookie sesi untuk `user`, `admin`, dan `super_admin` ke `demo-cookies.json` (mode 600) di data dir itu. Seed menolak `./data` dan `~/panel`, dan hanya mau mengisi ulang data dir yang dulu dibuatnya. `SUPER_ADMIN_EMAILS` harus memuat `demo@contoh.test`, karena boot menurunkan super admin yang tidak ada di env. `--integration <skenario>` memilih keadaan kartu Persiapan: `ready` (default), `poco` (ecosystem tulisan tangan tanpa blok panel dan run script tanpa `--no-auto-exit`), `old_spread` (snippet 0.2.x), `exotic` (file bukan UTF-8), atau `broken` (ecosystem tidak bisa dimuat). Jalankan tiap instance di host sendiri (`demo1.localhost`, `demo2.localhost`): cookie browser berlaku per host, bukan per port.
+Seed mengisi data dir **baru** dengan data fiktif (situs, perubahan, deploy, cadangan, audit, 7 hari metrik, satu domain bermasalah, satu aplikasi yang bisa diadopsi, satu situs yang bisa dikembalikan) dan menulis cookie sesi untuk `user`, `admin`, dan `super_admin` ke `demo-cookies.json` (mode 600) di data dir itu. Seed menolak `./data` dan `~/panel`, dan hanya mau mengisi ulang data dir yang dulu dibuatnya. `SUPER_ADMIN_EMAILS` harus memuat `demo@contoh.test`, karena boot menurunkan super admin yang tidak ada di env. `--integration <skenario>` memilih keadaan kartu Persiapan: `ready` (default), `poco` (HP dengan `cert.pem` tanpa token Cloudflare), `broken_apps` (`apps.json` tidak bisa dibaca), atau `no_sites_dir` (folder situs belum ada). Jalankan tiap instance di host sendiri (`demo1.localhost`, `demo2.localhost`): cookie browser berlaku per host, bukan per port.
 
 </details>
 

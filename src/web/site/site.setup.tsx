@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CircleCheckIcon, InfoIcon, RefreshCwIcon, WrenchIcon } from "lucide-react";
+import { CircleCheckIcon, RefreshCwIcon, WrenchIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import type { FixKey } from "@/shared/fix.types";
 import type { Integration } from "@/shared/site.types";
@@ -12,8 +12,7 @@ import { apiErrorMessage, apiFetch } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
 import { SetupActions } from "./setup.actions";
 import { SetupChecklist } from "./setup.checklist";
-import { SetupManual } from "./setup.manual";
-import { applicableFixes, checkText, pm2Pending, remainingProblems, setupNeeded } from "./site.adopt";
+import { applicableFixes, remainingProblems, setupNeeded } from "./site.adopt";
 import { SITE_ERROR_CODES } from "./site.api";
 import { LegacyAnchor } from "./site.legacy-anchor";
 
@@ -24,32 +23,17 @@ const t = tSite.setup;
 /** Anchor of the card (onboarding links to /panel/sites#setup; the old #persiapan is a LegacyAnchor). */
 const SETUP_ANCHOR = "setup";
 
-/** One line once pm2 is ready, plus "Check again", the pending pm2 note and the undo/restart details. */
-function ReadyLine({
-  integration,
-  verify,
-  actions,
-}: {
-  integration: Integration;
-  verify: ReactNode;
-  actions: ReactNode;
-}) {
-  const pending = integration.checks?.find((c) => c.key === "pm2_auto_exit");
+/** One line once the panel is ready, plus "Check again" and the undo details. */
+function ReadyLine({ verify, actions }: { verify: ReactNode; actions: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="flex items-center gap-2">
           <CircleCheckIcon className="size-4 text-success" aria-hidden />
-          {t.readyLine(integration.appNames?.length ?? 0)}
+          {t.readyLine}
         </p>
         {verify}
       </div>
-      {pending && pm2Pending(integration) && (
-        <p className="flex items-center gap-2">
-          <InfoIcon className="size-4 text-info" aria-hidden />
-          {checkText(pending)}
-        </p>
-      )}
       {actions}
     </div>
   );
@@ -57,7 +41,7 @@ function ReadyLine({
 
 /**
  * Setup card (PLAN/03 §5.1, PLAN/06 §4): checklist with Fix per problem and "Fix all (n)", the preview
- * dialog, "Manual steps" folded, undo + checked pm2 restart. Collapses to one line once pm2 is ready without warnings.
+ * dialog and undo. Collapses to one line once the panel is ready without warnings.
  * `adoptable` = unmanaged domains that can be adopted now; `onVerified` reloads the integration after any action.
  * The <section> stays mounted in both shapes, so it is where focus lands once an action removed its own button.
  */
@@ -73,7 +57,6 @@ export function SiteSetup({
   const [verifying, setVerifying] = useState(false);
   const [checked, setChecked] = useState<Integration | null>(null); // answer of the last "Check again"
   const [fixing, setFixing] = useState<FixKey[] | null>(null);
-  const [restartWanted, setRestartWanted] = useState(false); // a fix applied here waits for a pm2 restart
   const card = useRef<HTMLElement>(null);
   const focusCard = () => card.current;
   const all = applicableFixes(integration);
@@ -105,15 +88,7 @@ export function SiteSetup({
       {verifying ? t.checking : t.recheck}
     </Button>
   );
-  const actions = (
-    <SetupActions
-      integration={integration}
-      onChange={onVerified}
-      focusCard={focusCard}
-      restartWanted={restartWanted}
-      onRestarted={() => setRestartWanted(false)}
-    />
-  );
+  const actions = <SetupActions integration={integration} onChange={onVerified} focusCard={focusCard} />;
   const resultLine = (
     <p aria-live="polite" className="text-sm font-medium empty:hidden">
       {checked ? (remainingProblems(newest) && !ready ? t.stillFailing(remainingProblems(newest)) : t.allOk) : ""}
@@ -135,7 +110,7 @@ export function SiteSetup({
       <LegacyAnchor of="setup" scrollMargin="scroll-mt-20" />
       {ready ? (
         <>
-          <ReadyLine integration={integration} verify={verifyButton} actions={actions} />
+          <ReadyLine verify={verifyButton} actions={actions} />
           {resultLine}
         </>
       ) : (
@@ -171,7 +146,6 @@ export function SiteSetup({
               card.current?.focus();
             }}
           />
-          <SetupManual integration={integration} />
           {actions}
           {adoptable > 0 && (
             <div className="flex flex-col gap-1 border-t pt-3 text-sm">
@@ -186,15 +160,7 @@ export function SiteSetup({
       )}
       {fixing && (
         <Suspense fallback={null}>
-          <FixDialog
-            keys={fixing}
-            onClose={() => setFixing(null)}
-            onDone={(r) => {
-              if (r) setRestartWanted(true);
-              onVerified();
-            }}
-            focusAfter={focusCard}
-          />
+          <FixDialog keys={fixing} onClose={() => setFixing(null)} onDone={onVerified} focusAfter={focusCard} />
         </Suspense>
       )}
     </section>

@@ -2,6 +2,7 @@ import type { DeployKind } from "@/shared/deploy.types";
 import { msg } from "@/shared/i18n";
 import type { SiteRuntime } from "@/shared/site.types";
 import { tAndroid } from "./en.android";
+import { tSiteSetup } from "./en.site.setup";
 
 /** Why chunk 0 is not a runnable binary (`invalid_binary.reason`). */
 type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "truncated";
@@ -10,7 +11,7 @@ type InvalidReason = "not_elf" | "not_64le" | "not_aarch64" | "interp" | "trunca
 export const tDeploy = msg("deploy", {
   title: "Deploy",
   adoptedNote:
-    "This site was adopted: its pm2 entry is written by hand in ecosystem.config.js. The panel only replaces the binary and restarts the app; the runtime (native/grun) isn't changed.",
+    "This site was adopted: its apps.json entry is written by hand. The panel only replaces the binary and restarts the app; the runtime (native/grun) isn't changed.",
   live: {
     title: "Running version",
     none: "No binary yet. Upload the first binary to run this site.",
@@ -78,7 +79,7 @@ export const tDeploy = msg("deploy", {
     truncated: "This binary is truncated. Build it again, then upload it again.",
   } satisfies Record<InvalidReason, string>,
   runtimeMismatch: (got: string, expected: string) =>
-    `This binary is for ${got}, but pm2 runs this site as ${expected}. Build it again with the matching target, then upload it again.`,
+    `This binary is for ${got}, but this site runs as ${expected}. Build it again with the matching target, then upload it again.`,
   noSpace: (need: string, free: string) =>
     `Not enough storage on the phone: ${need} needed, ${free} free. Free up space, then try again.`,
   /** 409 no_folder / deploy blocker: a database site's folder held its only DATABASE_URL; an adopted one is the owner's. */
@@ -98,13 +99,12 @@ export const tDeploy = msg("deploy", {
     no_folder:
       "This site's folder is no longer on the phone, so the binary can't be installed. Delete this site, then create it again with the same name.",
     child_process_restrictions_required: tAndroid.errorCodes.child_process_restrictions_required,
-    integration_required: "pm2 isn't ready to run sites created by the panel. Finish setup on the Sites page.",
-    pm2_not_running:
-      "The pm2 service isn't running, so every site has stopped too. Press Start pm2 above, then try again.",
+    integration_required: "The panel isn't ready to run sites yet. Finish setup on the Sites page.",
+    ...tSiteSetup.refused,
     no_previous: "There is no previous version yet. Rollback is available after the second deploy.",
     no_current: "No binary is running, so there is nothing to restore.",
     invalid_binary: "The previous version's binary can't run on this phone.",
-    runtime_mismatch: "The binary's runtime doesn't match how pm2 runs this site.",
+    runtime_mismatch: "The binary's runtime doesn't match how this site runs.",
     no_space: "Not enough storage on the phone. Free up space, then try again.",
   },
   rollback: {

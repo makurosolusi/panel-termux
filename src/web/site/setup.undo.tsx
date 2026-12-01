@@ -11,20 +11,11 @@ import { FIX_ERROR_CODES, restoreFix } from "./site.api";
 
 const t = tSite.setup;
 
-/** Consequence of restoring `b`, first: managed sites that stop surviving a reboot, then a later hand edit lost. */
+/** Consequence of restoring `b`, first: managed sites that can't start after a reboot, then a later hand edit lost. */
 export function undoDescription(b: FixBackup): string {
   const u = t.undoBody;
   const sites = b.affectedSites;
-  const what =
-    b.file === "pm2_run"
-      ? u.pm2_run
-      : b.file === "apps_json"
-        ? sites.length
-          ? u.appsJsonSites(sites)
-          : u.apps_json
-        : sites.length
-          ? u.ecosystemSites(sites)
-          : u.ecosystem;
+  const what = sites.length ? u.appsJsonSites(sites) : u.apps_json;
   return b.changedSince ? `${what} ${t.undoChanged}` : what;
 }
 
@@ -79,7 +70,7 @@ function UndoButton({
   );
 }
 
-/** "The panel changed the ecosystem file … Sites: blog. Undo change": one line per changed file. */
+/** "The panel rebuilt apps.json … Sites: blog. Undo change": one line per changed file. */
 export function UndoRow({
   backup,
   onChange,

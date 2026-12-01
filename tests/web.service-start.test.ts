@@ -1,4 +1,4 @@
-// "Start pm2/postgres" button (PLAN/06 §6.1): endpoint, toasts, onStarted.
+// "Start postgres" button (PLAN/06 §6.1): endpoint, toasts, onStarted.
 import { afterAll, afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -31,17 +31,19 @@ const stub = (status: number, body: unknown) => {
 };
 /** Text of a toast.error message (a CodeText element whose child is the string). */
 const errorText = () => (error.mock.calls[0]?.[0] as { props?: { children: string } } | undefined)?.props?.children;
-const svc = (state: string) => ({ name: "pm2", state, pid: 9, uptimeSec: 0, downSec: null, wantUp: true });
+const svc = (state: string) => ({ name: "postgres", state, pid: 9, uptimeSec: 0, downSec: null, wantUp: true });
 
 describe("startService", () => {
   test("POSTs the start endpoint; running → success toast naming the reboot, then onStarted", async () => {
     const calls = stub(200, svc("run"));
     const onStarted = mock(() => {});
-    expect(await startService("pm2", onStarted)).toBe(true);
+    expect(await startService("postgres", onStarted)).toBe(true);
     expect(onStarted).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(["POST /api/panel/services/pm2/start"]);
-    expect(success).toHaveBeenCalledWith(tServiceStart.started("pm2"));
-    expect(tServiceStart.started("pm2")).toBe("pm2 is running again and starts automatically when the phone restarts.");
+    expect(calls).toEqual(["POST /api/panel/services/postgres/start"]);
+    expect(success).toHaveBeenCalledWith(tServiceStart.started("postgres"));
+    expect(tServiceStart.started("postgres")).toBe(
+      "postgres is running again and starts automatically when the phone restarts.",
+    );
   });
 
   test("started but still down → error toast, not success", async () => {
@@ -55,15 +57,14 @@ describe("startService", () => {
 
   test("server error code → its panel message", async () => {
     stub(409, { error: "job_running", message: "busy" });
-    expect(await startService("pm2")).toBe(false);
+    expect(await startService("postgres")).toBe(false);
     expect(errorText()).toBe(tPanel.errorCodes.job_running);
   });
 });
 
 describe("ServiceStartButton", () => {
   test("renders the service-specific label", () => {
-    const html = (service: "pm2" | "postgres") => renderToStaticMarkup(createElement(ServiceStartButton, { service }));
-    expect(html("pm2")).toContain("Start pm2");
-    expect(html("postgres")).toContain("Start postgres");
+    const html = renderToStaticMarkup(createElement(ServiceStartButton, { service: "postgres" }));
+    expect(html).toContain("Start postgres");
   });
 });

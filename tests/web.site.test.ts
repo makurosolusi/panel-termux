@@ -19,10 +19,8 @@ import {
   checkText,
   discoveredRow,
   discoveredRows,
-  editCommand,
   integrationReady,
   setupNeeded,
-  snippetNeeded,
 } from "@/web/site/site.adopt";
 import { SITE_ERROR_CODES, siteUrl } from "@/web/site/site.api";
 import { siteRowTone, siteStatusKey } from "@/web/site/site.card";
@@ -79,9 +77,6 @@ const chk = (key: IntegrationCheckKey, state: IntegrationCheck["state"] = "ok", 
 const integration = (checks: IntegrationCheck[], ready = true): Integration => ({
   ready,
   checks,
-  snippet: "const panelApps = …",
-  ecosystemPath: "/data/sites/ecosystem.config.js",
-  ecosystemIncludesAppsJson: ready,
   appsJsonExists: true,
   tunnelId: "t",
   cloudflareTokenSet: true,
@@ -277,7 +272,7 @@ describe("adopt dialog", () => {
     expect(adoptPrefill(ingress({ match: "luar", port: 1 }), apps)).toEqual({ app: "", name: "" });
   });
 
-  test("body requires an unblocked app and a name (app = pm2 name)", () => {
+  test("body requires an unblocked app and a name (app = apps.json name)", () => {
     expect(adoptBody("solusi.contoh.com", { app: "makuro-solusi", name: " solusi " }, apps)).toEqual({
       hostname: "solusi.contoh.com",
       app: "makuro-solusi",
@@ -288,7 +283,7 @@ describe("adopt dialog", () => {
     expect(adoptBody("h", { app: "gone", name: "x" }, apps)).toBeNull();
   });
 
-  test("facts: folder, runtime with how pm2 runs it, port with its source", () => {
+  test("facts: folder, runtime with how it is started, port with its source", () => {
     expect(appFacts(app())).toEqual({
       folder: "/data/sites/makuro-solusi",
       runtime: "glibc · runs through grun",
@@ -302,9 +297,9 @@ describe("adopt dialog", () => {
 describe("setup card", () => {
   const allOk = (Object.keys(tSite.setup.checks) as IntegrationCheckKey[]).map((k) => chk(k));
 
-  test("ready + no pm2 warning → card collapses; a pm2 warning keeps it open", () => {
+  test("ready + Android setting confirmed → card collapses; an unconfirmed setting keeps it open", () => {
     expect(setupNeeded(integration(allOk))).toBe(false);
-    const withWarn = allOk.map((c) => (c.key === "pm2_auto_exit" ? chk(c.key, "warning") : c));
+    const withWarn = allOk.map((c) => (c.key === "child_process_restrictions" ? chk(c.key, "warning") : c));
     expect(setupNeeded(integration(withWarn))).toBe(true);
     expect(setupNeeded(integration(allOk, false))).toBe(true);
   });
@@ -315,14 +310,13 @@ describe("setup card", () => {
     expect(integrationReady({ ...old, issues: ["x"] })).toBe(false);
   });
 
-  test("block steps (Manual steps) needed until panel sites load through the current block", () => {
-    const old = integration([chk("ecosystem_spreads_apps_json"), chk("snippet_current", "error")], false);
-    expect(snippetNeeded(old)).toBe(true);
-    expect(snippetNeeded(integration(allOk))).toBe(false);
+  test("a failing supervisor row keeps the card open and is not ready", () => {
+    const bad = allOk.map((c) => (c.key === "supervisor" ? chk(c.key, "error", { reason: "pm2_present" }) : c));
+    expect(setupNeeded(integration(bad, false))).toBe(true);
+    expect(checkText(bad.find((c) => c.key === "supervisor") as IntegrationCheck)).toContain("`sv down pm2`");
   });
 
   test("check copy per state, with params", () => {
-    expect(checkText(chk("snippet_current", "error"))).toBe(tSite.setup.checks.snippet_current.error);
     expect(checkText(chk("sites_dir", "error", { path: "/x/sites" }))).toContain("/x/sites");
     expect(checkText(chk("apps_json", "error", { reason: "invalid" }))).toContain("broken");
     expect(checkText(chk("apps_entries_runnable", "warning", { count: 2 }))).toContain(
@@ -336,14 +330,8 @@ describe("setup card", () => {
       child_process_restrictions: "error",
       sites_dir: "error",
       apps_json: "error",
-      ecosystem_file: "error",
-      ecosystem_loads: "error",
-      ecosystem_spreads_apps_json: "error",
-      snippet_current: "error",
       apps_entries_runnable: "warning",
-      pm2_runtime: "error",
-      pm2_auto_exit: "warning",
-      pm2_guard: "warning",
+      supervisor: "error",
       tunnel: "error",
       cloudflare_token: "warning",
     };
@@ -351,13 +339,10 @@ describe("setup card", () => {
       expect(checkText(chk(key, state))).not.toBe(checkText(chk(key)));
     }
   });
-
-  test("edit command uses the server's ecosystem path", () =>
-    expect(editCommand(integration(allOk))).toBe("nano /data/sites/ecosystem.config.js"));
 });
 
 describe("site list", () => {
-  test("pm2 status → canonical status key", () => {
+  test("site app status → canonical status key", () => {
     expect(siteStatusKey("online")).toBe("running");
     expect(siteStatusKey("launching")).toBe("starting");
     expect(siteStatusKey("not_deployed")).toBe("not_deployed");
@@ -366,7 +351,6 @@ describe("site list", () => {
 
   test("row edge only for sites that need a look", () => {
     const site = (appStatus: Site["appStatus"]) => ({ appStatus, managed: true, lastDeploy: null }) as Site;
-    expect(siteRowTone(site("errored"))).toBe("danger");
     expect(siteRowTone(site("stopped"))).toBe("warning");
     expect(siteRowTone(site("online"))).toBeUndefined();
     expect(siteRowTone(site("not_deployed"))).toBeUndefined();
