@@ -120,12 +120,7 @@ function packageChecks(p: DoctorProbe): DoctorCheck[] {
   const out = [
     dpkg("pkg_termux_services", "termux-services", p.packages["termux-services"], "error"),
     dpkg("pkg_cloudflared", "cloudflared", p.packages.cloudflared, "error"),
-    pkg("node", "node", p.files.node, "error", "nodejs-lts"),
-    k("pm2", p.files.pm2Runtime, "pm2", [
-      "error",
-      tr("pm2 is not installed", "pm2 belum terpasang"),
-      tr("run: npm install -g pm2", "jalankan: npm install -g pm2"),
-    ]),
+    dpkg("pkg_util_linux", "util-linux", p.packages["util-linux"], "error"),
     dpkg("pkg_postgresql", "postgresql", p.packages.postgresql, "warning"),
     dpkg("pkg_termux_api", "termux-api", p.packages["termux-api"], "warning"),
   ];

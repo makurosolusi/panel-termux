@@ -1,6 +1,6 @@
 // Init step 10 "start" (PLAN/07 §4.1 row 10, K9, K21, C22): switch the panel service on and check it. A running
 // panel is restarted only in upgrade mode and only through confirmRisky("restart-panel"); afterwards /api/health
-// must report this binary's version and runit's process must run ~/panel/panel (inode, K21). pm2 and cloudflared
+// must report this binary's version and runit's process must run ~/panel/panel (inode, K21). The sites and cloudflared
 // are never touched here.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -94,8 +94,8 @@ export const createStartStep = (timing: InitTiming = INIT_TIMING) =>
           {
             kind: "action",
             text: tr(
-              "Restarting the panel service (sites and pm2 are not touched; the panel takes a database snapshot when it starts)",
-              "Memulai ulang layanan panel (situs dan pm2 tidak disentuh; snapshot database dibuat panel saat start)",
+              "Restarting the panel service (sites are not touched; the panel takes a database snapshot when it starts)",
+              "Memulai ulang layanan panel (situs tidak disentuh; snapshot database dibuat panel saat start)",
             ),
           },
         ];

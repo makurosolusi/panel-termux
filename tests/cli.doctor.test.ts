@@ -14,7 +14,6 @@ import { runMigrations } from "@/server/db/migrate";
 import { setting } from "@/server/db/schema";
 import { TermuxExecError } from "@/server/exec/termux.exec";
 import type { DoctorKey, DoctorReport } from "@/shared/doctor.types";
-import { tSiteSetup } from "@/web/i18n/en.site.setup";
 
 const tmp = mkdtempSync(join(tmpdir(), "panel-cli-doctor-"));
 // The CLI locale is a module singleton: runDoctor/doctorCommand run in English unless a test says otherwise.
@@ -75,8 +74,7 @@ describe("scenarios (PLAN/07 §3.1, §9)", () => {
     for (const k of [
       "pkg_termux_services",
       "pkg_cloudflared",
-      "node",
-      "pm2",
+      "pkg_util_linux",
       "binary_installed",
       "env_complete",
     ] as const)
@@ -104,21 +102,52 @@ describe("scenarios (PLAN/07 §3.1, §9)", () => {
   test("nosv: termux-services missing is an error and no service reads as running (D1)", async () => {
     const report = await doctor(host("nosv"));
     expect(get(report, "pkg_termux_services")?.state).toBe("error");
-    for (const k of ["service_daemon", "svc_panel", "svc_pm2", "svc_cloudflared"] as const)
+    for (const k of ["service_daemon", "svc_panel", "svc_cloudflared"] as const)
       expect(get(report, k)?.state).toBe("error");
     expect(get(report, "svc_postgres")?.state).toBe("warning");
     expect(report.ok).toBe(false);
   });
 
-  test("poco: spreads check fails with the Setup card's own label; holds are ok", async () => {
-    const report = await doctor(host("poco"));
-    const c = get(report, "ecosystem_spreads_apps_json");
+  test("pm2 still supervises (service without down): pm2_present is an error that names move-sites; holds are ok", async () => {
+    const h = host("poco");
+    h.system(); // the fake system seeds its sandbox on creation
+    mkdirSync(join(h.paths.svdir, "pm2"), { recursive: true });
+    writeFileSync(join(h.paths.svdir, "pm2", "run"), "#!/bin/sh\n");
+    const c = get(await doctor(h), "pm2_present");
     expect(c?.state).toBe("error");
-    expect(c?.group).toBe("situs");
-    expect(c?.label).toBe(tSiteSetup.checks.ecosystem_spreads_apps_json.error(c?.params ?? {}));
-    expect(c?.hint).toStartWith("open Sites → Setup");
-    expect(c?.action).toBe("ui");
-    expect(get(report, "pkg_held")?.state).toBe("ok");
+    expect(c?.hint).toStartWith("run: panel move-sites");
+    writeFileSync(join(h.paths.svdir, "pm2", "down"), ""); // moved: pm2 is stopped for good
+    const after = await doctor(h);
+    expect(get(after, "pm2_present")?.state).toBe("ok");
+    expect(get(after, "pkg_held")?.state).toBe("ok");
+  });
+
+  test("sites_supervised: a site-* service without runsv is an error, one with down is not", async () => {
+    const h = host("ready");
+    h.system();
+    for (const name of ["site-blog", "site-shop"]) {
+      mkdirSync(join(h.paths.svdir, name), { recursive: true });
+      writeFileSync(join(h.paths.svdir, name, "run"), "#!/bin/sh\n");
+    }
+    writeFileSync(join(h.paths.svdir, "site-shop", "down"), "");
+    const withBlog = {
+      ...h,
+      system: () => {
+        const sys = h.system();
+        return {
+          ...sys,
+          runit: {
+            ...sys.runit,
+            supervise: async (n: string) =>
+              n.startsWith("site-") ? { state: "unsupervised" as const, pid: null } : sys.runit.supervise(n),
+          },
+        };
+      },
+    } as CliHost;
+    const c = get(await doctor(withBlog), "sites_supervised");
+    expect(c?.state).toBe("error");
+    expect(c?.label).toContain("site-blog");
+    expect(c?.label).not.toContain("site-shop");
   });
 });
 

@@ -3,13 +3,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
+import { pm2Present } from "../server/system/apps.runit.state";
 import { type SuperviseState, SystemError } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
 import { type CliExecOptions, type CliHost, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
 
 /** dpkg packages doctor asks about. */
-export const PROBED_PACKAGES = ["termux-services", "cloudflared", "postgresql", "termux-api"] as const;
+export const PROBED_PACKAGES = ["termux-services", "util-linux", "cloudflared", "postgresql", "termux-api"] as const;
 /** dpkg state of a package: `broken` = present but not fully installed (half-installed, unpacked, …). */
 export type PackageState = "installed" | "broken" | "missing";
 /** Packages that must be held (`apt-mark hold`, C15). */
@@ -17,7 +18,7 @@ export const HELD_PACKAGES = ["cloudflared", "postgresql"] as const;
 /** Android apps checked with `cmd package list packages`. */
 export const ANDROID_APPS = { boot: "com.termux.boot", api: "com.termux.api" } as const;
 /** runit services doctor reports. */
-export const SERVICES = ["panel", "pm2", "cloudflared", "postgres"] as const;
+export const SERVICES = ["panel", "cloudflared", "postgres"] as const;
 /** Binary names that are a panel server process (PLAN/07 §3.1 `panel_instances`). */
 const PANEL_BINARIES = new Set(["panel", "panel.prev", "panel.new", "panel-android-arm64"]);
 /** CLI subcommands: a process running one of them is not a server. */
@@ -39,7 +40,7 @@ export type DoctorProbe = {
   termuxEnv: CliHost["termuxEnv"];
   isTermux: boolean;
   freeBytes: number | null;
-  files: { apt: boolean; pacman: boolean; node: boolean; pm2Runtime: boolean; binary: boolean; cfCert: boolean };
+  files: { apt: boolean; pacman: boolean; binary: boolean; cfCert: boolean };
   packages: Record<(typeof PROBED_PACKAGES)[number], PackageState>;
   held: string[] | null;
   apps: Record<keyof typeof ANDROID_APPS, boolean | null>;
@@ -54,6 +55,10 @@ export type DoctorProbe = {
   /** Service folders whose runsv is gone; `orphan` = the service process still runs without it. */
   unsupervised: UnsupervisedService[];
   services: Record<(typeof SERVICES)[number], SuperviseState | null>;
+  /** $SVDIR/pm2 exists without `down`: pm2 may still start the sites (the same guard the site services use). */
+  pm2Present: boolean;
+  /** `site-*` services that should run (no `down` file) and the ones among them without a runsv. */
+  sites: { total: number; unsupervised: string[] };
   cfDownFile: boolean;
   /** sshd: runit runs it (`supervised`), the package's `down` file is there, or the user runs one by hand. */
   sshd: { supervised: boolean; down: boolean; manual: boolean };
@@ -160,6 +165,12 @@ export async function unsupervisedServices(host: CliHost): Promise<UnsupervisedS
   return out;
 }
 
+/** The `site-*` folders without `down`, and which of them have no runsv (PLAN/11: a stopped site has `down`). */
+function siteServices(svdir: string, unsupervised: UnsupervisedService[]): DoctorProbe["sites"] {
+  const names = listOrEmpty(svdir).filter((n) => n.startsWith("site-") && !existsSync(join(svdir, n, "down")));
+  return { total: names.length, unsupervised: names.filter((n) => unsupervised.some((u) => u.name === n)) };
+}
+
 /**
  * runsvdir is dead while an orphan or a live runsv (a supervised state) outlived it. The pidfile's age proves
  * nothing: it stays after `service-daemon stop` and a reboot without Termux:Boot, where every `stat` is stale too.
@@ -217,8 +228,6 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     files: {
       apt: existsSync(p.apt),
       pacman: existsSync(p.pacman),
-      node: existsSync(p.node),
-      pm2Runtime: existsSync(p.pm2Runtime),
       binary: existsSync(p.binary),
       cfCert: existsSync(join(p.cloudflaredDir, "cert.pem")),
     },
@@ -240,6 +249,8 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
       [...services.map(([, s]) => s), sshd],
     ),
     unsupervised,
+    pm2Present: pm2Present(paths.svdir),
+    sites: siteServices(paths.svdir, unsupervised),
     services: Object.fromEntries(services) as DoctorProbe["services"],
     cfDownFile: existsSync(join(svc("cloudflared"), "down")),
     sshd: {

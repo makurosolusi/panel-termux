@@ -82,7 +82,7 @@ function installFiles(p: CliPaths, name: string): void {
   if (name === "termux-services") {
     for (const t of ["sv", "service-daemon"]) bin(t);
     put(join(p.prefix, "share", "termux-services", "svlogger"), SH);
-  } else if (name === "nodejs-lts") for (const t of ["node", "npm"]) bin(t);
+  } else if (name === "util-linux") for (const t of ["flock", "setsid"]) bin(t);
   else if (name === "postgresql") {
     for (const t of ["postgres", "initdb"]) bin(t);
     packagedService(p, "postgres", `${SH}exec postgres 2>&1\n`);
@@ -116,9 +116,7 @@ export function runEffect(p: CliPaths, tool: string, args: readonly string[]): n
       if (!db.has(n)) db.set(n, "install");
     }
     writeDpkg(p, db);
-  } else if (name === "npm" && args[0] === "install" && args.some((a) => a.startsWith("pm2@")))
-    put(probe.pm2Runtime, "#!/usr/bin/env node\n");
-  else if (name === "initdb") {
+  } else if (name === "initdb") {
     const dir = args[args.indexOf("-D") + 1] ?? dirname(probe.pgVersion);
     put(join(dir, "PG_VERSION"), `${FAKE_PG_MAJOR}\n`, 0o600);
   } else if (name === "service-daemon" && args[0] === "start") put(probe.daemonPid, `${FAKE_DAEMON_PID}\n`, 0o644);

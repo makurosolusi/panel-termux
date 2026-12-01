@@ -57,6 +57,11 @@ const COMMANDS: Record<CommandName, Spec> = {
     maxPositionals: 0,
     load: async () => (await import("./rollback.command")).rollbackCommand,
   },
+  "move-sites": {
+    options: { apply: { type: "boolean" }, rollback: { type: "boolean" } },
+    maxPositionals: 0,
+    load: async () => (await import("./move.command")).moveCommand,
+  },
   // PLAN/07 §2.1 (0.5.1): no --downgrade/--port/--tunnel (C27)
   init: {
     options: {

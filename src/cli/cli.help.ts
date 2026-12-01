@@ -3,7 +3,7 @@
 import type { Locale } from "../shared/locale";
 
 /** Commands known to the dispatcher, in help order. */
-export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback"] as const;
+export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback", "move-sites"] as const;
 /** One dispatcher command name. */
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
@@ -17,9 +17,10 @@ Commands:
   panel serve             Run the panel server (runit runs ./panel without arguments).
   panel init [options]    Install, update or repair the panel on this phone. Try first: panel init --dry-run
   panel doctor [--json]   Check the phone: packages, services, .env, sites, tunnel. Changes nothing.
-  panel docs [topic]      Short guides: google, cloudflare, android, packages.
+  panel docs [topic]      Short guides: google, cloudflare, android, packages, pm2.
   panel env [--full]      Print an empty .env template. Example: panel env > .env.new
   panel rollback [--db]   Go back to the previous binary (panel.prev).
+  panel move-sites        Move the sites from pm2 to runit, once (plan only; --apply, --rollback).
 
 Options:
   -h, --help              This help, or the help of one command: panel <command> --help
@@ -39,6 +40,7 @@ Perintah:
   panel docs [topik]      Panduan singkat: google, cloudflare, android, packages.
   panel env [--full]      Cetak template .env kosong. Contoh: panel env > .env.new
   panel rollback [--db]   Kembali ke binary sebelumnya (panel.prev).
+  panel move-sites        Pindahkan situs dari pm2 ke runit, sekali (hanya rencana; --apply, --rollback).
 
 Opsi:
   -h, --help              Bantuan ini, atau bantuan satu perintah: panel <perintah> --help
@@ -70,9 +72,9 @@ Runs the panel server on 127.0.0.1:<PORT> with the .env in the working directory
 If another panel already answers on PORT, exits with code 1 without changing anything.`,
     init: `Usage: panel init [options]
 
-Sets up this phone: installs the panel to ~/panel/panel, then packages, runit, PostgreSQL, .env, pm2, tunnel,
+Sets up this phone: installs the panel to ~/panel/panel, then packages, runit, PostgreSQL, .env, sites folder, tunnel,
 Termux:Boot, and starts the panel. Safe to run again: nothing that exists is overwritten. The mode follows the phone:
-  new phone     no data yet (PostgreSQL, ~/.cloudflared, ~/.pm2, ~/sites, panel.db): every step.
+  new phone     no data yet (PostgreSQL, ~/.cloudflared, ~/sites, panel.db): every step.
   upgrade       this binary is newer than the installed one: only the binary and a panel service restart.
   check/repair  same version: only completes what is missing; packages, PostgreSQL, Termux:Boot need a terminal.
 A binary older than the installed one is refused; to go back: panel rollback [--db].
@@ -99,7 +101,7 @@ Options:
 Exit codes: 0 no errors (warnings allowed), 1 at least one error.`,
     docs: `Usage: panel docs [topic]
 
-Without a topic: the list of topics. Topics: google, cloudflare, android, packages.`,
+Without a topic: the list of topics. Topics: google, cloudflare, android, packages, pm2.`,
     env: `Usage: panel env [--full]   (same as: panel --env)
 
 Prints a .env template with empty values to stdout; notes go to stderr. Your .env is never read.
@@ -108,6 +110,13 @@ Do not overwrite a .env that has values: write to a new file, then copy the valu
 
 Options:
   --full   Include the optional variables (commented out, with their defaults).`,
+    "move-sites": `Usage: panel move-sites [--apply | --rollback]
+
+Moves the sites from pm2 to runit, once. Without a flag it only prints the plan and changes nothing.
+  --apply      Back up, convert ecosystem.config.js strictly, stop pm2, write apps.json, start and check every site.
+               Any failure rolls everything back by itself.
+  --rollback   Put pm2 back (also after a move that was cut off).
+Guide: panel docs pm2`,
     rollback: `Usage: panel rollback [--db] [-y]
 
 Swaps ~/panel/panel with ~/panel/panel.prev, then restarts the panel service. Running it twice returns to the current binary.
@@ -123,9 +132,9 @@ Menjalankan server panel di 127.0.0.1:<PORT> dengan .env di folder kerja.
 Bila panel lain sudah menjawab di PORT, keluar dengan kode 1 tanpa mengubah apa pun.`,
     init: `Pemakaian: panel init [opsi]
 
-Menyiapkan HP ini: memasang panel ke ~/panel/panel, lalu paket, runit, PostgreSQL, .env, pm2, tunnel, Termux:Boot,
+Menyiapkan HP ini: memasang panel ke ~/panel/panel, lalu paket, runit, PostgreSQL, .env, sites folder, tunnel, Termux:Boot,
 dan menyalakan panel. Aman dijalankan ulang: yang sudah ada tidak ditimpa. Mode dipilih dari keadaan HP:
-  HP baru       belum ada data (PostgreSQL, ~/.cloudflared, ~/.pm2, ~/sites, panel.db): semua langkah.
+  HP baru       belum ada data (PostgreSQL, ~/.cloudflared, ~/sites, panel.db): semua langkah.
   upgrade       binary ini lebih baru dari yang terpasang: hanya binary dan restart layanan panel.
   cek/perbaiki  versi sama: hanya melengkapi yang belum ada; paket, PostgreSQL, Termux:Boot butuh terminal.
 Binary yang lebih lama dari yang terpasang ditolak; untuk kembali: panel rollback [--db].
@@ -161,6 +170,13 @@ Jangan menimpa .env yang sudah berisi: tulis ke file baru, lalu salin nilainya.
 
 Opsi:
   --full   Sertakan variabel opsional (dikomentari, dengan nilai bawaan).`,
+    "move-sites": `Pemakaian: panel move-sites [--apply | --rollback]
+
+Memindahkan situs dari pm2 ke runit, sekali. Tanpa opsi hanya mencetak rencana dan tidak mengubah apa pun.
+  --apply      Cadangkan, ubah ecosystem.config.js secara ketat, hentikan pm2, tulis apps.json, nyalakan dan periksa tiap situs.
+               Kegagalan apa pun mengembalikan semuanya sendiri.
+  --rollback   Kembalikan pm2 (juga setelah pemindahan yang terputus).
+Panduan: panel docs pm2`,
     rollback: `Pemakaian: panel rollback [--db] [-y]
 
 Menukar ~/panel/panel dengan ~/panel/panel.prev lalu me-restart layanan panel. Rollback dua kali = kembali lagi.

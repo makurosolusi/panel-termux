@@ -19,7 +19,6 @@ import { bootStep } from "@/cli/init.boot";
 import { parseInitArgs, runInit } from "@/cli/init.command";
 import { SELF_VERSION } from "@/cli/init.mode";
 import { PANEL_RUN_TEMPLATE, panelSvStep } from "@/cli/init.panel-sv";
-import { createPm2Step, PM2_RUN_TEMPLATE } from "@/cli/init.pm2";
 import { createPostgresStep } from "@/cli/init.postgres";
 import { createRunitStep, type InitTiming, SERVICE_LOG_RUN } from "@/cli/init.runit";
 import { createStartStep } from "@/cli/init.start";
@@ -32,7 +31,6 @@ import {
   type ModeDecision,
   type RiskyAction,
 } from "@/cli/init.types";
-import { ecosystemFromTemplate } from "@/server/sites/ecosystem.template";
 import { ENV_VARS } from "@/shared/env.schema";
 
 // test-only: deploy/sv/panel/run as shipped in 0.4.0/0.5.0 (md5 17778486…, POCO), the known old template (E18)
@@ -48,9 +46,8 @@ const OLD_PANEL_RUN_SHA256 = "6587514f56e75c5d9282ac16b268b301b7c2f1b01d288862fe
 const T: InitTiming = { daemonMs: 60, svMs: 60, healthMs: 60, pollMs: 5 };
 const runit = createRunitStep(T);
 const postgres = createPostgresStep(T);
-const pm2 = createPm2Step(T);
 const start = createStartStep(T);
-const MINE: Partial<Record<string, InitStep>> = { runit, postgres, pm2, start, "panel-sv": panelSvStep };
+const MINE: Partial<Record<string, InitStep>> = { runit, postgres, start, "panel-sv": panelSvStep };
 MINE.boot = bootStep;
 
 const tmp = mkdtempSync(join(tmpdir(), "panel-cli-svc-"));
@@ -238,7 +235,11 @@ describe("panel-sv (step 6, E18)", () => {
       await run(panelSvStep, ctx);
       expect(readFileSync(runPath(h), "utf8")).toBe(PANEL_RUN_TEMPLATE);
       expect(readFileSync(`${runPath(h)}.bak-0.5.0`, "utf8")).toBe(OLD_PANEL_RUN);
-      expect(ctx.state.changed).toEqual([runPath(h), `${runPath(h)}.bak-0.5.0`]);
+      expect(ctx.state.changed).toEqual([
+        join(h.paths.svdir, "panel", "finish"),
+        runPath(h),
+        `${runPath(h)}.bak-0.5.0`,
+      ]);
     });
 
   test("custom run script → warning, nothing planned; current → nothing", async () => {
@@ -246,54 +247,11 @@ describe("panel-sv (step 6, E18)", () => {
     writeFileSync(runPath(h), CUSTOM_RUN);
     expect((await planOf(panelSvStep, ctxOf(h, "upgrade"))).lines.map((l) => l.kind)).toEqual(["warning"]);
     writeFileSync(runPath(h), PANEL_RUN_TEMPLATE);
+    writeFileSync(join(h.paths.svdir, "panel", "finish"), "#!/bin/sh\n"); // an existing finish is never replaced
     expect((await planOf(panelSvStep, ctxOf(h, "repair"))).lines).toEqual([]);
     // upgrade with no panel service → reported, not installed (C23)
     const { lines } = await planOf(panelSvStep, ctxOf(host("fresh"), "upgrade"));
     expect(lines.map((l) => l.kind)).toEqual(["warning"]);
-  });
-});
-
-describe("pm2 (step 7)", () => {
-  test("nothing there → ecosystem template, apps.json [], run script with --no-auto-exit + PM2_HOME, sv up", async () => {
-    const h = host("fresh");
-    const ctx = ctxOf(h, "fresh");
-    await run(pm2, ctx);
-    const sites = join(h.paths.home, "sites");
-    expect(readFileSync(join(sites, "ecosystem.config.js"), "utf8")).toBe(ecosystemFromTemplate(sites, h.paths.prefix));
-    expect(readFileSync(join(sites, "apps.json"), "utf8")).toBe("[]\n");
-    const runText = readFileSync(join(h.paths.svdir, "pm2", "run"), "utf8");
-    expect(runText).toBe(PM2_RUN_TEMPLATE);
-    expect(runText).toContain("--no-auto-exit");
-    expect(runText).toContain("PM2_HOME");
-    expect(argvs(h)).toEqual(["sv up pm2"]); // never restart, never the pm2 CLI (C3, B14)
-  });
-
-  test("resume: parts written by an earlier run are kept, the missing ones added", async () => {
-    const h = host("fresh");
-    const sites = join(h.paths.home, "sites");
-    mkdirSync(sites, { recursive: true });
-    writeFileSync(join(sites, "ecosystem.config.js"), ecosystemFromTemplate(sites, h.paths.prefix));
-    const runtime = probePaths(h.paths).pm2Runtime; // installed by step 2 of the earlier run (M2: needed for the service)
-    mkdirSync(join(runtime, ".."), { recursive: true });
-    writeFileSync(runtime, "");
-    const ctx = ctxOf(h, "repair");
-    await run(pm2, ctx);
-    expect(ctx.state.changed).toEqual([join(sites, "apps.json"), join(h.paths.svdir, "pm2")]);
-  });
-
-  test("hand-made setup (poco) → no action, the Persiapan planners' findings reported", async () => {
-    const { lines } = await planOf(pm2, ctxOf(host("poco"), "repair"));
-    expect(actions(lines)).toEqual([]);
-    expect(lines.map((l) => l.text)).toEqual([
-      "ecosystem.config.js does not load the sites made by the panel yet (apps.json)",
-      "The pm2 service can stop on its own when no site is running",
-    ]);
-    const h = host("fresh"); // own ecosystem without a pm2 service → reported, nothing written
-    mkdirSync(join(h.paths.home, "sites"), { recursive: true });
-    writeFileSync(join(h.paths.home, "sites", "ecosystem.config.js"), "module.exports = { apps: [] };\n");
-    const own = (await planOf(pm2, ctxOf(h, "repair"))).lines;
-    expect(actions(own)).toEqual([]);
-    expect(own.map((l) => l.text)).toContain("The pm2 service is not installed in runit yet");
   });
 });
 
@@ -354,18 +312,18 @@ describe("runInit with the service steps (§4.5 acceptance, C23)", () => {
     const h = host("poco");
     const runPath = join(h.paths.svdir, "panel", "run");
     writeFileSync(runPath, OLD_PANEL_RUN);
-    const eco = join(h.paths.home, "sites", "ecosystem.config.js");
-    const ecoBytes = readFileSync(eco);
-    const pm2Run = readFileSync(join(h.paths.svdir, "pm2", "run"));
+    const apps = join(h.paths.home, "sites", "apps.json");
+    const appsBytes = readFileSync(apps);
     // files only: the folders holding run/run.bak and the released lock ($PREFIX/tmp) get new mtimes
-    const others = () => snapshot(h.paths.home, true).filter((l) => !l.startsWith(runPath));
+    const others = () =>
+      snapshot(h.paths.home, true).filter((l) => !l.startsWith(runPath) && !l.includes("/panel/finish"));
     const before = others();
     const r = await init(healthy(h), { yes: true });
     expect(r.code).toBe(0);
     expect(others()).toEqual(before);
     expect(readFileSync(`${runPath}.bak-0.5.0`, "utf8")).toBe(OLD_PANEL_RUN);
-    expect(readFileSync(eco).equals(ecoBytes)).toBe(true); // hand-written ecosystem byte-identical
-    expect(readFileSync(join(h.paths.svdir, "pm2", "run")).equals(pm2Run)).toBe(true);
+    expect(readFileSync(apps).equals(appsBytes)).toBe(true);
+    expect(existsSync(join(h.paths.svdir, "panel", "finish"))).toBe(true); // an existing install gets the back-off
     const calls = argvs(h);
     expect(calls.filter((a) => a.startsWith("sv "))).toEqual(["sv -w 130 restart panel"]);
     expect(calls.some((a) => /initdb|termux-wake-lock|service-daemon|pm2|cloudflared/.test(a))).toBe(false);

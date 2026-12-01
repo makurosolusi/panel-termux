@@ -23,8 +23,6 @@ import {
 } from "./init.packages.apt";
 import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
-/** pm2 version init installs (K8). */
-export const PM2_VERSION = "7.1.2";
 /** dpkg must keep existing config files and never ask (K7). */
 const DPKG_OPTS = ["-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"];
 const docs = () => tr("see: panel docs packages", "lihat: panel docs packages");
@@ -35,7 +33,6 @@ export type PackagesState = {
   audit: string;
   /** apt packages to install, in install order. */
   missing: string[];
-  pm2: boolean;
   /** HELD_PACKAGES installed (or about to be) without a hold. */
   unheld: string[];
   /** Fresh phone and no PostgreSQL (PG_VERSION or the package): `pkg upgrade` is allowed (C20). */
@@ -60,13 +57,12 @@ async function probe(ctx: InitContext, tool: string, args: string[]): Promise<st
   return r.stdout;
 }
 
-/** Packages this run needs (K8: any node is fine; openssh only for --ssh-key). */
+/** Packages this run needs (util-linux: flock/setsid for the watchdog and site services; openssh only for --ssh-key). */
 function wanted(ctx: InitContext): string[] {
   const { args } = ctx;
-  const p = probePaths(ctx.host.paths);
   return [
     "termux-services",
-    ...(existsSync(p.node) ? [] : ["nodejs-lts"]),
+    "util-linux",
     ...(args.skip.has("postgres") ? [] : ["postgresql"]),
     ...(args.skip.has("tunnel") ? [] : ["cloudflared"]),
     "termux-api",
@@ -91,7 +87,6 @@ async function detect(ctx: InitContext): Promise<PackagesState> {
   return {
     audit: audit.trim(),
     missing,
-    pm2: !existsSync(p.pm2Runtime),
     unheld: HELD_PACKAGES.filter((n) => willHave.has(n) && !held.includes(n)),
     upgrade,
     sim: missing.length > 0 && !upgrade ? await simulate(ctx, missing) : null,
@@ -181,11 +176,6 @@ function plan(ctx: InitContext, s: PackagesState): PlanLine[] {
         `Menahan ${s.unheld.join(" dan ")} dari upgrade otomatis (apt-mark hold; lihat panel docs packages)`,
       ),
     });
-  if (s.pm2)
-    lines.push({
-      kind: "action",
-      text: tr(`Installing pm2 ${PM2_VERSION} (npm)`, `Memasang pm2 ${PM2_VERSION} (npm)`),
-    });
   return lines;
 }
 
@@ -237,14 +227,6 @@ async function apply(ctx: InitContext, s: PackagesState): Promise<void> {
       ]);
     ctx.state.changed.push(`${prefix} (${tr("packages", "paket")}: ${pkgList(s.missing)})`);
   }
-  if (s.pm2) {
-    await runOrFail(ctx, tr(`Installing pm2 ${PM2_VERSION}`, `Memasang pm2 ${PM2_VERSION}`), "npm", [
-      "install",
-      "-g",
-      `pm2@${PM2_VERSION}`,
-    ]);
-    ctx.state.changed.push(join(prefix, "lib", "node_modules", "pm2"));
-  }
   ctx.host.resetSystem(); // K13: adapters must see the tools installed above
   const after = await detect(ctx);
   if (after.missing.length > 0) {
@@ -255,12 +237,6 @@ async function apply(ctx: InitContext, s: PackagesState): Promise<void> {
       retryHint(ctx),
     );
   }
-  if (after.pm2)
-    throw new CliExit(
-      INIT_EXIT.failed,
-      tr("pm2 is not installed after npm install.", "pm2 belum terpasang setelah npm install."),
-      docs(),
-    );
   if (after.unheld.length > 0) {
     await runOrFail(
       ctx,
@@ -279,7 +255,7 @@ async function apply(ctx: InitContext, s: PackagesState): Promise<void> {
   }
 }
 
-/** Step 2: Termux packages, pm2 and holds. */
+/** Step 2: Termux packages and holds. */
 export const packagesStep = defineStep<PackagesState>({
   id: "packages",
   detect,

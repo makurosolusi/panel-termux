@@ -16,9 +16,9 @@ import { detectMode, SELF_VERSION } from "./init.mode";
 import { packagesStep } from "./init.packages";
 import { panelSvStep } from "./init.panel-sv";
 import { allowed, hasAction, type Planned, POLICY, printPlan, summary, tilde } from "./init.plan";
-import { pm2Step } from "./init.pm2";
 import { postgresStep } from "./init.postgres";
 import { runitStep } from "./init.runit";
+import { sitesStep } from "./init.sites";
 import { sshBootReady, sshStep } from "./init.ssh";
 import { startStep } from "./init.start";
 import { tunnelStep } from "./init.tunnel";
@@ -33,6 +33,7 @@ import {
   type PlanLine,
   stepTitle,
 } from "./init.types";
+import { watchdogStep } from "./init.watchdog";
 
 /** Test knobs: the step list (default INIT_STEPS). */
 export type InitOpts = { steps?: readonly InitStep[] };
@@ -43,6 +44,7 @@ const LEFT_OUT: Partial<Record<InitStepId, (a: InitArgs) => boolean>> = {
   postgres: (a) => a.skip.has("postgres"),
   tunnel: (a) => a.skip.has("tunnel"),
   boot: (a) => a.skip.has("boot"),
+  watchdog: (a) => a.skip.has("boot"),
 };
 
 /**
@@ -60,9 +62,10 @@ export const INIT_STEPS: readonly InitStep[] = [
   postgresStep,
   envStep,
   panelSvStep,
-  pm2Step,
+  sitesStep,
   tunnelStep,
   bootStep,
+  watchdogStep,
   startStep,
 ];
 

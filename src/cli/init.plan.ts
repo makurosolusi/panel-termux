@@ -26,9 +26,10 @@ export const POLICY: Record<InitStepId, Record<InitMode, Policy>> = {
   postgres: { fresh: "run", repair: "tty", upgrade: "report" },
   env: { fresh: "run", repair: "run", upgrade: "report" },
   "panel-sv": { fresh: "run", repair: "run", upgrade: "run" }, // upgrade: only a known old run script (C23)
-  pm2: { fresh: "run", repair: "run", upgrade: "report" },
+  sites: { fresh: "run", repair: "run", upgrade: "report" },
   tunnel: { fresh: "run", repair: "run", upgrade: "report" },
   boot: { fresh: "run", repair: "tty", upgrade: "report" },
+  watchdog: { fresh: "run", repair: "run", upgrade: "run" }, // existing phones get it too
   start: { fresh: "run", repair: "run", upgrade: "run" },
 };
 
@@ -55,8 +56,8 @@ function modeLine(d: ModeDecision, mode: InitMode): string {
           `Panel v${SELF_VERSION} sudah terpasang. Yang kurang akan dilengkapi:`,
         )
       : tr(
-          "This Termux already holds data (PostgreSQL, tunnel, pm2 or sites) but the panel is not installed. What will be done:",
-          "Termux ini sudah berisi data (PostgreSQL, tunnel, pm2, atau situs) tetapi panel belum terpasang. Yang akan dilakukan:",
+          "This Termux already holds data (PostgreSQL, tunnel or sites) but the panel is not installed. What will be done:",
+          "Termux ini sudah berisi data (PostgreSQL, tunnel, atau situs) tetapi panel belum terpasang. Yang akan dilakukan:",
         );
   if (d.staleProcess)
     return tr(
