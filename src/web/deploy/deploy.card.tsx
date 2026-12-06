@@ -7,6 +7,7 @@ import { CopyButton } from "@/web/components/copy-button";
 import { Button } from "@/web/components/ui/button";
 import { tDeploy } from "@/web/i18n/en.deploy";
 import { formatBytes, formatDateTime } from "@/web/shared/format";
+import { DropZone } from "./deploy.dropzone";
 import { blockerText } from "./deploy.state";
 import { missingChunks } from "./deploy.upload";
 import type { Uploader } from "./deploy.uploader";
@@ -48,10 +49,11 @@ export function DeployCard({ site, up }: { site: SiteDetail; up: Uploader }) {
   );
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 text-sm">
+    <DropZone disabled={Boolean(blocker) || !(state.kind === "idle" || state.kind === "failed")} onFile={up.pick}>
       <div className="flex flex-col gap-1">
         <h3 className="font-medium">{t.title}</h3>
         <p className="text-muted-foreground">{t.restartNote}</p>
+        <p className="text-muted-foreground">{t.dropHint}</p>
         {blocker && <p className="text-warning">{blocker}</p>}
       </div>
       <input
@@ -137,6 +139,6 @@ export function DeployCard({ site, up }: { site: SiteDetail; up: Uploader }) {
         onConfirm={async () => up.confirmDifferent()}
       />
       <BuildHelp />
-    </div>
+    </DropZone>
   );
 }

@@ -6,6 +6,7 @@ import type { Job, JobStep } from "@/shared/job.types";
 import type { BinaryInfo } from "@/shared/site.types";
 import { STATUS_META } from "@/web/components/status.vocab";
 import { DEPLOY_ERROR_CODES, DeployApiError } from "@/web/deploy/deploy.api";
+import { dragHasFiles, droppedFile } from "@/web/deploy/deploy.drop";
 import { binaryLine, canRollback, shortSha, uploadFailure } from "@/web/deploy/deploy.state";
 import { DEPLOY_STATUS_KEY } from "@/web/deploy/deploy.status-key";
 import {
@@ -326,5 +327,23 @@ describe("recover and next actions", () => {
     expect(jobResultLink(job({ kind: "site.delete", status: "succeeded" }))).toBe("/panel/sites");
     expect(jobResultLink(job({ kind: "site.create", status: "failed" }))).toBe("/panel/sites");
     expect(jobResultLink(job({ kind: "hostname.add", target: "a b" }))).toBe("/panel/sites/a%20b");
+  });
+});
+
+describe("droppedFile", () => {
+  const file = new File(["x"], "app");
+  const entry = (isDirectory: boolean) => ({ kind: "file", webkitGetAsEntry: () => ({ isDirectory }) });
+  test("one plain file is accepted", () => {
+    expect(droppedFile({ files: [file], items: [entry(false)] })).toEqual({ file });
+  });
+  test("nothing, several files or a folder are rejected with a message", () => {
+    expect(droppedFile({ files: [] })).toEqual({ error: tDeploy.upload.dropNone });
+    expect(droppedFile({ files: [file, file] })).toEqual({ error: tDeploy.upload.dropMany });
+    expect(droppedFile({ files: [file], items: [entry(true)] })).toEqual({ error: tDeploy.upload.dropFolder });
+  });
+  test("only file drags count", () => {
+    expect(dragHasFiles({ types: ["text/plain"] })).toBe(false);
+    expect(dragHasFiles({ types: ["Files"] })).toBe(true);
+    expect(dragHasFiles(null)).toBe(false);
   });
 });
