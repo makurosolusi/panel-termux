@@ -58,7 +58,7 @@ describe("runMigrations", () => {
     const v1 = runMigrations(db);
     const v2 = runMigrations(db); // second run must be a no-op
     expect(v2).toBe(v1);
-    expect(v1).toBe("0009_user_locale");
+    expect(v1).toBe("0010_backup_target");
     const row = db.$client.query("SELECT value FROM app_meta WHERE key = 'schema_version'").get() as { value: string };
     expect(row.value).toBe(v1);
     const applied = db.$client.query("SELECT COUNT(*) AS n FROM __drizzle_migrations").get() as { n: number };
@@ -67,6 +67,26 @@ describe("runMigrations", () => {
     expect(exists(db, "allowed_email")).toBe(false);
     expect((db.$client.query("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toBe("wal");
     db.$client.close();
+  });
+
+  test("0010: old runs get target s3; an S3 install keeps s3 as target, a fresh one gets no row (default gdrive)", () => {
+    const withS3 = freshDb();
+    migrateTo(withS3, 10);
+    withS3.$client.run("INSERT INTO setting (key, value) VALUES ('backup.s3_bucket', 'bkt')");
+    withS3.$client.run(
+      "INSERT INTO backup_run (id, trigger, status, items, started_at) VALUES ('r1', 'manual', 'succeeded', '[]', 1)",
+    );
+    runMigrations(withS3);
+    expect(withS3.$client.query("SELECT target FROM backup_run").get()).toEqual({ target: "s3" });
+    expect(withS3.$client.query("SELECT value FROM setting WHERE key = 'backup.target'").get()).toEqual({
+      value: "s3",
+    });
+    withS3.$client.close();
+    const without = freshDb();
+    migrateTo(without, 10);
+    runMigrations(without);
+    expect(without.$client.query("SELECT value FROM setting WHERE key = 'backup.target'").get()).toBeNull();
+    without.$client.close();
   });
 
   test("upgrades a v0.2.2 database with data (0005 → 0009) and backfills the audit actor", () => {

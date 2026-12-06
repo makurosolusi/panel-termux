@@ -26,6 +26,8 @@ export type OfflineClients = {
   s3(target: S3Target): S3Like;
   telegramFetch: typeof fetch;
   dns: Required<SiteDnsProvider>;
+  /** In-memory Google Drive (system/drive.fake.ts). */
+  driveFetch: typeof fetch;
 };
 
 /** S3 client for `target`: the offline fake in fake mode, else Bun's S3Client. */

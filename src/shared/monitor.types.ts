@@ -38,6 +38,8 @@ export type ProblemCode =
   | "backup_item_stale"
   | "backup_status_error"
   | "backup_secrets_included"
+  // Google Drive target needs attention (PLAN/10 §5); params { code: DriveErrorCode }
+  | "backup_target_error"
   | "key_mismatch"
   | "access_not_seen"
   | "disk_low"

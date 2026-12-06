@@ -86,10 +86,9 @@ export type ManifestFacts = Omit<BackupManifest, "format" | "items" | "excluded"
 export function buildManifest(facts: ManifestFacts, items: BackupItemRow[]): BackupManifest {
   const ok = items.filter((i) => i.ok && i.kind !== "manifest");
   const file = (k: BackupItemKind) => ok.filter((i) => i.kind === k).map((i) => base(i.key));
-  const stem = (ok[0] ? base(ok[0].key) : "").replace(/-.*$/, "-");
   const p = facts.paths;
   const restoreSteps = [
-    `sha256sum -c ${stem}SHA256SUMS`,
+    `sha256sum -c ${file("checksums")[0] ?? "SHA256SUMS"}`,
     ...file("sites").map((f) => `mkdir -p ${p.sitesDir} && tar -xzf ${f} -C ${p.sitesDir}`),
     ...file("cloudflared").map((f) => `mkdir -p ${p.cloudflaredDir} && tar -xzf ${f} -C ${p.cloudflaredDir}`),
     ...file("secrets").map((f) => `mkdir -p secrets && tar -xzf ${f} -C secrets`),

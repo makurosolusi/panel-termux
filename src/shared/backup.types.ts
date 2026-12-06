@@ -1,5 +1,10 @@
+import type { DriveStatus, PanelRestoreDone } from "./backup.drive.types";
+
 // Contract of the backup API under /api/panel/backups and /api/dev/backup (PLAN/04 §3.1). Dates are ISO-8601 strings.
 // Fields marked "0.3.0" are optional until their producers land; they become required in W7 (schedule §1.4).
+
+/** Where backups are written (setting `backup.target`, PLAN/10 N11). */
+export type BackupTargetKind = "gdrive" | "s3";
 
 /** What started a run. */
 export type BackupTrigger = "schedule" | "manual";
@@ -26,7 +31,9 @@ export type BackupItemErrorCode =
   | "insufficient_space"
   | "upload_failed"
   | "upload_mismatch"
-  | "key_mismatch";
+  | "key_mismatch"
+  | "quota_low"
+  | "drive_error";
 
 /** Non-fatal note on an ok item. */
 export type BackupItemWarning = "file_changed" | "outside_sites_dir" | "retention_denied";
@@ -50,6 +57,10 @@ export type BackupItem = {
   checked?: boolean | null;
   /** 0.3.0. Deleted by retention: no download. */
   pruned?: boolean;
+  /** 0.8.0. Google Drive file id (Drive runs only). */
+  remoteId?: string | null;
+  /** 0.8.0. Google Drive id of the run folder that holds the item (Drive runs only). */
+  folderId?: string | null;
   /** Non-destructive command for a new phone (absolute paths); "" for checksums/manifest. */
   restoreHint: string;
 };
@@ -60,6 +71,8 @@ export type BackupRunErrorCode = "interrupted";
 /** Item of GET /api/panel/backups (paged). */
 export type BackupRun = {
   id: string;
+  /** 0.8.0. Where the run was written (runs before 0.8.0: `s3`). */
+  target: BackupTargetKind;
   trigger: BackupTrigger;
   status: BackupRunStatus;
   startedAt: string;
@@ -120,6 +133,16 @@ export type BackupStatus = {
   excluded?: BackupExcluded[];
   /** 0.3.0. Newest succeeded "Pulihkan ke database baru"; null if never. */
   lastRestoreTest?: { at: string; sourceName: string } | null;
+  /** 0.8.0. Active target (setting `backup.target`). */
+  target: BackupTargetKind;
+  /** 0.8.0. Google Drive connection; `connected: false` when none. */
+  drive: DriveStatus;
+  /** 0.8.0. Bucket of the S3 settings, null when unset. */
+  s3Bucket: string | null;
+  /** 0.8.0. Host of APP_BASE_URL: the Drive host folder name and the word typed to confirm a panel restore. */
+  panelHost: string;
+  /** 0.8.0. Last whole-panel restore (shown after the restart), null if never. */
+  panelRestore: PanelRestoreDone | null;
 };
 
 /** 202 body of POST /api/panel/backups/run. */

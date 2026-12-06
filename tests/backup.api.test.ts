@@ -144,7 +144,16 @@ test("non-admin is rejected; verify is super_admin only", async () => {
   expect((await call("POST", "/dev/backup/verify", admin)).status).toBe(403);
 });
 
+test("new install: Google Drive is the default target and is missing until connected (PLAN/10 N11)", async () => {
+  const st = await json<BackupStatus>(await call("GET", "/status"));
+  expect(st).toMatchObject({ target: "gdrive", configured: false, missing: ["backup.gdrive"], nextRunAt: null });
+  expect(st.drive).toMatchObject({ connected: false, error: null, publishedAck: false });
+  const res = await json<{ error: string; missing: string[] }>(await call("POST", "/run"), 400);
+  expect(res).toMatchObject({ error: "not_configured", missing: ["backup.gdrive"] });
+});
+
 test("not configured: status lists missing keys, run is 400 with them, verify says not_configured", async () => {
+  set("backup.target", "s3");
   const st = await json<BackupStatus>(await call("GET", "/status"));
   const missing = ["backup.s3_endpoint", "backup.s3_bucket", "backup.s3_access_key_id", "backup.s3_secret_access_key"];
   expect(st).toMatchObject({ configured: false, missing, keyMismatch: false, nextRunAt: null, retentionDays: 14 });

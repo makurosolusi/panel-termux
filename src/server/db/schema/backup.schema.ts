@@ -6,6 +6,7 @@ import type {
   BackupRestore,
   BackupRestoreStatus,
   BackupRunStatus,
+  BackupTargetKind,
   BackupTrigger,
 } from "../../../shared/backup.types";
 import { user } from "./auth.schema";
@@ -23,6 +24,9 @@ export type BackupItemRow = {
   sha256?: string | null;
   checked?: boolean | null;
   pruned?: boolean;
+  /** Google Drive file id and run folder id (Drive runs, 0.8.0). */
+  remoteId?: string | null;
+  folderId?: string | null;
 };
 
 /** Off-device backup runs (one row per run, items as JSON). Never holds credentials. */
@@ -41,6 +45,8 @@ export const backupRun = sqliteTable(
     includesSecrets: integer("includes_secrets", { mode: "boolean" }).notNull().default(false),
     panelVersion: text("panel_version"),
     prunedAt: integer("pruned_at", { mode: "timestamp_ms" }),
+    // Where the run was written (0010, PLAN/10 N11); every run before 0.8.0 went to S3.
+    target: text("target").$type<BackupTargetKind>().notNull().default("s3"),
   },
   (t) => [index("backup_run_started_at_idx").on(t.startedAt)],
 );

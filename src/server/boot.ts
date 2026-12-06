@@ -5,6 +5,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { pruneAudit, recordAudit } from "./audit.service";
 import { syncSuperAdminsOnBoot } from "./auth/access.service";
 import { createAuth } from "./auth/auth.service";
+import { applyPendingPanelRestore, recordPanelRestore } from "./backup/backup.panel.restore";
 import { checkDataKeyOnBoot } from "./data-key.service";
 import { type Db, openDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
@@ -98,6 +99,11 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
   if (env.PORT !== 0) await assertNoRunningPanel(env.PORT);
   const dataDir = resolve(env.PANEL_DATA_DIR);
   const { secret, created } = loadOrCreateSecret(dataDir);
+  // A whole-panel restore committed before the restart is swapped in before anything opens the DB (crash-safe).
+  const restored = await applyPendingPanelRestore(dataDir).catch((e: unknown) => {
+    log.error(`[backup] pending panel.db restore failed, live DB kept: ${(e as Error).message}`);
+    return null;
+  });
   const db = openDb(dataDir);
   const prevVersion = previousPanelVersion(db);
   const snapshot = await snapshotOnBoot(db, dataDir, prevVersion, { skip: env.PANEL_SKIP_SNAPSHOT });
@@ -106,6 +112,7 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
     .values({ key: PANEL_VERSION_KEY, value: pkg.version })
     .onConflictDoUpdate({ target: appMeta.key, set: { value: pkg.version } })
     .run();
+  if (restored) recordPanelRestore(db, restored);
   checkDataKeyOnBoot({ db, secret }, created);
   const cleanShutdown = consumeCleanShutdownMarker(dataDir);
   syncSuperAdminsOnBoot(db, env.SUPER_ADMIN_EMAILS);

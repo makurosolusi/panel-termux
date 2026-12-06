@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { S3Client } from "bun";
 import { eq } from "drizzle-orm";
 import { applyPrune, type PruneRun, planPrune } from "@/server/backup/backup.retention";
+import { s3Target } from "@/server/backup/backup.target";
 import { type Db, openDb } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
 import { auditLog, type BackupItemRow, backupRun } from "@/server/db/schema";
@@ -76,7 +76,7 @@ describe("applyPrune", () => {
   const dir = mkdtempSync(join(tmpdir(), "panel-retention-"));
   const s3 = startMockS3("bkt");
   const cfg = { endpoint: s3.endpoint, bucket: "bkt", region: "auto", accessKeyId: "AKID", secretAccessKey: "SK" };
-  const client = new S3Client(cfg);
+  const target = s3Target(undefined, cfg);
   let db: Db;
   const insert = (r: PruneRun) => {
     db.insert(backupRun)
@@ -104,7 +104,7 @@ describe("applyPrune", () => {
   test("deletes planned objects, marks items pruned, sets pruned_at when a run is empty, audits", async () => {
     const runs = [run("a", 40), run("b", 3), run("c", 2), run("d", 1)];
     runs.forEach(insert);
-    const res = await applyPrune(db, client, cfg, planPrune(runs, opts, NOW), "d");
+    const res = await applyPrune(db, target, planPrune(runs, opts, NOW), "d");
     expect(res).toEqual({ deleted: 3, failed: 0, denied: 0 });
     expect(s3.objects.has("a-shop")).toBe(false);
     expect(s3.objects.has("b-shop")).toBe(true);
@@ -121,7 +121,7 @@ describe("applyPrune", () => {
     s3.setFaults({ denyDelete: (k) => k === "e-checksums" });
     try {
       const plan = planPrune(runs, { ...opts, keepMinRuns: 1 }, NOW);
-      const res = await applyPrune(db, client, cfg, plan, "g");
+      const res = await applyPrune(db, target, plan, "g");
       expect(res).toEqual({ deleted: 1, failed: 0, denied: 1 });
       expect(s3.objects.has("f-shop")).toBe(true); // never attempted after the denial
       expect(row("e")?.items.map((i) => !!i.pruned)).toEqual([true, false, false]);

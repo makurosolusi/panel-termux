@@ -35,14 +35,28 @@ const svc = (name: string, o: Partial<Service> = {}): Service => ({ name, ...SVC
 const APP = { status: "online", pid: 1, memoryMb: 10, cpu: null, restarts: 0, uptimeSec: 100, port: null } as const;
 const INTERNAL = { cwd: null, execPath: null, args: [], startedAtMs: null };
 const app = (name: string, o: Partial<AppProc> = {}): AppProc => ({ name, ...APP, ...INTERNAL, ...o });
-const RUN = { id: "r1", trigger: "schedule", finishedAt: null, error: null, errorCode: null } as const;
+const RUN = { id: "r1", target: "s3", trigger: "schedule", finishedAt: null, error: null, errorCode: null } as const;
 const run = (status: BackupRun["status"], ageMs = 0, items: BackupRun["items"] = []): BackupRun => ({
   ...RUN,
   status,
   startedAt: new Date(NOW - ageMs).toISOString(),
   items,
 });
-const BK = { configured: true, missing: [], hourLocal: 3, nextRunAt: null, retentionDays: 14, running: false };
+// Only the fields the problem rules read; the full shape is covered in tests/backup.drive.run.test.ts.
+const DRIVE = { connected: false, error: null } as BackupStatus["drive"];
+const BK = {
+  configured: true,
+  missing: [],
+  hourLocal: 3,
+  nextRunAt: null,
+  retentionDays: 14,
+  running: false,
+  target: "s3",
+  drive: DRIVE,
+  s3Bucket: "bkt",
+  panelHost: "panel.example.com",
+  panelRestore: null,
+} satisfies Omit<BackupStatus, "lastRun">;
 const backup = (o: Partial<BackupStatus> = {}): BackupStatus => ({ ...BK, lastRun: run("succeeded"), ...o });
 const okKey: SecurityStatus["dataKey"] = {
   state: "ok",
@@ -261,6 +275,15 @@ describe("computeProblems", () => {
       expect(ids({ backup: ok(backup({ configured: false, lastRun: null })) })).toEqual([
         "backup_not_configured:backup:info",
       ]);
+    });
+    test("backup_target_error: Drive codes that need the owner → danger, transient ones → warning (PLAN/10 §5)", () => {
+      const d = (error: BackupStatus["drive"]["error"], target: BackupStatus["target"] = "gdrive") =>
+        ids({ backup: ok(backup({ target, drive: { ...DRIVE, connected: true, error } })) });
+      expect(d("drive_access_revoked")).toEqual(["backup_target_error:gdrive:danger"]);
+      expect(d("drive_testing_expired")).toEqual(["backup_target_error:gdrive:danger"]);
+      expect(d("drive_quota_low")).toEqual(["backup_target_error:gdrive:warning"]);
+      expect(d("drive_not_connected")).toEqual([]);
+      expect(d("drive_api_off", "s3")).toEqual([]); // an old Drive error does not matter once S3 is the target
     });
     test("failed → danger, partial → warning, stale/never → warning, running → none", () => {
       const b = (over: Partial<BackupStatus>) => ids({ backup: ok(backup(over)) });

@@ -55,4 +55,9 @@ export type AuditAction =
   | "user.self_delete"
   // PLAN/06
   | "integration.fix"
-  | "integration.restore";
+  | "integration.restore"
+  // PLAN/10
+  | "backup.drive_connect"
+  | "backup.drive_disconnect"
+  | "backup.drive_test"
+  | "backup.panel_restore";

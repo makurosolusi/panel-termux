@@ -11,6 +11,28 @@ import { num, str } from "./problem.copy.params";
 export type ProblemText = Pick<Problem, "code" | "target" | "params">;
 
 /** How a backup item reads mid-sentence; only databases have a meaningful own name (the others are fixed ids). */
+// Google Drive target problems (PLAN/10 §5), by DriveErrorCode.
+const DRIVE_TITLE: Partial<Record<string, string>> = {
+  drive_api_off: "The Google Drive API is off",
+  drive_scope_missing: "Google did not give Drive access",
+  drive_no_refresh_token: "Google did not give long-term Drive access",
+  drive_testing_expired: "Google stopped Drive access after 7 days",
+  drive_access_revoked: "Google Drive access was removed",
+  drive_quota_low: "Google Drive is almost full",
+  drive_rate_limited: "Google Drive is busy",
+  drive_unreachable: "Could not reach Google Drive",
+};
+const DRIVE_DETAIL: Partial<Record<string, string>> = {
+  drive_api_off: "Turn on the Google Drive API in your Google Cloud project, wait a minute, then press Test.",
+  drive_scope_missing: "Press Connect again and tick the Google Drive box on Google's screen.",
+  drive_no_refresh_token: "Press Connect again in Settings → Backup.",
+  drive_testing_expired: "Your Google app is still in Testing. Publish it, then press Reconnect.",
+  drive_access_revoked: "Press Reconnect in Settings → Backup.",
+  drive_quota_low: "A backup item was skipped so Gmail keeps working. Free up space or keep fewer days of backups.",
+  drive_rate_limited: "The next backup will try again.",
+  drive_unreachable: "No internet? The next backup will try again.",
+};
+
 const BACKUP_ITEM: Partial<Record<string, string>> = {
   globals: "Postgres roles",
   panel: "panel database",
@@ -109,6 +131,12 @@ export const tProblem = msg("problem", {
     backup_status_error: {
       title: () => "Can't read the backup status",
       detail: () => "Open System health to see why.",
+    },
+    backup_target_error: {
+      title: (_target: string, params: ProblemParams) =>
+        DRIVE_TITLE[str(params.code)] ?? "Google Drive backups need attention",
+      detail: (_target: string, params: ProblemParams) =>
+        DRIVE_DETAIL[str(params.code)] ?? "Open Settings → Backup and press Test to see what Google says.",
     },
     backup_secrets_included: {
       title: () => "Backups include secrets",

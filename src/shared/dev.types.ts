@@ -130,6 +130,7 @@ export const SETTING_KEYS = [
   "sites.dir",
   "sites.port_range",
   "panel.protected_services",
+  "backup.target",
   "backup.s3_endpoint",
   "backup.s3_bucket",
   "backup.s3_region",

@@ -112,6 +112,8 @@ export const SETTINGS = {
         ? null
         : "must be a comma-separated list of service names (A-Z, a-z, 0-9, . _ -)",
   },
+  // New installs back up to Google Drive (PLAN/10 N11); migration 0010 keeps `s3` where S3 was already set up.
+  "backup.target": { secret: false, default: "gdrive", validate: oneOf("gdrive", "s3") },
   "backup.s3_endpoint": { secret: false, default: null, validate: validateEndpoint },
   "backup.s3_bucket": {
     secret: false,

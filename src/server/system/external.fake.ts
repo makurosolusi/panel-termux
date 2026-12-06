@@ -3,6 +3,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { createFakeDnsProvider } from "../cloudflare/dns.fake";
+import { createFakeDrive, FAKE_DRIVE_TOKEN } from "./drive.fake";
 import type { OfflineClients, S3Like, S3Target } from "./external.clients";
 
 /** Folder (under the fake HOME) that holds the fake S3 buckets. */
@@ -67,4 +68,5 @@ export const createOfflineClients = (home: string): OfflineClients => ({
   s3: createFakeS3(join(home, FAKE_S3_DIR)),
   telegramFetch: fakeTelegramFetch,
   dns: createFakeDnsProvider(),
+  driveFetch: createFakeDrive({ token: FAKE_DRIVE_TOKEN }).fetch,
 });

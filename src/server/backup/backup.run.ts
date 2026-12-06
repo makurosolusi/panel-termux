@@ -8,9 +8,9 @@ import { appMeta, type BackupItemRow, backupRestore, backupRun, site } from "../
 import { log } from "../log.service";
 import type { SettingsDeps } from "../settings.service";
 import { sitePaths } from "../sites/site.checks";
-import { s3ClientFor } from "../system/external.clients";
 import type { SystemAdapters } from "../system/system.types";
-import { type BackupConfig, describeS3Error, runKeyStem, type S3Config } from "./backup.config";
+import { type BackupConfig, localDay, runKeyStem } from "./backup.config";
+import { DRIVE_ROOT_FOLDER } from "./backup.drive.target";
 import {
   checkGlobals,
   cloudflaredEntries,
@@ -23,9 +23,36 @@ import {
 } from "./backup.items";
 import { type BackupPaths, buildManifest, checksumsText, itemFile, parseTunnel } from "./backup.manifest";
 import { applyPrune, planPrune } from "./backup.retention";
+import type { BackupTarget } from "./backup.target";
+import type { DriveDeps } from "./backup.targets";
 
 /** What a run needs. `freeBytes` is the disk-space probe (statfs in production, a stub in tests). */
-export type RunDeps = SettingsDeps & { dataDir: string; system: SystemAdapters; freeBytes: (dir: string) => number };
+export type RunDeps = SettingsDeps & {
+  dataDir: string;
+  system: SystemAdapters;
+  freeBytes: (dir: string) => number;
+  /** Google Drive access (token source; tests inject a fake Drive). */
+  drive?: DriveDeps;
+};
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Host of APP_BASE_URL (validated at boot), the Drive host folder name and the panel-restore confirmation word. */
+export const panelHost = (): string => {
+  try {
+    return new URL(process.env.APP_BASE_URL ?? "").host || "panel";
+  } catch {
+    return "panel"; // URL() throws only without APP_BASE_URL (tests); boot refuses to start without it.
+  }
+};
+
+/** Run folder name in Drive: local `yyyy-mm-dd HHMMSS` (PLAN/10 N5). */
+export const driveRunFolder = (at: Date): string =>
+  `${localDay(at)} ${pad2(at.getHours())}${pad2(at.getMinutes())}${pad2(at.getSeconds())}`;
+
+/** Key stem of a run: S3 `<prefix><yyyy-mm-dd>/<HHMMSS>-`, Drive `Panel Termux backups/<host>/<run folder>/`. */
+export const runStem = (target: BackupTarget["kind"], prefix: string, at: Date): string =>
+  target === "s3" ? runKeyStem(prefix, at) : `${DRIVE_ROOT_FOLDER}/${panelHost()}/${driveRunFolder(at)}/`;
 
 /** Absolute paths of this phone for hints and the manifest; `panelDir` is the service's working dir. */
 export function backupPaths(deps: RunDeps): BackupPaths {
@@ -65,11 +92,10 @@ function previousSizes(db: Db, runId: string): Map<string, number> {
 export type RunInfo = { id: string; startedAt: Date; actorId: string | null };
 
 /** Produces, checks and uploads every item in PLAN/04 F2 order, then checksums, manifest and retention. */
-export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig, s3: S3Config): Promise<void> {
+export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig, target: BackupTarget): Promise<void> {
   const { db, system } = deps;
   const tmpDir = join(deps.dataDir, "backup-tmp");
-  const client = s3ClientFor(system.offline, s3);
-  const stem = runKeyStem(cfg.prefix, run.startedAt);
+  const stem = runStem(target.kind, cfg.prefix, run.startedAt);
   const items: BackupItemRow[] = [];
   const errors: string[] = [];
   const save = (patch: Partial<typeof backupRun.$inferInsert> = {}) =>
@@ -80,8 +106,7 @@ export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig,
       .run();
   const ctx: ItemCtx = {
     runId: run.id,
-    client,
-    s3,
+    target,
     tmpDir,
     maxItemBytes: cfg.maxItemBytes,
     freeBytes: deps.freeBytes,
@@ -219,13 +244,13 @@ export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig,
       const runs = db
         .select()
         .from(backupRun)
-        .where(and(isNull(backupRun.prunedAt), ne(backupRun.status, "running")))
+        .where(and(isNull(backupRun.prunedAt), ne(backupRun.status, "running"), eq(backupRun.target, target.kind)))
         .orderBy(sql`rowid`)
         .all();
       const plan = planPrune(runs, cfg, new Date());
-      pruned = (await applyPrune(db, client, s3, plan, run.id)).deleted;
+      pruned = (await applyPrune(db, target, plan, run.id)).deleted;
     } catch (e) {
-      log.error(`[backup] run ${run.id} retention failed: ${describeS3Error(e, s3)}`);
+      log.error(`[backup] run ${run.id} retention failed: ${target.describe(e)}`);
     }
   }
   const trigger = run.actorId ? "manual" : "schedule";

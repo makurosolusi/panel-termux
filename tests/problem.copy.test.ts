@@ -46,6 +46,7 @@ const CODES = {
   site_job_failed: 1,
   host_rebooted: 1,
   panel_restarted_unexpectedly: 1,
+  backup_target_error: 1,
 } satisfies Record<ProblemCode, 1>;
 
 describe("problem copy", () => {

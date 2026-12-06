@@ -7,6 +7,7 @@ import * as schema from "../db/schema";
 import type { Env } from "../env";
 import { log } from "../log.service";
 import { syncUserRole } from "./access.service";
+import { googleRefresh } from "./google.refresh";
 
 /** What createAuth needs; `secret` is the instance data secret from secret.ts. */
 export type AuthDeps = {
@@ -25,8 +26,16 @@ export function createAuth({ db, env, secret }: AuthDeps) {
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     socialProviders: {
       // Redirect URI registered in Google Cloud: `${APP_BASE_URL}/api/auth/callback/google`.
-      google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
+      // Normal sign-in keeps the default scopes; Drive backups add drive.file later through linkSocial (PLAN/10 N2).
+      google: {
+        clientId: env.GOOGLE_CLIENT_ID,
+        clientSecret: env.GOOGLE_CLIENT_SECRET,
+        refreshAccessToken: googleRefresh(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET),
+      },
     },
+    // panel.db is in every backup, so OAuth tokens are encrypted with the data secret (PLAN/10 N4). Rows written
+    // before 0.8.0 are plain and Better Auth passes values that do not look encrypted through unchanged.
+    account: { encryptOAuthTokens: true },
     user: {
       additionalFields: {
         // input:false → clients cannot set it on sign-up/update; only the server changes roles.

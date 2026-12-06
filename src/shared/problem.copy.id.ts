@@ -13,6 +13,29 @@ const BACKUP_ITEM: Partial<Record<string, string>> = {
   secrets: "kunci rahasia",
 };
 
+// Masalah target Google Drive (PLAN/10 §5), per DriveErrorCode.
+const DRIVE_TITLE: Partial<Record<string, string>> = {
+  drive_api_off: "Google Drive API belum aktif",
+  drive_scope_missing: "Google tidak memberi akses Drive",
+  drive_no_refresh_token: "Google tidak memberi akses Drive jangka panjang",
+  drive_testing_expired: "Google menghentikan akses Drive setelah 7 hari",
+  drive_access_revoked: "Akses Google Drive dicabut",
+  drive_quota_low: "Google Drive hampir penuh",
+  drive_rate_limited: "Google Drive sedang sibuk",
+  drive_unreachable: "Google Drive tidak bisa dihubungi",
+};
+const DRIVE_DETAIL: Partial<Record<string, string>> = {
+  drive_api_off: "Aktifkan Google Drive API di project Google Cloud, tunggu satu menit, lalu tekan Uji.",
+  drive_scope_missing: "Tekan Hubungkan lagi dan centang kotak Google Drive di layar Google.",
+  drive_no_refresh_token: "Tekan Hubungkan lagi di Pengaturan → Cadangan.",
+  drive_testing_expired: "Aplikasi Google-mu masih dalam mode Testing. Publikasikan, lalu tekan Hubungkan ulang.",
+  drive_access_revoked: "Tekan Hubungkan ulang di Pengaturan → Cadangan.",
+  drive_quota_low:
+    "Satu item cadangan dilewati agar Gmail tetap jalan. Kosongkan ruang atau simpan cadangan lebih sedikit hari.",
+  drive_rate_limited: "Cadangan berikutnya akan mencoba lagi.",
+  drive_unreachable: "Tidak ada internet? Cadangan berikutnya akan mencoba lagi.",
+};
+
 function domainReason(_target: string, params: ProblemParams): string {
   const local = num(params.local);
   const port = num(params.port);
@@ -103,6 +126,12 @@ export const idProblem: ProblemCopy = {
     backup_status_error: {
       title: () => "Status cadangan tidak bisa dibaca",
       detail: () => "Buka Kesehatan sistem untuk melihat penyebabnya.",
+    },
+    backup_target_error: {
+      title: (_target: string, params: ProblemParams) =>
+        DRIVE_TITLE[str(params.code)] ?? "Cadangan Google Drive perlu dicek",
+      detail: (_target: string, params: ProblemParams) =>
+        DRIVE_DETAIL[str(params.code)] ?? "Buka Pengaturan → Cadangan lalu tekan Uji untuk melihat jawaban Google.",
     },
     backup_secrets_included: {
       title: () => "Cadangan menyertakan rahasia",

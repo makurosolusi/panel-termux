@@ -73,6 +73,9 @@ function deviceProblems(d: DeviceInfo, ctx: ProblemContext, out: Problem[]): voi
     out.push(problem("battery_hot", "battery", t >= BATTERY_DANGER_C ? "danger" : "warning", { temperatureC: t }));
 }
 
+/** Drive codes that a later run can clear on its own (PLAN/10 §5); the rest need the owner (danger). */
+const DRIVE_WARNING = new Set(["drive_quota_low", "drive_rate_limited", "drive_unreachable"]);
+
 function backupProblems(b: BackupStatus, now: number, out: Problem[]): void {
   if (b.keyMismatch) out.push(problem("key_mismatch", "data_key", "danger", { count: null }));
   if (b.includeSecrets) out.push(problem("backup_secrets_included", "backup", "warning"));
@@ -80,6 +83,11 @@ function backupProblems(b: BackupStatus, now: number, out: Problem[]): void {
     out.push(problem("backup_not_configured", "backup", "info"));
     return;
   }
+  const driveErr = b.target === "gdrive" ? b.drive?.error : null;
+  if (driveErr && driveErr !== "drive_not_connected")
+    out.push(
+      problem("backup_target_error", "gdrive", DRIVE_WARNING.has(driveErr) ? "warning" : "danger", { code: driveErr }),
+    );
   if (b.running || b.restoring) return;
   const run = b.lastRun;
   if (run?.status === "failed") out.push(problem("backup_failed", "backup", "danger"));

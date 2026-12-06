@@ -5,6 +5,7 @@ import { Elysia } from "elysia";
 import { handleAuthRequest } from "../auth/auth.audit";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
+import { driveTokenFor } from "../backup/backup.drive.token";
 import { createBackupDevRoutes, createBackupRoutes } from "../backup/backup.routes";
 import { backupServiceFor } from "../backup/backup.service";
 import { createCloudflareDevRoutes } from "../cloudflare/cloudflare.routes";
@@ -69,7 +70,8 @@ export function createApiRoutes(
   const panelPort = dev.panelPort ?? (Number(process.env.PORT) || DEFAULT_PORT);
   const appBaseUrl = dev.appBaseUrl ?? process.env.APP_BASE_URL ?? `http://localhost:${panelPort}`;
   const createdThisBoot = dev.createdThisBoot ?? false;
-  const backup = backupServiceFor({ db, secret, dataDir, system });
+  const backupDeps = { db, secret, dataDir, system, drive: { token: driveTokenFor(auth) } };
+  const backup = backupServiceFor(backupDeps);
   // `jobs` is read lazily (first tick), so the monitor can exist before the site service that it is handed to.
   const monitor = monitorFor({
     db,
@@ -134,8 +136,8 @@ export function createApiRoutes(
       .use(createPanelRoutes(auth, { db, secret, system, monitor, jobs, backup, panelPort }))
       .use(createSiteRoutes(auth, sites))
       .use(createDeployRoutes(auth, deploys))
-      .use(createBackupRoutes({ auth, db, secret, dataDir, system }))
-      .use(createBackupDevRoutes({ auth, db, secret, dataDir, system }))
+      .use(createBackupRoutes({ auth, ...backupDeps }))
+      .use(createBackupDevRoutes({ auth, ...backupDeps }))
       .use(createAlertRoutes({ auth, db, secret, monitor, telegramFetch: system.offline?.telegramFetch }))
       .use(createSecurityRoutes(auth, { db, secret, appBaseUrl, createdThisBoot }))
       .use(createDevRoutes(auth, dev))

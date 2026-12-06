@@ -5,8 +5,7 @@ import type { BackupItemErrorCode, BackupItemKind, BackupItemWarning } from "../
 import { SITE_BINARY_NAMES } from "../../shared/site.types";
 import type { BackupItemRow } from "../db/schema";
 import { log } from "../log.service";
-import type { S3Like } from "../system/external.clients";
-import { describeS3Error, type S3Config } from "./backup.config";
+import { type BackupTarget, TargetError } from "./backup.target";
 
 /** Free space kept on top of an item's estimated size (PLAN/04 K7). */
 export const SPACE_MARGIN_BYTES = 256 * 1024 * 1024;
@@ -101,8 +100,7 @@ export type ItemSpec = {
 /** Shared per-run context of the item pipeline. */
 export type ItemCtx = {
   runId: string;
-  client: S3Like;
-  s3: S3Config;
+  target: BackupTarget;
   tmpDir: string;
   maxItemBytes: number;
   freeBytes: (dir: string) => number;
@@ -117,20 +115,22 @@ class ItemError extends Error {
   }
 }
 
-async function step<T>(code: BackupItemErrorCode, fn: () => T | Promise<T>, s3: S3Config): Promise<T> {
+async function step<T>(code: BackupItemErrorCode, fn: () => T | Promise<T>, target: BackupTarget): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    throw new ItemError(code, describeS3Error(e, s3));
+    throw new ItemError(e instanceof TargetError ? e.itemCode : code, target.describe(e));
   }
 }
 
 /**
- * One item (PLAN/04 F2.4): space → produce → size cap → structure check → sha256 → write → stat. A size
- * mismatch deletes the object. The temp file is always removed. Never throws: failures become the row.
+ * One item (PLAN/04 F2.4): space → produce → size cap → structure check → sha256 → put (the target checks quota) →
+ * size (+ sha256 when the target reports one) check. A mismatch deletes the remote copy. The temp file is always
+ * removed. Never throws: failures become the row.
  */
 export async function runItem(ctx: ItemCtx, spec: ItemSpec): Promise<BackupItemRow> {
   const { kind, name, key } = spec;
+  const { target } = ctx;
   const file = join(ctx.tmpDir, `${crypto.randomUUID()}.tmp`);
   const base = { kind, name, key, warning: null as BackupItemWarning | null, pruned: false };
   let checked: boolean | null = null;
@@ -138,23 +138,23 @@ export async function runItem(ctx: ItemCtx, spec: ItemSpec): Promise<BackupItemR
     const free = ctx.freeBytes(ctx.tmpDir);
     if (free < spec.estimate + SPACE_MARGIN_BYTES)
       throw new ItemError("insufficient_space", `free ${free} B < estimate ${spec.estimate} B + margin`);
-    base.warning = ((await step("produce_failed", () => spec.produce(file), ctx.s3)) as BackupItemWarning) || null;
+    base.warning = ((await step("produce_failed", () => spec.produce(file), target)) as BackupItemWarning) || null;
     const sizeBytes = statSync(file).size;
     if (sizeBytes > ctx.maxItemBytes)
       throw new ItemError("too_large", `${sizeBytes} B over backup.max_item_mb (${ctx.maxItemBytes} B)`);
     checked = false;
-    await step("check_failed", () => spec.check(file), ctx.s3);
+    await step("check_failed", () => spec.check(file), target);
     checked = true;
     const sha256 = await sha256File(file);
-    await step("upload_failed", () => ctx.client.write(key, Bun.file(file)), ctx.s3);
-    const remote = await step("upload_failed", () => ctx.client.stat(key), ctx.s3);
-    if (remote.size !== sizeBytes) {
-      await ctx.client
-        .delete(key)
-        .catch((e) => log.warn(`[backup] delete mismatched ${key}: ${describeS3Error(e, ctx.s3)}`));
-      throw new ItemError("upload_mismatch", `uploaded ${remote.size} B, local ${sizeBytes} B`);
+    const put = await step("upload_failed", () => target.put(key, file), target);
+    const ref = { key, remoteId: put.remoteId, folderId: put.folderId };
+    if (put.size !== sizeBytes || (put.sha256 !== null && put.sha256 !== sha256)) {
+      await target.remove(ref).catch((e) => log.warn(`[backup] delete mismatched ${key}: ${target.describe(e)}`));
+      const what = put.size !== sizeBytes ? `${put.size} B, local ${sizeBytes} B` : "sha256 differs from local";
+      throw new ItemError("upload_mismatch", `uploaded ${what}`);
     }
-    return { ...base, sizeBytes, ok: true, error: null, errorCode: null, sha256, checked };
+    const remote = target.kind === "gdrive" ? { remoteId: put.remoteId, folderId: put.folderId } : {};
+    return { ...base, ...remote, sizeBytes, ok: true, error: null, errorCode: null, sha256, checked };
   } catch (e) {
     const code = e instanceof ItemError ? e.code : "produce_failed";
     const error = `${kind} ${name} -> ${key}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400);

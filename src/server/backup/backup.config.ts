@@ -1,7 +1,11 @@
-import type { BackupVerifyInput } from "../../shared/backup.types";
-import { getSetting, KeyMismatchError, type SettingKey, type SettingsDeps } from "../settings.service";
+import type { BackupTargetKind, BackupVerifyInput } from "../../shared/backup.types";
+import { describeSetting, getSetting, KeyMismatchError, type SettingKey, type SettingsDeps } from "../settings.service";
+import { driveConnection, readDriveState } from "./backup.drive.state";
 
-/** Settings without a default that must be set before a backup can run. */
+/** Pseudo key in `missing` when Google Drive is the target and not connected (not a setting, PLAN/10 D1). */
+export const DRIVE_MISSING = "backup.gdrive";
+
+/** Settings without a default that must be set before an S3 backup can run. */
 const REQUIRED: SettingKey[] = [
   "backup.s3_endpoint",
   "backup.s3_bucket",
@@ -20,13 +24,20 @@ export type S3Config = {
   secretAccessKey: string;
 };
 
+/** Drive connection of the config: the Better Auth account holding the grant and the host folder. */
+export type DriveConfig = { accountId: string; userId: string; folderId: string };
+
 /**
  * Effective backup settings. `s3` null when any REQUIRED key is unset (listed in `missing`) or a secret key
  * cannot be decrypted with the data key (`keyMismatch`, PLAN/04 K8): reading never throws because of the key.
+ * `missing`/`keyMismatch` describe the ACTIVE `target`; `s3`/`gdrive` are both filled when configured, so runs
+ * written to the other target can still be read or pruned (PLAN/10 N11).
  */
 export type BackupConfig = {
+  target: BackupTargetKind;
   s3: S3Config | null;
-  missing: SettingKey[];
+  gdrive: DriveConfig | null;
+  missing: string[];
   keyMismatch: boolean;
   prefix: string;
   /** Local hour of the daily run, null = schedule off. */
@@ -55,12 +66,21 @@ function reader(deps: SettingsDeps) {
 /** Reads the backup settings fresh from the DB (called per run/tick so edits apply without restart). */
 export function readBackupConfig(deps: SettingsDeps): BackupConfig {
   const { get, mismatch } = reader(deps);
-  const missing = REQUIRED.filter((k) => get(k) === null);
+  const s3Missing = REQUIRED.filter((k) => get(k) === null);
+  // Unset target: S3 when its fields are filled (an owner who set up S3 without touching the target), else Drive.
+  const target = (
+    describeSetting(deps.db, "backup.target").isSet ? get("backup.target") : s3Missing.length ? "gdrive" : "s3"
+  ) as BackupTargetKind;
   const hourRaw = get("backup.hour") ?? "off";
-  const keyMismatch = mismatch();
+  const s3Mismatch = mismatch();
+  const gdrive = driveConnection(readDriveState(deps.db));
+  const keyMismatch = target === "s3" && s3Mismatch;
+  const missing = target === "s3" ? s3Missing : gdrive ? [] : [DRIVE_MISSING];
   return {
+    target,
+    gdrive,
     s3:
-      missing.length || keyMismatch
+      s3Missing.length || s3Mismatch
         ? null
         : {
             endpoint: get("backup.s3_endpoint") as string,

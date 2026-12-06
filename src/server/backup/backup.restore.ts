@@ -7,11 +7,12 @@ import { recordAudit } from "../audit.service";
 import { backupRestore, backupRun, site, user } from "../db/schema";
 import { log } from "../log.service";
 import { ApiError, type Paging } from "../routes/http.error";
-import { s3ClientFor } from "../system/external.clients";
 import { SQL_IDENT_RE } from "../system/system.types";
-import { type BackupConfig, describeS3Error, minuteStamp, type S3Config } from "./backup.config";
+import { type BackupConfig, minuteStamp } from "./backup.config";
 import { SPACE_MARGIN_BYTES, sha256File } from "./backup.items";
 import type { RunDeps } from "./backup.run";
+import type { BackupTarget, RemoteRef } from "./backup.target";
+import { targetFor } from "./backup.targets";
 
 /** Restoring needs room for the download plus the restored database (PLAN/04 F10.4). */
 const RESTORE_SPACE_FACTOR = 3;
@@ -42,6 +43,14 @@ export function restoreTargetName(source: string, at: Date, taken: Set<string>):
   }
 }
 
+/** Target a run was written to; 400 `target_not_configured` when that target is not set up now (PLAN/10 §7). */
+export function runTarget(deps: RunDeps, cfg: BackupConfig, run: { target: BackupTarget["kind"] }): BackupTarget {
+  const t = targetFor(deps, cfg, run.target);
+  if (t) return t;
+  const where = run.target === "s3" ? "S3 (fill in the Advanced S3 settings)" : "Google Drive (connect it again)";
+  throw new ApiError(400, "target_not_configured", `this backup is in ${where} to read it`);
+}
+
 /** "Pulihkan ke database baru" (K10/F10): restore a database item into a fresh database, and drop it again. */
 export function createRestoreService(deps: RunDeps, runBusy: () => boolean, config: () => BackupConfig) {
   const { db, system } = deps;
@@ -66,7 +75,7 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
         .map((r) => r.d),
     );
 
-  async function execute(id: string, s3: S3Config, item: { key: string; name: string; sha256: string | null }) {
+  async function execute(id: string, target: BackupTarget, item: RemoteRef & { name: string; sha256: string | null }) {
     const tmp = join(tmpDir, `restore-${id}.dump`);
     const row = db.select().from(backupRestore).where(eq(backupRestore.id, id)).get();
     if (!row) throw new Error(`backup_restore ${id} vanished before it started`);
@@ -74,12 +83,12 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
       try {
         return await fn();
       } catch (e) {
-        throw new RestoreError(code, describeS3Error(e, s3));
+        throw new RestoreError(code, target.describe(e));
       }
     };
     try {
       mkdirSync(tmpDir, { recursive: true });
-      await stage("download_failed", () => Bun.write(tmp, s3ClientFor(system.offline, s3).file(item.key)));
+      await stage("download_failed", () => target.download(item, tmp));
       if (item.sha256 === null) log.info(`[backup] restore ${id}: item has no sha256 (pre-0.3.0), checksum skipped`);
       else if ((await sha256File(tmp)) !== item.sha256)
         throw new RestoreError("checksum_mismatch", `sha256 of ${item.key} differs from the recorded one`);
@@ -121,7 +130,7 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
       const run = db.select().from(backupRun).where(eq(backupRun.id, runId)).get();
       const index = Number(rawIndex);
       const item = run && Number.isInteger(index) && index >= 0 ? run.items[index] : undefined;
-      if (!item) throw new ApiError(404, "not_found", `backup run ${runId} has no item ${rawIndex}`);
+      if (!run || !item) throw new ApiError(404, "not_found", `backup run ${runId} has no item ${rawIndex}`);
       if (item.kind !== "database" || !item.ok)
         throw new ApiError(400, "not_database", `item ${rawIndex} of run ${runId} is not an uploaded database dump`);
       if (item.pruned) throw new ApiError(410, "pruned", `item ${rawIndex} of run ${runId} was deleted by retention`);
@@ -130,7 +139,7 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
       if (busy()) throw new ApiError(409, "busy", "a backup run or restore is in progress");
       const cfg = config();
       if (cfg.keyMismatch) throw new ApiError(409, "key_mismatch", "backup settings cannot be read with the data key");
-      if (!cfg.s3) throw new ApiError(400, "not_configured", `missing settings: ${cfg.missing.join(", ")}`);
+      const target = runTarget(deps, cfg, run);
       const need = RESTORE_SPACE_FACTOR * (item.sizeBytes ?? 0) + SPACE_MARGIN_BYTES;
       const free = deps.freeBytes(deps.dataDir);
       if (free < need) throw new ApiError(409, "insufficient_space", `free ${free} B, restore needs ${need} B`);
@@ -150,7 +159,8 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
           startedAt: now,
         })
         .run();
-      running = execute(id, cfg.s3, { key: item.key, name: item.name, sha256: item.sha256 ?? null })
+      const ref = { key: item.key, remoteId: item.remoteId, folderId: item.folderId };
+      running = execute(id, target, { ...ref, name: item.name, sha256: item.sha256 ?? null })
         .catch((e) => log.error(`[backup] restore ${id} crashed: ${e instanceof Error ? e.message : String(e)}`))
         .finally(() => {
           running = null;
