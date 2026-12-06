@@ -1,0 +1,96 @@
+import { msg } from "@/shared/i18n";
+
+/** UI strings of the live phone metrics: vitals, charts, top consumers, per-site/service/database usage. */
+export const tMetrics = msg("metrics", {
+  notAvailable: "Not available on this phone",
+  waiting: "Shows after the next check",
+  aboutThis: (what: string) => `About ${what}`,
+  chart: {
+    hint: "Hover or tap the chart to see a value.",
+    keys: "(use the left and right arrow keys to read values)",
+    at: (value: string, time: string) => `${value} at ${time}`,
+  },
+  vitals: {
+    title: "Phone right now",
+    description: "Updates every few seconds while this page is open.",
+    cpu: "Processor activity",
+    cpuHelp:
+      "Android doesn't let apps read real processor usage. This shows how fast the processor cores are running compared with their top speed. A high number means the phone is busy, but it is not an exact usage figure.",
+    cores: (n: number) => `${n} ${n === 1 ? "core" : "cores"}`,
+    coreBar: (core: number, pct: string) => `Core ${core}: ${pct} of top speed`,
+    coreIdle: (core: number) => `Core ${core}: off or not readable`,
+    load: "System load",
+    loadHint: (cores: string) => `per minute, ${cores}`,
+    uptime: "Running for",
+    bootAt: (when: string) => `since ${when}`,
+    power: "Battery power",
+    charging: (ma: string) => `+${ma} mA in`,
+    draining: (ma: string) => `${ma} mA out`,
+    powerHelp:
+      "How much current flows into the battery (charging) or out of it (the phone is using the battery). Some phones report this roughly or not at all.",
+    health: "Battery health",
+    healthValue: {
+      GOOD: "Good",
+      OVERHEAT: "Overheating",
+      DEAD: "Worn out",
+      OVER_VOLTAGE: "Voltage too high",
+      UNSPECIFIED_FAILURE: "Failing",
+      COLD: "Too cold",
+      UNKNOWN: "Unknown",
+    } as Record<string, string>,
+    tunnel: "Internet traffic",
+    tunnelValue: (req: string) => `${req} requests/min`,
+    tunnelErrors: (err: string) => `${err} errors/min`,
+    tunnelLinks: (n: number) => `${n} ${n === 1 ? "connection" : "connections"} to Cloudflare`,
+    tunnelHelp:
+      "Visits to your sites that come in through the Cloudflare tunnel. Errors are visits that couldn't reach your site. 4 connections is normal; 0 means your sites can't be reached from the internet.",
+    tunnelNone: "No connection to Cloudflare",
+  },
+  top: {
+    title: "Using the most",
+    cpuHelp: "Processor share as a percent of one core over the last check. With several cores it can go above 100%.",
+    empty: "No usage measured yet.",
+    cpu: "Processor",
+    ram: "Memory",
+    kind: { site: "Site", service: "Service" } as Record<string, string>,
+    row: (name: string, cpu: string, ram: string) => `${name}: processor ${cpu}, memory ${ram}`,
+  },
+  trends: {
+    temperature: "Battery temperature",
+    cpu: "Processor activity",
+    load: "System load",
+    power: "Battery power (mA)",
+    tunnel: "Requests per minute",
+    tunnelErrors: "Errors per minute",
+    pgSize: "Database size",
+    pgConnections: "Database connections",
+  },
+  site: {
+    description: "This site's processor, memory and response time.",
+    cpu: "Processor",
+    ram: "Memory",
+    response: "Response time",
+    responseValue: (p50: string, p95: string) => `usually ${p50}, slowest ${p95}`,
+    responseHelp:
+      'How long the site takes to answer the panel\'s regular check. "Usually" is the middle value; "slowest" is the time that 1 in 20 checks took longer than.',
+    slow: "Slow",
+    ms: (n: string) => `${n} ms`,
+    samples: (n: number) => `${n} ${n === 1 ? "check" : "checks"}`,
+    noHostnames: "This site has no domain, so there's no response time.",
+    empty: "Charts appear after a few checks.",
+  },
+  services: { cpu: "Processor", ram: "Memory" },
+  databases: {
+    title: "Database server",
+    total: "Total size",
+    connections: "Connections",
+    connectionsOf: (n: string, max: string) => `${n} of ${max}`,
+    connectionsHelp:
+      "Open connections from your sites to the database. When it reaches the limit, sites can't connect.",
+    long: "Long queries",
+    longNone: "None",
+    longHelp: (sec: string) =>
+      `Database work running longer than ${sec}. Many of these can make sites slow. Query text is never shown.`,
+    longRow: (db: string, d: string) => `${db}: running ${d}`,
+  },
+});

@@ -1,5 +1,6 @@
 import { DatabaseIcon } from "lucide-react";
 import { Link } from "react-router";
+import type { LiveMetrics } from "@/shared/metrics.types";
 import type { DatabaseInfo } from "@/shared/panel.types";
 import { type DataColumn, DataTable } from "@/web/components/data-table";
 import { EmptyState } from "@/web/components/empty-state";
@@ -11,6 +12,7 @@ import { tPanel } from "@/web/i18n/en.panel";
 import { formatBytes } from "@/web/shared/format";
 import { ServiceStartButton } from "@/web/shared/service-start";
 import { useApiQuery } from "@/web/shared/use-api-query";
+import { DatabaseServer } from "./databases.server";
 import { panelUrl } from "./panel.api";
 import { TOUCH_HIT } from "./panel.touch";
 
@@ -64,11 +66,17 @@ const columns: DataColumn<DatabaseInfo>[] = [
 /** /panel/databases: PostgreSQL databases with site, owner, size and last good backup; loaded once + refresh button. */
 export function DatabasesPage() {
   const query = useApiQuery<DatabaseInfo[]>(panelUrl("/databases"));
+  // Server summary (size, connections, long queries); refreshed together with the list.
+  const live = useApiQuery<LiveMetrics>(panelUrl("/metrics/live"));
+  const reload = () => {
+    query.reload();
+    live.reload();
+  };
   const header = (
     <PageHeader
       title={t.title}
       description={t.description}
-      meta={{ updatedAt: query.updatedAt, onRefresh: query.reload, refreshing: query.loading }}
+      meta={{ updatedAt: query.updatedAt, onRefresh: reload, refreshing: query.loading }}
     />
   );
   if (query.error?.code === "postgres_down") {
@@ -88,6 +96,9 @@ export function DatabasesPage() {
   return (
     <>
       {header}
+      <div className="mb-4 empty:hidden">
+        <DatabaseServer live={live.data} />
+      </div>
       <QueryView
         query={query}
         codes={tPanel.errorCodes}

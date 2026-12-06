@@ -41,6 +41,7 @@ export const tSiteDetail = msg("site-detail", {
   anchors: {
     label: "Page sections",
     summary: "Overview",
+    usage: "Usage",
     deploy: "Deploy",
     domains: "Domains",
     env: "Environment variables",
