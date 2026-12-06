@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.2] - 2026-12-07
+
+### Added
+
+- Drag and drop a binary onto a site's Deploy card, for the first deploy and for updates. It goes through the same checks, resume prompt and upload as the file picker. Several files or a folder are refused with a message, and a file dropped just outside the card no longer opens in the browser tab.
+
 ## [0.9.1] - 2026-12-06
 
 ### Fixed
