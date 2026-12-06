@@ -8,7 +8,10 @@ Create the client first (the phone's browser works), then paste the values when 
 
 1. Open console.cloud.google.com and pick or create a project.
 2. Open APIs & Services → OAuth consent screen. Fill in the app name and your email.
-   While the app is in Testing, add the email of everyone who may sign in under Test users.
+   Then open Audience and press **Publish app** (confirm). The app only asks for basic permissions,
+   so Google does not review it. This also lets anyone with a Google account sign in (new
+   accounts still get the `user` role). Test users is optional while you only try the panel.
+   An app that stays in Testing stops Google Drive backups after 7 days.
 3. Open APIs & Services → Credentials → Create credentials → OAuth client ID.
 4. Application type: Web application. Any name works, e.g. Panel Termux.
 5. Under Authorized redirect URIs, add this address (exactly, no trailing slash):
@@ -34,6 +37,13 @@ SUPER_ADMIN_EMAILS=you@example.com
 
 8. Restart the panel: `sv restart panel`.
 
+## Google Drive backups (optional)
+
+Backups can go to your own Google Drive. In the same project, turn on the Google Drive API
+(`https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com`),
+make sure the app is published (step 2), then press Connect Google Drive in the panel
+under Settings → Backup.
+
 ## Important
 
 - `APP_BASE_URL` must match the start of the redirect URI exactly: http/https, domain and port.
@@ -46,4 +56,7 @@ SUPER_ADMIN_EMAILS=you@example.com
 - `redirect_uri_mismatch`: the redirect URI in Google differs from `APP_BASE_URL`.
   Make them match, save, wait a few minutes, then try again.
 - `access_denied` while in Testing: the email is not in Test users yet.
+  Publish the app (step 2) to remove this limit.
+- Drive backups stop after about 7 days ("still in Testing"): publish the app,
+  then press Reconnect in Settings → Backup.
 - Empty `.env` template: `panel env > .env.new`. Check what `.env` contains: `panel doctor`.

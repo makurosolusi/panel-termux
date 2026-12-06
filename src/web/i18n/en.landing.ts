@@ -161,7 +161,7 @@ export const tLanding = msg("landing", {
       },
       {
         title: "Off-phone backups",
-        body: "Every day, all databases and panel data go to Cloudflare R2 or S3, with adjustable retention. The restore command is ready to copy.",
+        body: "Every day, all databases and panel data go to your own Google Drive (free, no card) or to R2/S3 storage, with adjustable retention. The restore command is ready to copy.",
       },
       {
         title: "Access & audit",
@@ -239,8 +239,8 @@ export const tLanding = msg("landing", {
         body: "Anyone can sign in as a User with no access. Cloudflare Access in front of the panel is practically required.",
       },
       {
-        title: "Backups need R2 or S3",
-        body: "Without an R2/S3 bucket there are no off-phone backups. Calls to R2 and the Cloudflare API have not been tested end to end with real accounts.",
+        title: "Backups need Google Drive or S3",
+        body: "Without a connected Google Drive or an R2/S3 bucket there are no off-phone backups. Calls to Google Drive, R2 and the Cloudflare API have not been tested end to end with real accounts.",
       },
     ],
   },

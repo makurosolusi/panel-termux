@@ -159,7 +159,7 @@ export const idLanding: Messages<typeof tLanding> = {
       },
       {
         title: "Cadangan di luar HP",
-        body: "Setiap hari, semua database dan data panel dikirim ke Cloudflare R2 atau S3, dengan masa simpan yang bisa diatur. Perintah pemulihan tinggal disalin.",
+        body: "Setiap hari, semua database dan data panel dikirim ke Google Drive milikmu (gratis, tanpa kartu) atau ke penyimpanan R2/S3, dengan masa simpan yang bisa diatur. Perintah pemulihan tinggal disalin.",
       },
       {
         title: "Akses & audit",
@@ -237,8 +237,8 @@ export const idLanding: Messages<typeof tLanding> = {
         body: "Siapa pun bisa masuk sebagai Pengguna tanpa akses. Cloudflare Access praktis wajib di depan panel.",
       },
       {
-        title: "Cadangan butuh R2 atau S3",
-        body: "Tanpa bucket R2/S3 tidak ada cadangan di luar HP. Panggilan ke R2 dan API Cloudflare belum diuji end-to-end dengan akun nyata.",
+        title: "Cadangan butuh Google Drive atau S3",
+        body: "Tanpa Google Drive yang terhubung atau bucket R2/S3 tidak ada cadangan di luar HP. Panggilan ke Google Drive, R2, dan API Cloudflare belum diuji end-to-end dengan akun nyata.",
       },
     ],
   },

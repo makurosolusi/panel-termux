@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { DriveStatus } from "@/shared/backup.drive.types";
 import type { BackupItem, BackupLastGood, BackupRestore, BackupRun, BackupStatus } from "@/shared/backup.types";
 import { BACKUP_ERROR_CODES, backupItemDownloadUrl, backupUrl } from "@/web/backup/backup.api";
 import { canDropRestore } from "@/web/backup/backup.restores";
@@ -20,6 +21,21 @@ import { tBackup } from "@/web/i18n/en.backup";
 import { apiErrorMessage, errorFromResponse } from "@/web/shared/api.client";
 
 // test-only fixtures
+const DRIVE_OFF: DriveStatus = {
+  connected: false,
+  email: null,
+  connectedBy: null,
+  connectedAt: null,
+  folderUrl: null,
+  folderPath: "Panel Termux backups/panel.example.com",
+  quota: null,
+  error: null,
+  errorDetail: null,
+  enableApiUrl: "https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com",
+  audienceUrl: "https://console.cloud.google.com/auth/audience",
+  storageUrl: "https://one.google.com/storage",
+  publishedAck: false,
+};
 const item = (over: Partial<BackupItem> = {}): BackupItem => ({
   kind: "database",
   name: "blog",
@@ -39,6 +55,7 @@ const run = (over: Partial<BackupRun> = {}): BackupRun => ({
   items: [],
   error: null,
   errorCode: null,
+  target: "s3",
   ...over,
 });
 const good = (over: Partial<BackupLastGood> = {}): BackupLastGood => ({
@@ -53,6 +70,10 @@ const good = (over: Partial<BackupLastGood> = {}): BackupLastGood => ({
   ...over,
 });
 const status = (over: Partial<BackupStatus> = {}): BackupStatus => ({
+  target: "s3",
+  drive: DRIVE_OFF,
+  s3Bucket: "panel-backups",
+  panelRestore: null,
   configured: true,
   missing: [],
   hourLocal: 3,

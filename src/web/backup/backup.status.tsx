@@ -6,8 +6,10 @@ import { Section } from "@/web/components/section";
 import { StatusBadge } from "@/web/components/status-badge";
 import { Button } from "@/web/components/ui/button";
 import { tBackup } from "@/web/i18n/en.backup";
+import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 import { Notice } from "@/web/security/security.notice";
 import { formatBytes, formatDateTime } from "@/web/shared/format";
+import { driveCodeOr, driveMessage, unreadableList, WARNING_CODES } from "./backup.drive.state";
 import { type BackupBanner, contentKinds } from "./backup.state";
 import { runStatusKey } from "./backup.status-key";
 
@@ -15,9 +17,24 @@ const t = tBackup.status;
 const b = tBackup.banner;
 
 /** Where the fixes live (Administrasi, super_admin only). */
-const SETTINGS_PATH = "/dev/settings";
+const SETTINGS_PATH = "/dev/settings#backup";
 const DATA_KEY_PATH = "/dev/health#data-key";
 const MB = 1024 * 1024;
+
+/** `BackupStatus.missing` entry of an unconnected Google Drive (a pseudo key, not a setting). */
+const DRIVE_PSEUDO_KEY = "backup.gdrive";
+
+/** What the last whole-panel restore did, and what is left to do after it (new data key, Drive sign-in). */
+function PanelRestoredNotice({ done }: { done: NonNullable<BackupStatus["panelRestore"]> }) {
+  const p = tBackupDrive.panelRestore;
+  return (
+    <Notice tone={done.keyCheck.ok ? "info" : "warning"}>
+      <p>{p.done(formatDateTime(done.at))}</p>
+      {done.keyCheck.unreadable.length > 0 && <p>{p.doneKeyWarning(unreadableList(done.keyCheck.unreadable))}</p>}
+      {done.keyCheck.driveReconnect && <p>{p.doneReconnect}</p>}
+    </Notice>
+  );
+}
 
 function LinkButton({ to, children }: { to: string; children: string }) {
   return (
@@ -53,20 +70,45 @@ export function BackupBanners({
                 {!superAdmin && <p className="text-muted-foreground">{b.keyMismatchAdmin}</p>}
               </Notice>
             );
+          case "drive_error": {
+            const code = driveCodeOr(status.drive.error);
+            return (
+              <Notice
+                key={banner}
+                tone={WARNING_CODES.includes(code) ? "warning" : "danger"}
+                alert
+                actions={superAdmin && <LinkButton to={SETTINGS_PATH}>{b.settingsLink}</LinkButton>}
+              >
+                <p>{driveMessage(code, status.drive.quota)}</p>
+                {!superAdmin && <p className="text-muted-foreground">{b.askSuperAdmin}</p>}
+              </Notice>
+            );
+          }
+          case "panel_restored":
+            return status.panelRestore ? <PanelRestoredNotice key={banner} done={status.panelRestore} /> : null;
           case "not_configured":
             return (
               <Notice
                 key={banner}
                 tone="info"
-                actions={superAdmin && <LinkButton to={SETTINGS_PATH}>{b.settingsLink}</LinkButton>}
+                actions={
+                  superAdmin && (
+                    <LinkButton to={SETTINGS_PATH}>
+                      {status.target === "gdrive" ? tBackupDrive.header.connectLink : b.settingsLink}
+                    </LinkButton>
+                  )
+                }
               >
                 <p>{b.notConfigured}</p>
                 <ul className="flex flex-wrap gap-1">
-                  {status.missing.map((k) => (
-                    <li key={k}>
-                      <code className="rounded bg-background px-1.5 py-0.5 font-mono text-xs">{k}</code>
-                    </li>
-                  ))}
+                  {status.missing.includes(DRIVE_PSEUDO_KEY) && <li>{tBackupDrive.header.notConnected}</li>}
+                  {status.missing
+                    .filter((k) => k !== DRIVE_PSEUDO_KEY)
+                    .map((k) => (
+                      <li key={k}>
+                        <code className="rounded bg-background px-1.5 py-0.5 font-mono text-xs">{k}</code>
+                      </li>
+                    ))}
                 </ul>
                 {!superAdmin && <p className="text-muted-foreground">{b.askSuperAdmin}</p>}
               </Notice>

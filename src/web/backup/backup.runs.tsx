@@ -7,6 +7,8 @@ import { StatusBadge } from "@/web/components/status-badge";
 import { tBackup } from "@/web/i18n/en.backup";
 import { formatBytes, formatDateTime } from "@/web/shared/format";
 import { ItemDownload } from "./backup.download";
+import { driveHintTitle } from "./backup.drive.state";
+import { PanelRestoreButton } from "./backup.panel-restore";
 import { canDownload, type DownloadAccess, SHA_PREVIEW_CHARS } from "./backup.state";
 import { runStatusKey } from "./backup.status-key";
 
@@ -61,6 +63,9 @@ function ItemRow({
           <StatusBadge state="failed" />
         )}
         {canDownload(item, access) && <ItemDownload runId={run.id} index={index} kind={item.kind} />}
+        {item.kind === "panel" && item.ok && !item.pruned && access.superAdmin && !access.keyMismatch && (
+          <PanelRestoreButton run={run} />
+        )}
       </div>
       {sha && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -75,7 +80,14 @@ function ItemRow({
         <StatusBadge tone="warning" label={t.itemWarnings[item.warning]} className="whitespace-normal" />
       )}
       {!item.ok && <ItemError item={item} />}
-      {item.ok && !item.pruned && item.restoreHint && <InlineCode copy>{item.restoreHint}</InlineCode>}
+      {item.ok && !item.pruned && item.restoreHint && (
+        <>
+          {run.target === "gdrive" && access.driveFolder && (
+            <p className="text-xs text-muted-foreground">{driveHintTitle(item.name, access.driveFolder)}</p>
+          )}
+          <InlineCode copy>{item.restoreHint}</InlineCode>
+        </>
+      )}
     </li>
   );
 }

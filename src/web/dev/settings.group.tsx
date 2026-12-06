@@ -1,10 +1,13 @@
 import { ChevronDownIcon, Loader2Icon, SaveIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
+import type { BackupTargetKind } from "@/shared/backup.types";
 import type { DevSetting, SettingKey } from "@/shared/dev.types";
+import { DriveCard } from "@/web/backup/backup.drive.card";
 import { ConfirmAction } from "@/web/components/confirm-action";
 import { StatusBadge } from "@/web/components/status-badge";
 import { Button } from "@/web/components/ui/button";
+import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 import { tSettings } from "@/web/i18n/en.settings";
 import { Notice, ReauthNotice } from "@/web/security/security.notice";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
@@ -12,7 +15,8 @@ import { ApiError, apiErrorMessage } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
 import { DATA_KEY_ANCHOR } from "./onboarding.state";
 import { SettingField } from "./setting.field";
-import { anchorFromHash, fieldDef, GROUP_ANCHOR, type SettingGroup } from "./settings.registry";
+import { SettingsAdvanced } from "./settings.advanced";
+import { anchorFromHash, fieldDef, GROUP_ANCHOR, S3_FIELD_KEYS, type SettingGroup } from "./settings.registry";
 import {
   changedValues,
   changesSitesDir,
@@ -54,11 +58,20 @@ export function SettingsGroup({
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [autoRun, setAutoRun] = useState(0);
+  const [switching, setSwitching] = useState(false);
   const draftOf = (s: DevSetting) => edits[s.key as SettingKey] ?? initialDraft(s);
   const drafts: Drafts = Object.fromEntries(items.map((s) => [s.key, draftOf(s)]));
   const values = changedValues(items, drafts);
   const dirty = Object.keys(values).length > 0;
-  const incomplete = items.some((s) => missingRequired(s, !!fieldDef(s.key as SettingKey).required, draftOf(s)));
+  const target: BackupTargetKind = items.find((s) => s.key === "backup.target")?.value === "s3" ? "s3" : "gdrive";
+  // The S3 fields are only "required" while S3 is the destination; Google Drive has its own card.
+  const incomplete =
+    (group !== "backup" || target === "s3") &&
+    items.some((s) => missingRequired(s, !!fieldDef(s.key as SettingKey).required, draftOf(s)));
+  const isBackup = group === "backup";
+  const fields = items.filter((s) => s.key !== "backup.target");
+  const s3Fields = isBackup ? fields.filter((s) => S3_FIELD_KEYS.has(s.key as SettingKey)) : [];
+  const mainFields = fields.filter((s) => !s3Fields.includes(s));
   const [open, setOpen] = useState(
     () => incomplete || anchorFromHash(window.location.hash) === anchor || window.matchMedia(DESKTOP_QUERY).matches,
   );
@@ -107,6 +120,29 @@ export function SettingsGroup({
     setEdits(({ [key]: _, ...rest }) => rest);
   };
 
+  const switchTarget = async (to: BackupTargetKind) => {
+    setSwitching(true);
+    try {
+      onSaved(await patchSettings({ "backup.target": to }));
+      toast.success(tBackupDrive.advanced.switched);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, t.errorCodes), { duration: ERROR_TOAST_MS });
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const renderField = (s: DevSetting) => (
+    <SettingField
+      key={`${s.key}:${s.updatedAt ?? ""}`}
+      setting={s}
+      draft={draftOf(s)}
+      onDraft={(v) => edit(s.key as SettingKey, v)}
+      error={errors[s.key as SettingKey]}
+      disabled={saving}
+      onRemove={() => remove(s.key as SettingKey)}
+    />
+  );
   const includeSecrets = turnsOnIncludeSecrets(values, items);
   return (
     <section id={anchor} aria-labelledby={titleId} className="scroll-mt-20 rounded-lg border bg-card">
@@ -127,6 +163,7 @@ export function SettingsGroup({
             aria-hidden
           />
         </summary>
+        {isBackup && <DriveCard target={target} onChanged={onReload} />}
         <form
           aria-labelledby={titleId}
           className="flex flex-col border-t"
@@ -135,19 +172,12 @@ export function SettingsGroup({
             void save(false);
           }}
         >
-          <div className="divide-y px-4 py-4">
-            {items.map((s) => (
-              <SettingField
-                key={`${s.key}:${s.updatedAt ?? ""}`}
-                setting={s}
-                draft={draftOf(s)}
-                onDraft={(v) => edit(s.key as SettingKey, v)}
-                error={errors[s.key as SettingKey]}
-                disabled={saving}
-                onRemove={() => remove(s.key as SettingKey)}
-              />
-            ))}
-          </div>
+          <div className="divide-y px-4 py-4">{mainFields.map(renderField)}</div>
+          {s3Fields.length > 0 && (
+            <SettingsAdvanced target={target} busy={switching} onSwitch={(to) => void switchTarget(to)}>
+              {s3Fields.map(renderField)}
+            </SettingsAdvanced>
+          )}
           {notice && (
             <div className="px-4 pb-3">
               {notice === "reauth" ? (
@@ -168,17 +198,19 @@ export function SettingsGroup({
             </div>
           )}
           <div className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-            <ConnectionTest
-              group={group}
-              drafts={drafts}
-              dirty={dirty}
-              autoRun={autoRun}
-              onPickChat={(chatId) => {
-                edit("alerts.telegram_chat_id", chatId);
-                toast.success(t.test.chatPicked);
-              }}
-              onReload={onReload}
-            />
+            {(group !== "backup" || target === "s3" || dirty) && (
+              <ConnectionTest
+                group={group}
+                drafts={drafts}
+                dirty={dirty}
+                autoRun={autoRun}
+                onPickChat={(chatId) => {
+                  edit("alerts.telegram_chat_id", chatId);
+                  toast.success(t.test.chatPicked);
+                }}
+                onReload={onReload}
+              />
+            )}
             <Button type="submit" size="sm" disabled={!dirty || saving} className="sm:ml-auto">
               {saving ? <Loader2Icon className="motion-safe:animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
               {saving ? t.saving : t.save}

@@ -102,6 +102,10 @@ describe("describeAudit", () => {
     "log.download": { target: "web" },
     "job.recover": { target: "blog" },
     "setup.update": { target: "access", meta: { key: "access", done: true } },
+    "backup.drive_connect": {},
+    "backup.drive_disconnect": {},
+    "backup.drive_test": { meta: { ok: true } },
+    "backup.panel_restore": { target: "r1" },
     "integration.fix": { target: "apps_json_rebuild", meta: { key: "apps_json_rebuild", file: "apps_json" } },
     "integration.restore": { target: "apps_json", meta: { file: "apps_json", forced: false } },
   };

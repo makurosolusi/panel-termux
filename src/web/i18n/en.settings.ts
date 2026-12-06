@@ -21,7 +21,8 @@ export const tSettings = msg("settings", {
     },
     backup: {
       title: "Backup",
-      description: "R2 or S3 storage for the daily backup, its schedule, and how long backups are kept.",
+      description:
+        "Where the daily backup goes (Google Drive or S3 storage), its schedule, and how long backups are kept.",
     },
     alerts: {
       title: "Telegram alerts",
@@ -88,6 +89,11 @@ export const tSettings = msg("settings", {
       help: "Folder inside the bucket where backups go. Use a different prefix for each phone that shares a bucket.",
       placeholder: "panel-termux/",
       invalid: "Enter a relative prefix of letters, digits, `. _ - /`, ending in `/`, with no `//` or `..`.",
+    },
+    "backup.target": {
+      label: "Backup destination",
+      help: "Where backups are sent: Google Drive or S3 storage. Changed with the buttons in the backup card.",
+      invalid: "Choose Google Drive or S3.",
     },
     "backup.hour": {
       label: "Daily backup time",

@@ -36,7 +36,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 
 ![Create site wizard](README_ASSETS/06-situs-baru.png)
 
-**Daily backups to S3/R2 with restore tests.** Postgres databases, site folders, tunnel configuration, and `panel.db` are uploaded every day with checksums and retention. **Restore to a new database** proves a backup can be restored without touching the original database. See [Backup and restore](#backup-and-restore).
+**Daily backups to your Google Drive (or S3/R2) with restore tests.** Postgres databases, site folders, tunnel configuration, and `panel.db` are uploaded every day with checksums and retention. **Restore to a new database** proves a backup can be restored without touching the original database. See [Backup and restore](#backup-and-restore).
 
 ![Backups page](README_ASSETS/07-cadangan.png)
 
@@ -70,7 +70,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 - **A spare phone becomes a server without root or Docker.** Bun apps are compiled to a single binary and run by runit in Termux, each as its own service; public domains go through Cloudflare Tunnel, with no public IP or port forwarding.
 - **No Termux commands to memorize.** Installation is one line; after that, services, sites, domains, and databases are managed from the browser. Setup problems are fixed with the **Fix** button, not by editing files.
 - **Deploys do not take sites down.** The old binary is kept, app health is checked, and a failed version is rolled back automatically.
-- **No data loss if the phone breaks or is stolen.** Daily backups to S3/R2 with a [Restore to a new phone](#restore-to-a-new-phone) runbook.
+- **No data loss if the phone breaks or is stolen.** Daily backups to Google Drive (or S3/R2) with a [Restore to a new phone](#restore-to-a-new-phone) runbook.
 - **Know when something breaks.** Overview, problem history, and Telegram notifications for battery, stopped services, crashing apps, unresponsive domains, and stale backups.
 - **Upgrades without breaking the phone.** `pkg upgrade` is never run while PostgreSQL data exists, `cloudflared` and `postgresql` are held, and the panel can be [rolled back](#rollback).
 
@@ -198,6 +198,8 @@ A local build has no release tag, so it cannot be checked against `SHA256SUMS`, 
    - `${APP_BASE_URL}/api/auth/callback/google`, e.g. `https://panel.example.com/api/auth/callback/google`
    - for local development: `http://localhost:3200/api/auth/callback/google` (adjust the port)
 3. Copy the Client ID and Client secret into `.env` (or answer the `panel init` questions).
+4. Open **Google Auth Platform → Audience** and press **Publish app**. Your app only asks for basic permissions, so Google does not review it. While it stays in Testing, only the Test users can sign in and Google stops Drive backups after 7 days.
+5. For Google Drive backups, also turn on the Google Drive API in the same project: `https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com` (the panel shows this link with a **Check** button under Settings → Backup).
 
 Google only accepts public https domains or `localhost`; a Tailscale/LAN IP cannot be used as `APP_BASE_URL`. Offline guide: `panel docs google`.
 
@@ -230,6 +232,7 @@ All other settings are entered under **Administration → Settings** (`/dev/sett
 | --------------- | ------------------------------ | -------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Cloudflare      | `cloudflare.api_token`         | Cloudflare API token       | –                                 | Secret. Permissions **Zone:Read** and **DNS:Edit** (look up the zone and create the site CNAME to the tunnel). Without a token, the DNS step is skipped and the record is created manually. Can be tested before saving. |
 | Cloudflare      | `cloudflare.account_id`        | Cloudflare account ID      | –                                 | 32 hex. Needed to verify account-owned tokens.                                                                                                                                                                           |
+| Backup          | `backup.target`                | Backup destination         | `gdrive`                          | `gdrive` or `s3`. Changed with the buttons in the Backup card; connecting Google Drive sets `gdrive`.                                                                                                                    |
 | Backup          | `backup.s3_endpoint`           | S3 endpoint                | –                                 | Path-style, e.g. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                                                           |
 | Backup          | `backup.s3_bucket`             | Bucket name                | –                                 | Target bucket.                                                                                                                                                                                                           |
 | Backup          | `backup.s3_region`             | Region                     | `auto`                            | R2 uses `auto`.                                                                                                                                                                                                          |
@@ -410,7 +413,19 @@ Apps listed in `apps.json` that are not yet managed by the panel appear under **
 
 ## Backup and restore
 
-Fill in the **Backup** group in Settings, press **Test connection**, and backups then run daily at `backup.hour` (or **Back up now** on the **Backups** page). One run uploads, under `<prefix><yyyy-mm-dd>/<HHMMSS>-`:
+Backups go to **your own Google Drive** (free, no credit card, no bucket) or, under **Advanced**, to S3-compatible storage (Cloudflare R2, Backblaze B2). Existing S3/R2 installs keep using S3 after the upgrade; nothing to do.
+
+**Google Drive (default).** Open **Settings → Backup** and follow the Google Drive card:
+
+1. **Turn on the Google Drive API**: press the button (it opens Google Cloud with the right project page), press Enable, then **Check**.
+2. **Publish your Google app** (Audience → Publish app), then press **I did it**. Without this, Google stops the access after 7 days.
+3. Press **Connect Google Drive**, choose your Google account, and allow the one permission (only the files the panel creates). The panel creates the folder `Panel Termux backups/<panel host>` in your Drive.
+
+The card then shows the account, the storage used (for example 3.1 GB of 15 GB, with the panel's share), and the buttons **Test**, **Open folder in Drive**, **Back up now**, and **Disconnect**. Failures name the exact missing step with one button (API off, app still in Testing, access removed, Drive almost full). Backups are skipped once Drive is 90% full so Gmail keeps working. Downloads from the Backups page go through the panel. Connecting needs a fresh session (sign in again if asked).
+
+**S3-compatible storage (Advanced).** Fill in the endpoint, bucket, region, and keys, press **Test connection**, then **Use S3 for backups**. Cloudflare R2 asks for a payment method; Backblaze B2 does not.
+
+Backups run daily at `backup.hour` (or **Back up now** on the **Backups** page). One run uploads, to S3 under `<prefix><yyyy-mm-dd>/<HHMMSS>-` and to Drive into the folder above:
 
 | File                 | Contents                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -437,7 +452,9 @@ Deleting a site that has a database is refused while a backup is running.
 
 `PANEL_DATA_DIR/secret` encrypts the secret settings (Cloudflare token, S3 keys, Telegram token). This file is **not** included in backups unless `backup.include_secrets` is turned on. Download a copy under **System health → Data key** (needs a fresh session; the file is `panel-termux-data-key-<date>.txt`) and keep it somewhere safe. If this file is lost or swapped, the panel still starts with a new key, reports "The data key doesn't match", and refuses to save secret settings until the old file is restored or you choose "Delete old secret settings" (type `delete` to confirm) and re-enter them.
 
-Restore `panel.db` on the same phone:
+**Restore `panel.db` from the Backups page.** A super admin with a fresh session can press **Restore panel.db** on a run that has a panel database. Type the panel address to confirm. The panel downloads the file, checks its checksum and integrity, saves a copy of the current database under `data/snapshots/panel.db.before-restore.<time>`, and restarts by itself. You are probably signed out afterwards. The backup must have been made with this phone's data key (`data/secret`); if it was not, the panel warns first and the stored secrets in the backup stay unreadable until you restore the old key file or enter them again. Google Drive must be connected again after such a restore.
+
+Restore `panel.db` on the same phone by hand:
 
 ```sh
 sv down panel
@@ -451,6 +468,8 @@ sv up panel
 ### Restore to a new phone
 
 Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + R2), a Google Cloud account (OAuth client), a laptop or another phone for the web sign-in, and **no** files from the old phone except what is in the bucket (`include_secrets=off`, no data key file). Example variables: bucket `BUCKET`, prefix `panel-termux/`. Every block runs in Termux on the new phone unless stated otherwise.
+
+**Backups in Google Drive:** in steps 3 and 4 skip `rclone`. Open drive.google.com (any device), go to `Panel Termux backups/<panel host>`, download the newest run folder (Drive makes a zip), copy it to `~/pulih` on the phone (`termux-setup-storage`, then `~/storage/downloads`), unzip it, and continue with `sha256sum -c`. A new panel can list the old runs itself only when it uses the same Google Cloud project (same Client ID), so reuse the same values if you can.
 
 <details>
 <summary>Full runbook (steps 0 to 15)</summary>

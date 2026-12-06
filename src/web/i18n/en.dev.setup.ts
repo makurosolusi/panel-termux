@@ -37,7 +37,7 @@ export const tDevSetup = msg("dev.setup", {
       action: "Download the data key",
     },
     backup: {
-      title: "Set up backups to R2 or S3",
+      title: "Set up backups to Google Drive",
       body: "A daily backup is sent off the phone. Done once the first backup succeeds.",
       action: "Set up backups",
     },

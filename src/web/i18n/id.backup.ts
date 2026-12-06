@@ -15,10 +15,11 @@ import type { tBackup } from "./en.backup";
 export const idBackup: Messages<typeof tBackup> = {
   section: "Cadangan",
   title: "Cadangan",
-  subtitle: "Cadangan harian database, panel, dan file situs ke penyimpanan R2/S3.",
+  subtitle: "Cadangan harian database, panel, dan file situs ke Google Drive (atau penyimpanan S3).",
   errorCodes: {
     busy: "Pencadangan lain sedang berjalan. Tunggu sampai selesai, lalu coba lagi.",
-    not_configured: "Pencadangan belum diatur. Isi pengaturan penyimpanan R2/S3 di Administrasi → Pengaturan.",
+    not_configured:
+      "Pencadangan belum diatur. Hubungkan Google Drive (atau isi pengaturan S3) di Administrasi → Pengaturan.",
     key_mismatch:
       "Kunci data panel tidak cocok, jadi kunci penyimpanan tidak bisa dibaca. Periksa Kunci data di Administrasi → Kesehatan sistem.",
     pruned: "File ini sudah dihapus oleh retensi.",
@@ -30,6 +31,12 @@ export const idBackup: Messages<typeof tBackup> = {
     already_dropped: "Database uji ini sudah dihapus. Muat ulang halaman untuk melihat daftar terbaru.",
     restore_running: "Pemulihan ini masih berjalan. Tunggu sampai selesai, lalu hapus.",
     not_found: "Cadangan atau uji pemulihan ini sudah tidak ada. Muat ulang halaman untuk melihat daftar terbaru.",
+    target_not_configured:
+      "Cadangan ini tersimpan di tempat yang sekarang belum diatur. Hubungkan Google Drive, atau isi pengaturan S3 di bagian Lanjutan, di Administrasi → Pengaturan.",
+    forbidden: "Hanya Super Admin yang bisa melakukan ini.",
+    integrity_failed: "File cadangan rusak, jadi tidak ada yang diubah.",
+    checksum_mismatch: "Isi file cadangan berbeda dari saat dibuat. Jangan pakai cadangan ini.",
+    download_failed: "File cadangan tidak bisa diunduh dari penyimpanan.",
   },
   headline: {
     running: "Sedang mencadangkan",
@@ -39,9 +46,9 @@ export const idBackup: Messages<typeof tBackup> = {
   banner: {
     keyMismatchAdmin: "Minta Super Admin memperbaiki Kunci data di Administrasi → Kesehatan sistem.",
     keyLink: "Buka Kunci data",
-    notConfigured: "Pencadangan belum diatur. Pengaturan yang belum diisi:",
-    settingsLink: "Buka Administrasi → Pengaturan",
-    askSuperAdmin: "Minta Super Admin mengisi pengaturan ini di Administrasi → Pengaturan.",
+    notConfigured: "Pencadangan belum diatur. Yang masih kurang:",
+    settingsLink: "Buka pengaturan cadangan",
+    askSuperAdmin: "Minta Super Admin mengatur cadangan di Administrasi → Pengaturan.",
   },
   status: {
     title: "Status",
@@ -60,7 +67,7 @@ export const idBackup: Messages<typeof tBackup> = {
     none: "–",
     keyMismatch: "Kunci data tidak cocok. Cadangan berhenti sampai kunci diperbaiki.",
     secretsIncluded:
-      "Cadangan ikut menyimpan kunci rahasia panel (kunci data, .env panel, kredensial tunnel). Siapa pun yang bisa membaca bucket bisa mengambil alih panel ini. Batasi akses bucket.",
+      "Cadangan ikut menyimpan kunci rahasia panel (kunci data, .env panel, kredensial tunnel). Siapa pun yang bisa membuka file cadangan bisa mengambil alih panel ini. Jaga aksesnya tetap pribadi.",
     noKeyCopy:
       "Kunci rahasia tidak ikut dicadangkan dan kunci data belum pernah diunduh. Tanpa salinan, token Cloudflare, kunci penyimpanan, dan token Telegram harus diisi ulang setelah pindah HP.",
   },
@@ -118,6 +125,8 @@ export const idBackup: Messages<typeof tBackup> = {
     upload_failed: "Gagal mengunggah ke penyimpanan.",
     upload_mismatch: "Ukuran file di penyimpanan tidak sama dengan aslinya.",
     key_mismatch: "Kunci data tidak cocok.",
+    quota_low: "Dilewati karena Google Drive hampir penuh, supaya Gmail tetap jalan.",
+    drive_error: "Google Drive menolak unggahan. Periksa Pengaturan → Cadangan → Google Drive.",
   } satisfies Record<BackupItemErrorCode, string>,
   itemFailed: "File ini gagal dicadangkan.",
   itemWarnings: {
