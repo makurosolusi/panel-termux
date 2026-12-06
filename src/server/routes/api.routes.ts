@@ -17,6 +17,7 @@ import { appMeta } from "../db/schema";
 import { createDeployService } from "../deploy/deploy.service";
 import type { HealthTiming } from "../deploy/health.check";
 import { DEFAULT_PORT } from "../env";
+import { termuxPrefix } from "../exec/termux.exec";
 import { type MonitorDeps, monitorFor } from "../monitor/monitor.service";
 import { describeSetting } from "../settings.service";
 import { createSiteService } from "../sites/site.service";
@@ -33,6 +34,7 @@ import { createMeRoutes } from "./me.routes";
 import { createPanelRoutes, panelOnError } from "./panel.routes";
 import { createSecurityRoutes } from "./security.routes";
 import { createSiteRoutes } from "./sites.routes";
+import { createSshKeysRoutes } from "./ssh.keys.routes";
 
 const HTTP_UNAVAILABLE = 503;
 
@@ -143,6 +145,14 @@ export function createApiRoutes(
       .use(createBackupDevRoutes({ auth, ...backupDeps }))
       .use(createAlertRoutes({ auth, db, secret, monitor, telegramFetch: system.offline?.telegramFetch }))
       .use(createSecurityRoutes(auth, { db, secret, appBaseUrl, createdThisBoot }))
+      .use(
+        createSshKeysRoutes(auth, {
+          db,
+          home: system.home,
+          prefix: system.prefix ?? termuxPrefix(),
+          fetch: system.offline?.keysFetch ?? fetch, // fake mode never downloads keys
+        }),
+      )
       .use(createDevRoutes(auth, dev))
       .use(createAndroidRoutes({ auth, db, system }))
       .use(createDevAdminRoutes({ auth, db, secret, system, monitor, backup, jobs, appBaseUrl, createdThisBoot }))

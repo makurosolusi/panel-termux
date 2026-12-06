@@ -111,6 +111,8 @@ export const idDevAudit: Messages<typeof tDevAudit> = {
     driveDisconnect: (a: string) => `${a} memutuskan Google Drive`,
     driveTest: (a: string, state: string) => `${a} mengetes Google Drive: ${state}`,
     panelRestore: (a: string) => `${a} memulihkan database panel dari cadangan`,
+    sshKeyAdd: (a: string, fp: string) => `${a} menambah kunci SSH ${fp}`,
+    sshKeyRemove: (a: string, fp: string) => `${a} menghapus kunci SSH ${fp}`,
     integrationFix: (a: string, file: string) => `${a} memperbaiki persiapan situs (${file})`,
     integrationRestore: (a: string, file: string) => `${a} membatalkan perbaikan ${file}`,
   },

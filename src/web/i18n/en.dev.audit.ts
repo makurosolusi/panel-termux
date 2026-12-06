@@ -113,6 +113,8 @@ export const tDevAudit = msg("dev.audit", {
     driveDisconnect: (a: string) => `${a} disconnected Google Drive`,
     driveTest: (a: string, state: string) => `${a} tested Google Drive: ${state}`,
     panelRestore: (a: string) => `${a} restored the panel database from a backup`,
+    sshKeyAdd: (a: string, fp: string) => `${a} added SSH key ${fp}`,
+    sshKeyRemove: (a: string, fp: string) => `${a} removed SSH key ${fp}`,
     integrationFix: (a: string, file: string) => `${a} fixed the sites setup (${file})`,
     integrationRestore: (a: string, file: string) => `${a} undid the fix to ${file}`,
   },

@@ -1,5 +1,6 @@
 import type { Messages } from "@/shared/i18n";
 import type { DataKeyResetInput } from "@/shared/security.types";
+import type { SshKeyRemoveConfirm } from "@/shared/ssh.keys.types";
 import type { tSecurity } from "./en.security";
 
 /** Indonesian strings of the security cards on Administrasi → Kesehatan sistem (PLAN/04 §5.2–5.3). */
@@ -8,7 +9,25 @@ export const idSecurity: Messages<typeof tSecurity> = {
     reauth_required: "Untuk aksi ini kamu perlu masuk ulang (sesi lebih dari 15 menit).",
     key_mismatch: "Kunci data tidak cocok, jadi kunci data tidak bisa diunduh. Perbaiki kuncinya dulu.",
     key_ok: "Semua pengaturan rahasia sudah terbaca, jadi tidak ada yang perlu dihapus. Muat ulang halaman.",
-    confirm_mismatch: "Kata yang diketik tidak sama. Ketik hapus persis.",
+    confirm_mismatch: "Kata yang diketik tidak sama. Ketik persis seperti diminta.",
+    no_key:
+      "Tidak ada kunci publik. Tempel baris yang diawali ssh-ed25519, ssh-rsa atau ecdsa-sha2-, atau alamat https.",
+    not_a_key:
+      "Ada baris yang bukan kunci publik SSH. Baris yang diawali opsi seperti command= tidak diterima di sini.",
+    private_key: "Itu kunci PRIVAT. Jangan pernah menempelnya di mana pun. Pakai file .pub.",
+    not_https: "Hanya alamat https:// yang diterima.",
+    redirect_not_https: "Alamat itu mengalihkan panel ke alamat yang bukan https, jadi kuncinya tidak dipakai.",
+    source_too_large: "Teksnya terlalu banyak untuk daftar kunci.",
+    fetch_failed: "Kunci gagal diunduh. Cek alamatnya dan internet HP.",
+    bad_fingerprint: "Kunci itu tidak dikenali. Muat ulang halaman.",
+    key_not_found: "Kunci itu sudah tidak ada di file. Muat ulang halaman.",
+    last_key:
+      "Ini kunci terakhir dan SSH hanya menerima kunci, jadi menghapusnya akan mengunci kamu dari SSH. Tambah kunci lain dulu.",
+    last_usable_key:
+      "Kunci lain tidak bisa membuka shell (kunci pengelola, atau dibatasi command=, from=, no-pty atau restrict) dan SSH hanya menerima kunci, jadi menghapus yang ini akan mengunci kamu. Tambah kunci lain dulu.",
+    ssh_keys_symlink:
+      "~/.ssh/authorized_keys adalah tautan ke file lain, jadi panel tidak mengubahnya. Pakai terminal.",
+    ssh_keys_too_large: "~/.ssh/authorized_keys terlalu besar untuk panel. Pakai terminal.",
   },
   dataKey: {
     title: "Kunci data",
@@ -65,6 +84,47 @@ export const idSecurity: Messages<typeof tSecurity> = {
     revokeAllTitle: "Keluarkan semua pengguna?",
     revokeAllBody: "Semua orang, termasuk kamu di perangkat lain, harus masuk lagi. Sesi di perangkat ini tetap.",
     revokedAll: (n: number) => `${n} sesi diakhiri.`,
+  },
+  sshKeys: {
+    title: "Kunci SSH",
+    description:
+      "Komputer yang punya salah satu kunci ini bisa masuk ke HP ini lewat SSH (file ~/.ssh/authorized_keys). Simpan hanya kunci milikmu.",
+    loading: "Memuat kunci SSH…",
+    loadFailed: "Kunci SSH gagal dimuat.",
+    keyOnly: "Hanya kunci",
+    keyOnlyHelp: "Masuk dengan kata sandi mati, jadi SSH hanya bisa dengan salah satu kunci ini.",
+    passwordOn: "Kata sandi aktif",
+    passwordOnHelp: "SSH juga menerima kata sandi Termux.",
+    empty: "Belum ada kunci SSH.",
+    symlink: "~/.ssh/authorized_keys adalah tautan ke file lain, jadi panel hanya menampilkan dan tidak mengubahnya.",
+    tooLarge: "~/.ssh/authorized_keys terlalu besar untuk ditampilkan panel. Pakai terminal.",
+    noName: "(tanpa nama)",
+    options: "dengan opsi",
+    duplicate: (n: number) => `ada ${n} kali di file`,
+    otherLines: (n: number) => `${n} baris lain di file bukan kunci; panel membiarkannya apa adanya.`,
+    maintainer: "Bukan milikmu: ini kunci pengelola server-termux lama. Hapus kecuali kamu yakin masih perlu.",
+    remove: "Hapus",
+    removeTitle: "Hapus kunci SSH ini?",
+    removeBody: (name: string, fp: string) =>
+      `${name} (${fp}) tidak bisa lagi masuk lewat SSH. Bila ini kuncimu sendiri, pastikan kamu punya jalan masuk lain dulu.`,
+    removeLastBody: (name: string, fp: string) =>
+      `${name} (${fp}) adalah kunci terakhir. Setelah dihapus, SSH hanya menerima kata sandi Termux.`,
+    lastKeyBlocked: "Ini kunci terakhir dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
+    lastUsableBlocked:
+      "Ini satu-satunya kunci yang bisa membuka shell (kunci lain adalah kunci pengelola atau dibatasi command=, from=, no-pty atau restrict), dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
+    notUsable:
+      "Kunci terbatas: tidak bisa membuka shell biasa dari mana saja, jadi tidak dihitung sebagai jalan masuk.",
+    removeWord: "hapus" satisfies SshKeyRemoveConfirm,
+    removed: "Kunci SSH dihapus.",
+    addLabel: "Tambah kunci",
+    addPlaceholder: "ssh-ed25519 AAAA… kamu@laptop\natau https://github.com/<nama>.keys",
+    addHelp:
+      "Tempel kunci publikmu (file .pub, satu kunci per baris), atau alamat https yang berisi daftar kunci seperti https://github.com/<nama>.keys.",
+    add: "Tambah kunci",
+    adding: "Menambah…",
+    added: (n: number) => `${n} kunci SSH ditambahkan.`,
+    nothingAdded: "Kunci ini sudah ada di file.",
+    backupNote: "Sebelum setiap perubahan panel menyimpan salinan file lama di ~/.ssh.",
   },
   adminTrust:
     "Admin punya kendali penuh atas HP ini. Admin bisa deploy program yang berjalan dengan akses yang sama seperti panel, sehingga bisa membaca semua file, database, dan kunci data, lalu menjadikan dirinya Super Admin. Program situs yang kamu deploy juga punya akses yang sama. Berikan peran Admin hanya ke orang yang kamu percayai seperti pemilik HP.",

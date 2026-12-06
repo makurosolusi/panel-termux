@@ -28,6 +28,8 @@ export type OfflineClients = {
   dns: Required<SiteDnsProvider>;
   /** In-memory Google Drive (system/drive.fake.ts). */
   driveFetch: typeof fetch;
+  /** Key-list downloads of the SSH keys card (any https URL answers one demo key). */
+  keysFetch: typeof fetch;
 };
 
 /** S3 client for `target`: the offline fake in fake mode, else Bun's S3Client. */

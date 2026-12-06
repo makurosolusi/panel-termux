@@ -2,13 +2,50 @@
 // pasted line) or a local file, read once per init run.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fetchKeyList, isUrlLike, KeyFetchError } from "../server/ssh/ssh.keys.fetch";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { type PublicKey, parseKeys } from "./init.ssh.keys";
 import { INIT_EXIT, type InitContext } from "./init.types";
 
-const FETCH_TIMEOUT_MS = 15_000;
-const MAX_SOURCE_CHARS = 100_000; // a GitHub .keys page is a few hundred bytes per key
+/** The CLI message of a failed download (same words as before the download moved to server/ssh). */
+function fetchExit(src: string, e: KeyFetchError): CliExit {
+  switch (e.reason) {
+    case "not_https":
+      return new CliExit(
+        INIT_EXIT.usage,
+        tr("--ssh-key only accepts https:// URLs.", "--ssh-key hanya menerima URL https://."),
+        tr("example: https://github.com/<account>.keys", "contoh: https://github.com/<akun>.keys"),
+      );
+    case "network":
+      return new CliExit(
+        INIT_EXIT.failed,
+        tr(`Could not download keys from ${src}: ${e.detail}`, `Gagal mengunduh kunci dari ${src}: ${e.detail}`),
+        tr("check the internet", "cek internet"),
+      );
+    case "redirect_not_https":
+      return new CliExit(
+        INIT_EXIT.failed,
+        tr(
+          `${src} redirected to an address that is not https; the keys are not used.`,
+          `${src} dialihkan ke alamat yang bukan https; kunci tidak dipakai.`,
+        ),
+      );
+    case "http_status":
+      return new CliExit(
+        INIT_EXIT.failed,
+        tr(
+          `Could not download keys from ${src}: HTTP ${e.detail}.`,
+          `Gagal mengunduh kunci dari ${src}: HTTP ${e.detail}.`,
+        ),
+      );
+    case "too_large":
+      return new CliExit(
+        INIT_EXIT.failed,
+        tr(`${src} is too large for a key list.`, `${src} terlalu besar untuk daftar kunci.`),
+      );
+  }
+}
 
 /** Reads the `--ssh-key` source: https URL (fetch), `-` (one line from the terminal/stdin), or a local file. */
 async function readSource(ctx: InitContext, src: string): Promise<{ text: string; label: string }> {
@@ -22,48 +59,13 @@ async function readSource(ctx: InitContext, src: string): Promise<{ text: string
       );
     return { text: line, label: tr("the pasted key", "kunci yang ditempel") };
   }
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(src)) {
-    if (!/^https:\/\//i.test(src))
-      throw new CliExit(
-        INIT_EXIT.usage,
-        tr("--ssh-key only accepts https:// URLs.", "--ssh-key hanya menerima URL https://."),
-        tr("example: https://github.com/<account>.keys", "contoh: https://github.com/<akun>.keys"),
-      );
-    let res: Response;
+  if (isUrlLike(src)) {
     try {
-      res = await ctx.host.fetch(src, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      return { text: await fetchKeyList(ctx.host.fetch, src), label: src };
     } catch (e) {
-      const why = (e as Error).message;
-      throw new CliExit(
-        INIT_EXIT.failed,
-        tr(`Could not download keys from ${src}: ${why}`, `Gagal mengunduh kunci dari ${src}: ${why}`),
-        tr("check the internet", "cek internet"),
-      );
+      if (!(e instanceof KeyFetchError)) throw e;
+      throw fetchExit(src, e);
     }
-    // fetch follows redirects: a hop to http:// would hand us keys anyone on the path could have swapped
-    if (!/^https:\/\//i.test(res.url || src))
-      throw new CliExit(
-        INIT_EXIT.failed,
-        tr(
-          `${src} redirected to an address that is not https; the keys are not used.`,
-          `${src} dialihkan ke alamat yang bukan https; kunci tidak dipakai.`,
-        ),
-      );
-    if (!res.ok)
-      throw new CliExit(
-        INIT_EXIT.failed,
-        tr(
-          `Could not download keys from ${src}: HTTP ${res.status}.`,
-          `Gagal mengunduh kunci dari ${src}: HTTP ${res.status}.`,
-        ),
-      );
-    const text = await res.text();
-    if (text.length > MAX_SOURCE_CHARS)
-      throw new CliExit(
-        INIT_EXIT.failed,
-        tr(`${src} is too large for a key list.`, `${src} terlalu besar untuk daftar kunci.`),
-      );
-    return { text, label: src };
   }
   const file = resolve(src);
   try {

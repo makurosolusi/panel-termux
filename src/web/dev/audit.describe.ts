@@ -109,6 +109,8 @@ const SENTENCES = {
   "backup.drive_disconnect": (c) => s.driveDisconnect(c.a),
   "backup.drive_test": (c) => s.driveTest(c.a, c.m.ok === false ? t.failed : t.ok),
   "backup.panel_restore": (c) => s.panelRestore(c.a),
+  "ssh.key_add": (c) => s.sshKeyAdd(c.a, c.target),
+  "ssh.key_remove": (c) => s.sshKeyRemove(c.a, c.target),
   "session.revoke": sessionRevoke,
   "session.revoke_all": (c) => s.sessionAll(c.a, num(c.m.count)),
   "secret.mismatch": (c) => s.secretMismatch(num(c.m.unreadable)),
@@ -134,6 +136,8 @@ const TONES: Partial<Record<AuditAction, StatusTone>> = {
   "site.delete": "warning",
   "backup.restore": "warning",
   "backup.panel_restore": "danger",
+  "ssh.key_add": "warning",
+  "ssh.key_remove": "warning",
   "integration.restore": "warning",
 };
 

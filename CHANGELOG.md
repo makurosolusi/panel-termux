@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **SSH keys** in Settings → Security (super admin): see which keys can sign in to the phone over SSH (type, fingerprint, name), add a key by pasting it or from an https address such as `https://github.com/<account>.keys`, and remove a key by typing `remove`. The panel never removes the last key while SSH accepts keys only, keeps a copy of the old file before each change, and marks the old server-termux maintainer key as "Not yours". Changes need a fresh sign-in and appear in the audit log with the key fingerprint.
+
 ## [0.8.0] - 2026-12-06
 
 Notable: new installs back up to Google Drive by default (free, no credit card). S3-compatible storage (R2, Backblaze B2) moves under **Advanced**, and existing S3 setups keep working and stay on S3.

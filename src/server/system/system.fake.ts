@@ -69,7 +69,16 @@ function seedSandbox(home: string, integration: FakeIntegration): void {
   mkdirSync(cfDir, { recursive: true });
   if (!existsSync(join(cfDir, "config.yml"))) writeFileSync(join(cfDir, "config.yml"), FAKE_CONFIG);
   writeFakeIntegration(home, integration);
+  const sshDir = join(home, ".ssh");
+  if (!existsSync(sshDir)) {
+    mkdirSync(sshDir, { mode: 0o700 });
+    writeFileSync(join(sshDir, "authorized_keys"), FAKE_AUTHORIZED_KEYS, { mode: 0o600 });
+  }
 }
+
+/** Demo ~/.ssh/authorized_keys for the SSH keys card (a public key whose private half was deleted). */
+const FAKE_AUTHORIZED_KEYS =
+  "# demo key of the fake sandbox\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDMfS9QnMcdg1nA15nt310e+V8EyzIk/DQZUb24T2GXo demo@laptop\n";
 
 /** FAKE_SCENARIO_FILE of `home`, or {} when absent. A broken file is an error: the demo would silently lie. */
 function readScenario(home: string): FakeScenario {

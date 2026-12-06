@@ -611,6 +611,7 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
 - Audit mencatat siapa (nama, email, IP disamarkan), kapan, dan dari perangkat apa untuk setiap perubahan; bisa difilter dan diekspor CSV di Administrasi → Audit (header berbahasa Inggris: `time,actor,actor_email,action,target,ip_masked,request_id`).
 - Panel hanya listen di `127.0.0.1`. Jangan pernah membuka port panel ke publik/LAN; akses lewat tunnel, dengan path privat di belakang Cloudflare Access.
 - `.env` panel dan `.env` site disimpan mode 600.
+- **Kunci SSH** (Pengaturan → Keamanan, super admin): menampilkan kunci di `~/.ssh/authorized_keys` berupa jenis, sidik jari SHA256 dan komentar (tidak pernah isi kuncinya), menambah kunci dari baris `.pub` yang ditempel atau alamat `https://` seperti `https://github.com/<akun>.keys` (aturan sama dengan `panel init --ssh-key`), dan menghapus kunci setelah kamu mengetik `hapus`. Menambah dan menghapus perlu sesi baru dan dicatat di log audit hanya dengan sidik jarinya. Panel menolak menghapus kunci terakhir selama SSH hanya menerima kunci (masuk dengan kata sandi mati), membiarkan komentar, opsi dan baris lain persis apa adanya, menyimpan salinan file lama di `~/.ssh` sebelum tiap perubahan (5 terbaru disimpan), dan tidak mengubah file yang berupa symlink atau sangat besar (lebih dari 1 MB). Kunci pengelola server-termux lama ditandai "Bukan milikmu" agar bisa kamu hapus.
 
 ## Keterbatasan
 

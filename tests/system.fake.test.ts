@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTelegramClient } from "@/server/alerts/telegram.client";
+import { fetchKeyList } from "@/server/ssh/ssh.keys.fetch";
+import { parseKeyList } from "@/server/ssh/ssh.keys.parse";
 import { FAKE_S3_DIR } from "@/server/system/external.fake";
 import { parseSiteEntries } from "@/server/system/service.script";
 import { createFakeSystem, FAKE_DNS_ZONE, FAKE_SCENARIO_FILE, type FakeOptions } from "@/server/system/system.fake";
@@ -211,6 +213,13 @@ describe("offline clients (D-W9-4)", () => {
     await s3.delete("p/2026/x.dump");
     await expect(s3.stat("p/2026/x.dump")).rejects.toMatchObject({ code: "NoSuchKey" });
     expect(() => s3.file("../../escape")).toThrow("leaves the bucket");
+  });
+
+  test("fake key-list fetch: any https URL answers a demo key list, no network; the add flow accepts it", async () => {
+    const off = fake({ offline: true }).offline;
+    if (!off) throw new Error("offline clients missing");
+    const text = await fetchKeyList(off.keysFetch, "https://github.com/someone.keys");
+    expect(parseKeyList(text).map((k) => k.type)).toEqual(["ssh-rsa"]);
   });
 
   test("fake Telegram answers sendMessage and getUpdates without a network call; fake DNS verifies", async () => {

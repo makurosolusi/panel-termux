@@ -60,4 +60,7 @@ export type AuditAction =
   | "backup.drive_connect"
   | "backup.drive_disconnect"
   | "backup.drive_test"
-  | "backup.panel_restore";
+  | "backup.panel_restore"
+  // SSH authorized-keys manager (target = key fingerprint)
+  | "ssh.key_add"
+  | "ssh.key_remove";

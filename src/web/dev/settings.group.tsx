@@ -10,6 +10,7 @@ import { Button } from "@/web/components/ui/button";
 import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 import { tSettings } from "@/web/i18n/en.settings";
 import { Notice, ReauthNotice } from "@/web/security/security.notice";
+import { SshKeysCard } from "@/web/security/ssh-keys.card";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { ApiError, apiErrorMessage } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
@@ -165,6 +166,7 @@ export function SettingsGroup({
           />
         </summary>
         {isBackup && <DriveCard target={target} onChanged={onReload} />}
+        {group === "security" && <SshKeysCard />}
         <form
           aria-labelledby={titleId}
           className="flex flex-col border-t"

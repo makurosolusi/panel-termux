@@ -1,6 +1,8 @@
 import type { RevokedSessions, SecurityStatus } from "@/shared/security.types";
+import type { SshKeyAddResult, SshKeyRemoveResult } from "@/shared/ssh.keys.types";
 import { tSecurity } from "@/web/i18n/en.security";
 import { AJAX_HEADERS, ApiError, apiFetch, failedResponse, REAUTH_REQUIRED } from "@/web/shared/api.client";
+import { SSH_KEYS_URL } from "./ssh-keys.state";
 
 /** GET: data key state, Access, sessions (super_admin only; never call it for admins, a 403 navigates to /login). */
 export const SECURITY_STATUS_URL = "/api/dev/security";
@@ -66,6 +68,13 @@ export async function resetDataKey(confirm: string): Promise<SecurityStatus> {
 
 /** POST /api/dev/sessions/revoke-all: ends every session except the caller's. */
 export const revokeAllSessions = () => apiFetch<RevokedSessions>("POST", "/api/dev/sessions/revoke-all");
+
+/** POST pasted key lines or an https URL (fresh session); returns what was added and the new status. */
+export const addSshKeys = (source: string) => apiFetch<SshKeyAddResult>("POST", SSH_KEYS_URL, { source });
+
+/** POST remove of one key by fingerprint with the typed word (fresh session). */
+export const removeSshKey = (fingerprint: string, confirm: string) =>
+  apiFetch<SshKeyRemoveResult>("POST", `${SSH_KEYS_URL}/remove`, { fingerprint, confirm });
 
 /**
  * Signs in with Google again (new, fresh session) and comes back to the current page and anchor. The auth client is

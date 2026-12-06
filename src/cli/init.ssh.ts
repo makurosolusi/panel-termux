@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, join } from "node:path";
+import { DROP_IN_NAME } from "../server/ssh/sshd.keyonly";
 import { probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
@@ -24,7 +25,8 @@ import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.t
 /** Termux sshd's port (openssh package default). */
 export const SSHD_PORT = 8022;
 /** Our drop-in (K22); written only when absent and sshd_config includes sshd_config.d. */
-export const DROP_IN_NAME = "10-key-only.conf";
+export { DROP_IN_NAME };
+
 // File comment in English for every locale: a config file on the phone, not CLI output.
 const DROP_IN = "# panel init --ssh-key: sign-in with a key only (PLAN/07 K22)\nPasswordAuthentication no\n";
 

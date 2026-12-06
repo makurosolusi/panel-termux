@@ -63,10 +63,21 @@ export const fakeTelegramFetch = (async (input: Parameters<typeof fetch>[0]) => 
   return Response.json({ ok: false, error_code: HTTP_NOT_FOUND, description: "Not Found" }, { status: HTTP_NOT_FOUND });
 }) as typeof fetch;
 
+/** Demo public key (private half deleted) every fake key-list URL returns. */
+export const FAKE_KEYS_LIST =
+  "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDBY6MH/10c/YKMldCGnnHDGLVMBi5KdtjtXzXc6HPANQrpEGcDo5J2PT11w8S1ZwBcbKGRVSsdQAqMwxtAsr2hwz5HoelTwTDN03zyz19wDutBzDZCD3zSILcZzWI+fLiRZ4yMfOM6O6xJM9nJUll1Lv2oUM9ugNdmucKfDDsnynJ0Q8S/WxQyfEt5L0PV1Yqz+D0AbYtFoRZOjnQhMGCcF57asIU3TOmkTRvbPj/nLCJI3OztzF1GNq3FByNjzWv3RH61wr75me3mZzdJpfMKC/EOBf5wFoj0KW8WrZf9N4M2LYaVJZ35Oif5RGn5EAe5IlV9OD/kOkzH5YDMI3n/ demo@github\n";
+
+/** Key-list stand-in: every URL answers FAKE_KEYS_LIST from that same URL, no network. */
+export const fakeKeysFetch = (async (input: Parameters<typeof fetch>[0]) => {
+  const res = new Response(FAKE_KEYS_LIST);
+  return Object.defineProperty(res, "url", { value: String(input instanceof Request ? input.url : input) });
+}) as typeof fetch;
+
 /** Offline clients of one fake HOME. */
 export const createOfflineClients = (home: string): OfflineClients => ({
   s3: createFakeS3(join(home, FAKE_S3_DIR)),
   telegramFetch: fakeTelegramFetch,
   dns: createFakeDnsProvider(),
   driveFetch: createFakeDrive({ token: FAKE_DRIVE_TOKEN }).fetch,
+  keysFetch: fakeKeysFetch,
 });
