@@ -9,6 +9,8 @@ const FOOTER_LINKS = [
   { href: t.links.license, label: t.footer.license },
   { href: t.links.changelog, label: t.footer.changelog },
   { href: t.links.releases, label: t.footer.releases },
+  { href: "/privacy", label: t.footer.privacy },
+  { href: "/terms", label: t.footer.terms },
 ] as const;
 
 /** Closing CTA band in signal orange; body text stays full-opacity ink (4.5:1 on --lp-signal, QA M5). */

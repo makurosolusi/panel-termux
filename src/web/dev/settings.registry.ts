@@ -75,6 +75,7 @@ export const SETTING_FIELDS = {
   "alerts.language": { group: "alerts", control: "select", choices: LOCALES },
   "monitor.sample_interval_sec": { group: "monitor", control: "number" },
   "monitor.battery_warn_percent": { group: "monitor", control: "numberOrOff" },
+  "legal.contact": { group: "security", control: "text" },
 } as const satisfies Record<SettingKey, SettingFieldDef>;
 
 /** Metadata of a key (typed wide, so optional fields can be read without narrowing). */

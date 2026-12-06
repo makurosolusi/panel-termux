@@ -10,8 +10,8 @@ const HOME: Record<Role, string> = { user: "/profile", admin: "/panel", super_ad
 /** Minimum role required per protected path prefix. */
 const AREA_MIN_ROLE: Record<string, Role> = { "/profile": "user", "/panel": "admin", "/dev": "super_admin" };
 
-/** Top-level SPA routes; any other path is a public 404 (DECISIONS A7). "/" matches only itself. */
-export const SPA_ROOTS: readonly string[] = ["/", "/login", "/profile", "/panel", "/dev"];
+/** Top-level SPA routes (`/privacy` and `/terms` are public pages Google asks for); any other path is a public 404 (DECISIONS A7). "/" matches only itself. */
+export const SPA_ROOTS: readonly string[] = ["/", "/login", "/privacy", "/terms", "/profile", "/panel", "/dev"];
 
 /** Whether `path` is `root` itself or below it (per path segment, so "/panelx" is not under "/panel"). */
 const under = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`);

@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { EMAIL_RE } from "../shared/address.rules";
 import type { SettingKey } from "../shared/dev.types";
 import { DEFAULT_LOCALE, LOCALES } from "../shared/locale";
 
@@ -71,6 +72,22 @@ function validateEndpoint(v: string): string | null {
 
 const expandHome = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p);
 const s3Key = (v: string) => (S3_KEY_RE.test(v) ? null : "must be 8-256 characters of A-Z, a-z, 0-9, + / = _ -");
+
+const MAX_CONTACT_LEN = 200;
+/** An email address or an http(s) URL, at most 200 characters (the owner's public contact). */
+export function validateContact(v: string): string | null {
+  const bad = "must be an email address or an http(s) URL";
+  if (v.length > MAX_CONTACT_LEN) return bad;
+  if (/^https?:\/\//i.test(v)) {
+    try {
+      const u = new URL(v);
+      return !u.username && !u.password ? null : bad;
+    } catch {
+      return bad; // unparseable URL
+    }
+  }
+  return EMAIL_RE.test(v) ? null : bad;
+}
 
 /** Every runtime setting editable in /dev, keyed by SETTING_KEYS (one list, B8). */
 export const SETTINGS = {
@@ -176,4 +193,6 @@ export const SETTINGS = {
         ? null
         : `must be off or a whole number ${BATTERY_WARN_MIN}-${BATTERY_WARN_MAX}`,
   },
+  // Shown on the public /privacy and /terms pages; empty by default so no address is exposed unless the owner opts in.
+  "legal.contact": { secret: false, default: null, validate: validateContact },
 } satisfies Record<SettingKey, SettingDef>;

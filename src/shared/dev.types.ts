@@ -150,6 +150,7 @@ export const SETTING_KEYS = [
   "alerts.language",
   "monitor.sample_interval_sec",
   "monitor.battery_warn_percent",
+  "legal.contact",
 ] as const;
 /** A registered setting key. */
 export type SettingKey = (typeof SETTING_KEYS)[number];

@@ -28,6 +28,7 @@ import { createAndroidRoutes } from "./android.routes";
 import { createDeployRoutes } from "./deploy.routes";
 import { createDevAdminRoutes } from "./dev.admin.routes";
 import { createDevRoutes, type DevDeps } from "./dev.routes";
+import { createLegalRoutes } from "./legal.routes";
 import { createMeRoutes } from "./me.routes";
 import { createPanelRoutes, panelOnError } from "./panel.routes";
 import { createSecurityRoutes } from "./security.routes";
@@ -133,6 +134,7 @@ export function createApiRoutes(
           return status(HTTP_UNAVAILABLE, { error: "not_ready", message: `database: ${(e as Error).message}` });
         }
       })
+      .use(createLegalRoutes(db))
       .use(createMeRoutes(auth, db))
       .use(createPanelRoutes(auth, { db, secret, system, monitor, jobs, backup, panelPort }))
       .use(createSiteRoutes(auth, sites))

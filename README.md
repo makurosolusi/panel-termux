@@ -419,7 +419,7 @@ Backups go to **your own Google Drive** (free, no credit card, no bucket) or, un
 **Google Drive (default).** Open **Settings → Backup** and follow the Google Drive card:
 
 1. **Turn on the Google Drive API**: press the button (it opens Google Cloud with the right project page), press Enable, then **Check**.
-2. **Publish your Google app** (Audience → Publish app), then press **I did it**. Without this, Google stops the access after 7 days.
+2. **Publish your Google app**: fill in Branding first (the card lists each value with a copy button; the panel serves `/privacy` and `/terms` for it), then Audience → Publish app, then press **I did it**. Without this, Google stops the access after 7 days.
 3. Press **Connect Google Drive**, choose your Google account, and allow the one permission (only the files the panel creates). The panel creates the folder `Panel Termux backups/<panel host>` in your Drive.
 
 The card then shows the account, the storage used (for example 3.1 GB of 15 GB, with the panel's share), and the buttons **Test**, **Open folder in Drive**, **Back up now**, and **Disconnect**. Failures name the exact missing step with one button (API off, app still in Testing, access removed, Drive almost full). Backups are skipped once Drive is 90% full so Gmail keeps working. Downloads from the Backups page go through the panel. Connecting needs a fresh session (sign in again if asked).

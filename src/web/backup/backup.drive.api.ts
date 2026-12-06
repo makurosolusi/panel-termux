@@ -7,10 +7,13 @@ import {
 } from "@/shared/backup.drive.types";
 import { devFetch, devUrl } from "@/web/dev/dev.api";
 import { AJAX_HEADERS, ApiError, errorFromResponse, failedResponse } from "@/web/shared/api.client";
-import { DRIVE_RETURN_QUERY, DRIVE_RETURN_VALUE } from "./backup.drive.state";
+import { DRIVE_ERROR_VALUE, DRIVE_RETURN_QUERY, DRIVE_RETURN_VALUE } from "./backup.drive.state";
 
 /** Where Google sends the browser back to after the consent page; the card finishes the connection from the query. */
 const DRIVE_CALLBACK = `/dev/settings?${DRIVE_RETURN_QUERY}=${DRIVE_RETURN_VALUE}#backup`;
+
+/** Where Better Auth sends the browser when the link fails (adds `&error=<code>`); the card shows the reason. */
+const DRIVE_ERROR_CALLBACK = `/dev/settings?${DRIVE_RETURN_QUERY}=${DRIVE_ERROR_VALUE}#backup`;
 
 const driveUrl = (path = "") => devUrl(`/backup/drive${path}`);
 
@@ -32,6 +35,7 @@ export async function startDriveLink(): Promise<void> {
     provider: "google",
     scopes: [DRIVE_FILE_SCOPE],
     callbackURL: DRIVE_CALLBACK,
+    errorCallbackURL: DRIVE_ERROR_CALLBACK,
     additionalParams: { access_type: "offline", prompt: "consent" },
   });
   if (error) throw new ApiError("network", null, error.code ?? null, error.message ?? null);

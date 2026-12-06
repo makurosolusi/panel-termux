@@ -291,5 +291,7 @@ export const tLanding = msg("landing", {
     license: "MIT license",
     changelog: "Changelog",
     releases: "Releases",
+    privacy: "Privacy",
+    terms: "Terms",
   },
 } as const);

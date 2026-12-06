@@ -102,9 +102,12 @@ export function targetHeader(s: BackupStatus): string | null {
 /** Restore hint prefix of a Drive item: where to download it from (PLAN/10 §3.4). */
 export const driveHintTitle = (file: string, folderPath: string): string => t.item.driveHint(file, folderPath);
 
-/** Query the consent page returns to (`/dev/settings?drive=connected#backup`). */
+/** Query the consent page returns to (`/dev/settings?drive=connected#backup`; `drive=error&error=<code>` on failure). */
 export const DRIVE_RETURN_QUERY = "drive";
 export const DRIVE_RETURN_VALUE = "connected";
+export const DRIVE_ERROR_VALUE = "error";
+/** Query keys Better Auth adds to the error URL; the card removes them after reading. */
+export const LINK_ERROR_QUERY = ["error", "error_description"] as const;
 
 /** True when the user returned from Google's consent page. */
 export const returnedFromGoogle = (search: string): boolean =>
@@ -112,3 +115,12 @@ export const returnedFromGoogle = (search: string): boolean =>
 
 /** Names of unreadable settings for the key warning, comma separated. */
 export const unreadableList = (keys: readonly string[]): string => keys.join(", ");
+
+/** Message for a failed link-social callback (`?drive=error&error=<code>`); null when the URL holds no such failure. */
+export function linkErrorOf(search: string): string | null {
+  const p = new URLSearchParams(search);
+  if (p.get(DRIVE_RETURN_QUERY) !== DRIVE_ERROR_VALUE) return null;
+  const code = p.get("error") ?? "";
+  const known = Object.hasOwn(t.connect.linkErrors, code);
+  return t.connect.linkErrors[known ? (code as keyof typeof t.connect.linkErrors) : "generic"];
+}

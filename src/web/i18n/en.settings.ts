@@ -179,6 +179,12 @@ export const tSettings = msg("settings", {
       help: "Services that can only be stopped by typing their name. `panel` and `cloudflared` can never be stopped from the panel, even if removed from this list.",
       invalid: "Enter service names separated by commas, using only letters, digits, `. _ -`.",
     },
+    "legal.contact": {
+      label: "Public contact",
+      help: "Shown on the public Privacy and Terms pages. Leave empty to show no address.",
+      placeholder: "you@example.com or https://…",
+      invalid: "Enter an email address or an http(s) link.",
+    },
     "audit.retention_days": {
       label: "Keep audit log (days)",
       help: "Audit entries older than this are deleted automatically.",

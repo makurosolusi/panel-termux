@@ -4,6 +4,9 @@
 
 ### Added
 
+- Public **/privacy** and **/terms** pages (no sign-in, English and Indonesian, contact = the first Super Admin email), linked from the landing footer. Google needs both links before it lets you publish the app.
+- The Drive card's "Publish your Google app" step first lists the Branding values (app name, home page, privacy and terms links, authorized domain) with a copy button each.
+- When Google connects the wrong account (`email_does_not_match`) or refuses, the Drive card now says why and how to fix it; after a successful connect it shows a "connected" banner.
 - Back up to your own Google Drive: free, no credit card, no bucket. **Settings → Backup** has a Google Drive card with the two one-time Google Cloud steps as ready-made links (turn on the Drive API, publish the app), a **Connect Google Drive** button, **Test**, **Open folder in Drive**, **Back up now**, **Disconnect**, and the storage used (for example 3.1 GB of 15 GB). Each failure (API off, app still in Testing, access removed, Drive almost full) names the missing step with one fix button.
 - The Backups page says where backups go (the Drive account and storage, or the S3 bucket), shows where to download a Drive item for a manual restore, and shows a Google Drive problem as a banner with a link to the card.
 - **Restore panel.db** on a backup run (super admin, fresh session, type the panel address): the panel checks the file, keeps a copy of the current database, restarts by itself and reloads the page. It warns first when the backup was made with a different data key, and after the restore it says which settings must be entered again and whether Google Drive needs to be connected again.

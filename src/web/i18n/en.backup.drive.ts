@@ -25,6 +25,17 @@ export const tBackupDrive = msg("backup.drive", {
     two: {
       title: "2. Publish your Google app",
       body: "Press Publish app and confirm. Your app only uses basic permissions, so Google doesn't review it. Without this, Google stops the backups after 7 days.",
+      brandingTitle: "Google keeps Publish app switched off until Branding is complete. Fill it in first:",
+      branding: {
+        open: "Open Branding",
+        appName: "App name",
+        home: "App home page",
+        privacy: "Privacy policy link",
+        terms: "Terms of service link",
+        domain: "Authorized domain",
+        emails: "User support email and Developer contact email: your own email address.",
+        copy: (field: string) => `Copy ${field}`,
+      },
       open: "Open Google Cloud",
       ack: "I did it",
       acked: "Marked as done.",
@@ -37,6 +48,13 @@ export const tBackupDrive = msg("backup.drive", {
     connecting: "Connecting…",
     working: "Finishing the connection…",
     connected: "Google Drive is connected.",
+    connectedBanner: "Google Drive is connected. Backups now go to your Drive.",
+    linkErrors: {
+      email_does_not_match:
+        "You picked a different Google account than the one you sign in to the panel with. Press Connect again and choose the same Google account. Tip: use an incognito window so Google doesn't pick another account for you.",
+      access_denied: "Google access was not allowed. Press Connect again and allow it.",
+      generic: "Google could not connect the account. Press Connect again.",
+    },
     note: "Google asks you to allow Panel Termux to use only the files it creates in your Drive.",
     reauth: "For safety, sign in again first (session older than 15 minutes). Then press Connect again.",
     startFailed: "Couldn't open the Google page. Check the internet connection and try again.",

@@ -1,12 +1,14 @@
 import { CheckIcon, ExternalLinkIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import type { DriveStatus } from "@/shared/backup.drive.types";
+import { CopyButton } from "@/web/components/copy-button";
 import { Button } from "@/web/components/ui/button";
 import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { apiErrorMessage } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
 import { ackPublished, testDrive } from "./backup.drive.api";
+import { brandingValues, GOOGLE_BRANDING_URL } from "./backup.drive.branding";
 import { driveMessageOf } from "./backup.drive.state";
 
 const t = tBackupDrive.steps;
@@ -20,6 +22,37 @@ function CloudLink({ href, label }: { href: string; label: string }) {
         {label}
       </a>
     </Button>
+  );
+}
+
+/** The Branding fields of Google's console with one copy button each (values from the address of this panel). */
+function BrandingFields() {
+  const b = t.two.branding;
+  const v = brandingValues(window.location.origin);
+  const rows = [
+    [b.appName, v.appName],
+    [b.home, v.home],
+    [b.privacy, v.privacy],
+    [b.terms, v.terms],
+    [b.domain, v.domain],
+  ] as const;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs font-medium">{t.two.brandingTitle}</p>
+      <dl className="flex flex-col gap-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center gap-2 text-xs">
+            <dt className="w-40 shrink-0 text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 flex-1 break-all font-mono">{value}</dd>
+            <CopyButton value={value} label={b.copy(label)} />
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">{b.emails}</p>
+      <div>
+        <CloudLink href={GOOGLE_BRANDING_URL} label={b.open} />
+      </div>
+    </div>
   );
 }
 
@@ -81,6 +114,7 @@ export function DriveSteps({ drive, onChanged }: { drive: DriveStatus; onChanged
         </li>
         <li className="flex flex-col gap-2 rounded-md border bg-background px-3 py-3">
           <p className="text-sm font-medium">{t.two.title}</p>
+          <BrandingFields />
           <p className="text-xs text-muted-foreground">{t.two.body}</p>
           <div className="flex flex-wrap items-center gap-2">
             <CloudLink href={drive.audienceUrl} label={t.two.open} />

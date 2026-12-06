@@ -25,6 +25,18 @@ export const idBackupDrive: Messages<typeof tBackupDrive> = {
     two: {
       title: "2. Terbitkan aplikasi Google-mu",
       body: "Tekan Publish app (Terbitkan aplikasi) dan konfirmasi. Aplikasimu hanya memakai izin dasar, jadi Google tidak memeriksanya. Tanpa ini, Google menghentikan cadangan setelah 7 hari.",
+      brandingTitle:
+        "Google menonaktifkan tombol Publish app (Terbitkan aplikasi) sampai Branding (Merek) lengkap. Isi dulu:",
+      branding: {
+        open: "Buka Branding",
+        appName: "Nama aplikasi",
+        home: "Halaman beranda aplikasi",
+        privacy: "Tautan kebijakan privasi",
+        terms: "Tautan ketentuan layanan",
+        domain: "Domain resmi",
+        emails: "Email dukungan pengguna dan email kontak developer: alamat emailmu sendiri.",
+        copy: (field: string) => `Salin ${field}`,
+      },
       open: "Buka Google Cloud",
       ack: "Sudah saya lakukan",
       acked: "Ditandai selesai.",
@@ -37,6 +49,13 @@ export const idBackupDrive: Messages<typeof tBackupDrive> = {
     connecting: "Menghubungkan…",
     working: "Menyelesaikan koneksi…",
     connected: "Google Drive terhubung.",
+    connectedBanner: "Google Drive terhubung. Cadangan sekarang dikirim ke Drive-mu.",
+    linkErrors: {
+      email_does_not_match:
+        "Kamu memilih akun Google yang berbeda dari akun untuk masuk ke panel. Tekan Hubungkan lagi dan pilih akun Google yang sama. Tips: pakai jendela penyamaran (incognito) supaya Google tidak memilihkan akun lain.",
+      access_denied: "Akses Google tidak diizinkan. Tekan Hubungkan lagi dan izinkan.",
+      generic: "Google tidak bisa menghubungkan akun. Tekan Hubungkan lagi.",
+    },
     note: "Google akan meminta izin agar Panel Termux hanya memakai file yang dibuatnya sendiri di Drive-mu.",
     reauth: "Demi keamanan, masuk ulang dulu (sesi lebih dari 15 menit). Lalu tekan Hubungkan lagi.",
     startFailed: "Halaman Google tidak bisa dibuka. Periksa koneksi internet, lalu coba lagi.",

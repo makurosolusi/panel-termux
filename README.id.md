@@ -417,7 +417,7 @@ Cadangan dikirim ke **Google Drive milikmu sendiri** (gratis, tanpa kartu kredit
 **Google Drive (bawaan).** Buka **Pengaturan → Cadangan** dan ikuti kartu Google Drive:
 
 1. **Aktifkan Google Drive API**: tekan tombolnya (membuka halaman Google Cloud yang tepat), tekan Enable, lalu **Periksa**.
-2. **Terbitkan aplikasi Google-mu** (Audience → Publish app), lalu tekan **Sudah saya lakukan**. Tanpa ini, Google menghentikan akses setelah 7 hari.
+2. **Terbitkan aplikasi Google-mu**: isi Branding dulu (kartu menampilkan tiap nilai dengan tombol salin; panel menyajikan `/privacy` dan `/terms` untuknya), lalu Audience → Publish app, lalu tekan **Sudah saya lakukan**. Tanpa ini, Google menghentikan akses setelah 7 hari.
 3. Tekan **Hubungkan Google Drive**, pilih akun Google, dan izinkan satu izin itu (hanya file yang dibuat panel). Panel membuat folder `Panel Termux backups/<host panel>` di Drive-mu.
 
 Kartu lalu menampilkan akun, penyimpanan yang terpakai (misalnya 3,1 GB dari 15 GB, beserta bagian panel), dan tombol **Tes**, **Buka folder di Drive**, **Cadangkan sekarang**, dan **Putuskan**. Kegagalan menyebut langkah yang kurang dengan satu tombol (API mati, aplikasi masih Testing, akses dicabut, Drive hampir penuh). Cadangan dilewati saat Drive sudah 90% penuh supaya Gmail tetap jalan. Unduhan dari halaman Cadangan lewat panel. Menghubungkan butuh sesi segar (masuk ulang bila diminta).

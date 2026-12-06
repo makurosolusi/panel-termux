@@ -38,6 +38,10 @@ describe("roles", () => {
   test.each([
     ["/", true],
     ["/login", true],
+    ["/privacy", true],
+    ["/terms", true],
+    ["/terms/x", true],
+    ["/termsx", false],
     ["/profile", true],
     ["/panel/jobs/123", true],
     ["/dev/settings", true],

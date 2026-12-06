@@ -289,5 +289,7 @@ export const idLanding: Messages<typeof tLanding> = {
     license: "Lisensi MIT",
     changelog: "Catatan perubahan",
     releases: "Rilis",
+    privacy: "Privasi",
+    terms: "Ketentuan",
   },
 } as const;

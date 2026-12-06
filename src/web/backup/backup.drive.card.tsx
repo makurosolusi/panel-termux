@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ArchiveIcon, ExternalLinkIcon, Loader2Icon, PlugZapIcon, UnplugIcon } from "lucide-react";
+import { ArchiveIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PlugZapIcon, UnplugIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DriveStatus, DriveTest } from "@/shared/backup.drive.types";
 import type { BackupTargetKind } from "@/shared/backup.types";
@@ -27,6 +27,8 @@ import {
   driveMessage,
   driveMessageOf,
   FIX_FOR,
+  LINK_ERROR_QUERY,
+  linkErrorOf,
   PAUSING_CODES,
   returnedFromGoogle,
   storageLine,
@@ -38,10 +40,10 @@ import { DriveSteps } from "./backup.drive.steps";
 const t = tBackupDrive;
 const tt = t.connected;
 
-/** URL without the `?drive=connected` marker, so a reload does not connect twice. */
+/** URL without the `?drive=…` marker (and Better Auth's error params), so a reload does not repeat the return. */
 function withoutReturnQuery(): string {
   const url = new URL(window.location.href);
-  url.searchParams.delete(DRIVE_RETURN_QUERY);
+  for (const key of [DRIVE_RETURN_QUERY, ...LINK_ERROR_QUERY]) url.searchParams.delete(key);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -66,6 +68,8 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
   const [busy, setBusy] = useState<"connect" | "test" | "run" | null>(null);
   const [test, setTest] = useState<ReturnType<typeof testOutcome> | null>(null);
   const [problem, setProblem] = useState<{ code: string | null; reauth: boolean } | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [justConnected, setJustConnected] = useState(false);
   const finishing = useRef(false);
 
   const refresh = () => {
@@ -75,13 +79,25 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
 
   // Back from Google's consent page: finish the connection once, then drop the marker from the address.
   useEffect(() => {
-    if (finishing.current || !returnedFromGoogle(window.location.search)) return;
+    if (finishing.current) return;
+    const failed = linkErrorOf(window.location.search);
+    if (failed || returnedFromGoogle(window.location.search)) {
+      document.getElementById("drive-card")?.scrollIntoView({ block: "start" });
+    }
+    if (failed) {
+      finishing.current = true;
+      setLinkError(failed);
+      window.history.replaceState(null, "", withoutReturnQuery());
+      return;
+    }
+    if (!returnedFromGoogle(window.location.search)) return;
     finishing.current = true;
     setBusy("connect");
     connectDrive()
       .then(() => {
         toast.success(t.connect.connected);
         setProblem(null);
+        setJustConnected(true);
       })
       .catch((err: unknown) => setProblem({ code: driveCodeOf(err), reauth: isReauthRequired(err) }))
       .finally(() => {
@@ -95,6 +111,8 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
   const connect = async () => {
     setBusy("connect");
     setProblem(null);
+    setLinkError(null);
+    setJustConnected(false);
     try {
       await startDriveLink(); // the browser leaves for Google; nothing below runs on success
     } catch {
@@ -170,6 +188,20 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
         <p role="status" className="flex items-center gap-2 text-sm">
           <Loader2Icon className="size-4 motion-safe:animate-spin" aria-hidden />
           {t.connect.working}
+        </p>
+      )}
+      {linkError && (
+        <Notice tone="danger" alert>
+          <p>{linkError}</p>
+        </Notice>
+      )}
+      {justConnected && d?.connected && (
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 rounded-md border px-3 py-2 text-sm", TONE_CLASS.success)}
+        >
+          <CheckIcon className="size-4 shrink-0" aria-hidden />
+          {t.connect.connectedBanner}
         </p>
       )}
       {problem?.reauth && <ReauthNotice message={t.connect.reauth} />}

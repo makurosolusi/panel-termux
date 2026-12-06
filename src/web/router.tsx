@@ -59,6 +59,8 @@ export const router = createBrowserRouter(
       children: [
         { index: true, Component: LandingPage }, // public, never redirected by SessionGate
         { path: "login", lazy: async () => ({ Component: (await import("@/web/pages/login.page")).LoginPage }) },
+        { path: "privacy", lazy: async () => ({ Component: (await import("@/web/legal/legal.page")).PrivacyPage }) },
+        { path: "terms", lazy: async () => ({ Component: (await import("@/web/legal/legal.page")).TermsPage }) },
         { path: "*", Component: NotFoundRoute },
       ],
     },

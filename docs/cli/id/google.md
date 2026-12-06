@@ -8,6 +8,9 @@ Buat client-nya dulu (boleh dari browser HP), lalu tempel saat ditanya.
 
 1. Buka console.cloud.google.com, pilih atau buat project.
 2. Buka APIs & Services → OAuth consent screen. Isi nama aplikasi dan email kamu.
+   Publish app mati sampai Branding lengkap: nama app, email dukungan, beranda (`APP_BASE_URL`),
+   privasi (`APP_BASE_URL/privacy`), ketentuan (`APP_BASE_URL/terms`), domain resmi (mis.
+   `example.com`), email kontak. Kartu Drive menampilkannya dengan tombol salin.
    Lalu buka Audience dan tekan **Publish app** (konfirmasi). Aplikasi hanya meminta izin dasar,
    jadi Google tidak memeriksanya. Ini juga membuat siapa pun dengan akun Google bisa login
    (akun baru tetap berperan `user`). Test users opsional selama kamu hanya mencoba panel.
@@ -57,6 +60,7 @@ pada Pengaturan → Cadangan.
   Samakan, simpan, tunggu beberapa menit, lalu coba lagi.
 - `access_denied` saat status Testing: email belum ada di Test users.
   Terbitkan aplikasi (langkah 2) untuk menghapus batas ini.
+- `email_does_not_match`: kamu memilih akun Google lain. Hubungkan lagi dengan akun yang sama.
 - Cadangan Drive berhenti setelah sekitar 7 hari ("masih Testing"): terbitkan aplikasi,
   lalu tekan Hubungkan ulang di Pengaturan → Cadangan.
 - Template `.env` kosong: `panel env > .env.new`. Pemeriksaan isi `.env`: `panel doctor`.

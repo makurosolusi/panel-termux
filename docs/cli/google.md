@@ -8,6 +8,9 @@ Create the client first (the phone's browser works), then paste the values when 
 
 1. Open console.cloud.google.com and pick or create a project.
 2. Open APIs & Services → OAuth consent screen. Fill in the app name and your email.
+   Publish app stays off until Branding is complete: app name, support email, home page
+   (`APP_BASE_URL`), privacy (`APP_BASE_URL/privacy`), terms (`APP_BASE_URL/terms`), authorized
+   domain (e.g. `example.com`), contact email. The Drive card lists them with copy buttons.
    Then open Audience and press **Publish app** (confirm). The app only asks for basic permissions,
    so Google does not review it. This also lets anyone with a Google account sign in (new
    accounts still get the `user` role). Test users is optional while you only try the panel.
@@ -57,6 +60,7 @@ under Settings → Backup.
   Make them match, save, wait a few minutes, then try again.
 - `access_denied` while in Testing: the email is not in Test users yet.
   Publish the app (step 2) to remove this limit.
+- `email_does_not_match`: you picked another Google account. Connect again with the same one.
 - Drive backups stop after about 7 days ("still in Testing"): publish the app,
   then press Reconnect in Settings → Backup.
 - Empty `.env` template: `panel env > .env.new`. Check what `.env` contains: `panel doctor`.

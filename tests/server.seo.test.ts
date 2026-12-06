@@ -121,6 +121,11 @@ describe("servePanel SEO routes (production mode)", () => {
     expect(login.status).toBe(200);
     expect(login.headers.get("x-robots-tag")).toBe(NOINDEX);
     expect(await login.text()).toContain(`<meta name="robots" content="${NOINDEX}" />`);
+    for (const path of ["/privacy", "/terms"]) {
+      const page = await get(path);
+      expect(page.status).toBe(200);
+      expect(page.headers.get("x-robots-tag")).toBe(NOINDEX);
+    }
     for (const method of ["GET", "HEAD"]) {
       const res = await get("/nope", { method });
       expect(res.status).toBe(404);

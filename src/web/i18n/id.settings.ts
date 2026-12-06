@@ -174,6 +174,12 @@ export const idSettings: Messages<typeof tSettings> = {
       help: "Layanan yang hanya bisa dihentikan dengan mengetik namanya. `panel` dan `cloudflared` tidak pernah bisa dihentikan dari panel, walau dilepas dari daftar ini.",
       invalid: "Isi nama layanan dipisah koma, hanya huruf, angka, `. _ -`.",
     },
+    "legal.contact": {
+      label: "Kontak publik",
+      help: "Ditampilkan di halaman publik Privasi dan Ketentuan. Kosongkan agar tidak ada alamat yang tampil.",
+      placeholder: "kamu@example.com atau https://…",
+      invalid: "Isi alamat email atau tautan http(s).",
+    },
     "audit.retention_days": {
       label: "Simpan log audit (hari)",
       help: "Entri audit lebih tua dari ini dihapus otomatis.",

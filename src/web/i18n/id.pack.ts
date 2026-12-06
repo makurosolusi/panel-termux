@@ -20,6 +20,7 @@ import type { tHistory } from "./en.history";
 import type { tJob } from "./en.job";
 import type { tLanding } from "./en.landing";
 import type { tLayout } from "./en.layout";
+import type { tLegal } from "./en.legal";
 import type { tOverview } from "./en.overview";
 import type { tPanel } from "./en.panel";
 import type { tSecurity } from "./en.security";
@@ -48,6 +49,7 @@ import { idHistory } from "./id.history";
 import { idJob } from "./id.job";
 import { idLanding } from "./id.landing";
 import { idLayout } from "./id.layout";
+import { idLegal } from "./id.legal";
 import { idOverview } from "./id.overview";
 import { idPanel } from "./id.panel";
 import { idSecurity } from "./id.security";
@@ -78,6 +80,7 @@ export type Domains = {
   history: typeof tHistory;
   job: typeof tJob;
   landing: typeof tLanding;
+  legal: typeof tLegal;
   layout: typeof tLayout;
   overview: typeof tOverview;
   panel: typeof tPanel;
@@ -115,6 +118,7 @@ const idPack: OverlayPack = {
   history: idHistory,
   job: idJob,
   landing: idLanding,
+  legal: idLegal,
   layout: idLayout,
   overview: idOverview,
   panel: idPanel,
