@@ -15,6 +15,7 @@ import { BOOT_LOG_MAX_BYTES, BOOT_SCRIPT, bootLogPath } from "./boot.log";
 import { type CliHost, type CliPaths, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { ANDROID_APPS, BOOT_STARTS_SERVICES } from "./doctor.probe";
+import { DROP_IN_NAME } from "./init.ssh";
 import { defineStep, type PlanLine } from "./init.types";
 
 export { BOOT_SCRIPT } from "./boot.log";
@@ -32,10 +33,21 @@ const docsHint = () => tr("see: panel docs android", "lihat: panel docs android"
 export const watchdogFile = (p: CliPaths) => join(p.panelDir, "panel-watchdog");
 
 /**
+ * Removes sshd's `down` file at boot when init set up key-only login (ported from server-termux's ensure-services):
+ * an openssh upgrade puts the file back, and the next boot would leave the phone without ssh. Without our key-only
+ * drop-in nothing is removed, so a password-login sshd is never turned on behind the user's back.
+ */
+const sshdBlock = (
+  p: CliPaths,
+) => `# an openssh upgrade puts sshd's down file back: keep ssh on when panel init set up key-only login
+if [ -f "${join(p.prefix, "etc", "ssh", "sshd_config.d", DROP_IN_NAME)}" ]; then ${p.prefix}/bin/rm -f "${join(p.svdir, "sshd", "down")}"; fi
+`;
+
+/**
  * Boot script text: absolute tool paths (Termux:Boot starts it with a bare environment), SVDIR + LOGDIR (m4). It logs
- * one line per boot (boot.log.ts, read by doctor), then keeps Termux awake, starts runit and runs the watchdog once,
- * each under `timeout` so nothing can hang the boot. Its comment is English for every locale: a file on the phone,
- * not CLI output.
+ * one line per boot (boot.log.ts, read by doctor), then keeps Termux awake, keeps ssh on (sshdBlock), starts runit and
+ * runs the watchdog once, each under `timeout` so nothing can hang the boot. Its comment is English for every locale:
+ * a file on the phone, not CLI output.
  */
 export const bootScript = (p: CliPaths) => {
   const bin = `${p.prefix}/bin`;
@@ -48,7 +60,7 @@ if [ -f "$LOG" ] && [ "$(($(${bin}/wc -c < "$LOG")))" -gt ${BOOT_LOG_MAX_BYTES} 
 echo "$(${bin}/date +%s) $(${bin}/date '+%F %T') boot: $(/system/bin/uptime 2>&1)" >> "$LOG"
 ${bin}/timeout -k 2 ${WAKE_LOCK_TIMEOUT_SEC} ${bin}/termux-wake-lock </dev/null >/dev/null 2>&1
 export SVDIR="${p.svdir}" LOGDIR="${p.logdir}"
-${bin}/timeout -k 2 ${DAEMON_TIMEOUT_SEC} ${bin}/service-daemon start </dev/null >/dev/null 2>&1
+${sshdBlock(p)}${bin}/timeout -k 2 ${DAEMON_TIMEOUT_SEC} ${bin}/service-daemon start </dev/null >/dev/null 2>&1
 W="${watchdogFile(p)}"
 if [ -x "$W" ]; then ${bin}/timeout -k 2 ${WATCHDOG_TIMEOUT_SEC} "$W" </dev/null >/dev/null 2>&1; fi
 exit 0

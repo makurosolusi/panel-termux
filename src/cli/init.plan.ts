@@ -27,6 +27,7 @@ export const POLICY: Record<InitStepId, Record<InitMode, Policy>> = {
   env: { fresh: "run", repair: "run", upgrade: "report" },
   "panel-sv": { fresh: "run", repair: "run", upgrade: "run" }, // upgrade: only a known old run script (C23)
   sites: { fresh: "run", repair: "run", upgrade: "report" },
+  docs: { fresh: "run", repair: "run", upgrade: "run" }, // only writes missing guides or unedited old copies
   tunnel: { fresh: "run", repair: "run", upgrade: "report" },
   boot: { fresh: "run", repair: "tty", upgrade: "report" },
   watchdog: { fresh: "run", repair: "run", upgrade: "run" }, // existing phones get it too

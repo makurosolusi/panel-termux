@@ -9,6 +9,7 @@ import type { CliIo, Command, ParsedArgs } from "./cli.main";
 import { CliExit } from "./cli.output";
 import { binaryStep } from "./init.binary";
 import { bootStep } from "./init.boot";
+import { docsStep } from "./init.docs";
 import { envStep } from "./init.env";
 import { chooseInitLanguage } from "./init.language";
 import { acquireLock, setUnfinished } from "./init.lock";
@@ -63,6 +64,7 @@ export const INIT_STEPS: readonly InitStep[] = [
   envStep,
   panelSvStep,
   sitesStep,
+  docsStep,
   tunnelStep,
   bootStep,
   watchdogStep,

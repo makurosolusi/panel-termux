@@ -92,7 +92,7 @@ In short: set up the Android apps, create a Google OAuth client, run one line in
 
    This line only works from v0.5.1 on (earlier releases have no `panel` asset). For a specific version, replace `latest/download` with `download/<tag>`. To see the plan first without changing anything: `./panel-termux init --dry-run`.
 
-   `panel init` installs the binary to `~/panel/panel`, then sets up packages, runit, PostgreSQL, `~/panel/.env`, the panel service, the sites folder, the cloudflared tunnel, Termux:Boot, and starts the panel. Before changing anything, init prints its plan and asks for approval. It is safe to run again: what already exists is not overwritten. It asks for (only what is still empty):
+   `panel init` installs the binary to `~/panel/panel`, then sets up packages, runit, PostgreSQL, `~/panel/.env`, the panel service, the sites folder, guides on the phone for people and AI agents (`~/README.md`, `~/CLAUDE.md`, `~/sites/README.md`; an edited copy is never overwritten), the cloudflared tunnel, Termux:Boot, and starts the panel. Before changing anything, init prints its plan and asks for approval. It is safe to run again: what already exists is not overwritten. It asks for (only what is still empty):
    - **Language / Bahasa** for the CLI (asked once, saved as `PANEL_LANG`);
    - **panel address**, e.g. `panel.example.com` (becomes `APP_BASE_URL`);
    - **admin Google email** (`SUPER_ADMIN_EMAILS`);
@@ -186,7 +186,7 @@ A local build has no release tag, so it cannot be checked against `SHA256SUMS`, 
 
 ### Requirements
 
-- **Phone**: 64-bit Android (arm64). Termux from F-Droid/GitHub, plus Termux:Boot and Termux:API from the same source. `panel init` installs the rest: `termux-services` (runit), `util-linux` (`flock`, `setsid`) for the per-site services (see [Sites under runit](#sites-under-runit-appsjson)), `cloudflared` as a runit service with `~/.cloudflared/config.yml`, local PostgreSQL (role `postgres`, or set `PGUSER`), and `curl`. `grun` is only needed for sites with a glibc binary. The [server-termux](https://github.com/makurosolusi/server-termux) repo can also prepare the phone.
+- **Phone**: 64-bit Android (arm64). Termux from F-Droid/GitHub, plus Termux:Boot and Termux:API from the same source. `panel init` installs the rest: `termux-services` (runit), `util-linux` (`flock`, `setsid`) for the per-site services (see [Sites under runit](#sites-under-runit-appsjson)), `cloudflared` as a runit service with `~/.cloudflared/config.yml`, local PostgreSQL (role `postgres`, or set `PGUSER`), and `curl`. `grun` is only needed for sites with a glibc binary (`panel doctor` prints the install line). `panel init` is the only installer: the separate [server-termux](https://github.com/makurosolusi/server-termux) repo is retired. A phone set up with it needs nothing undone, just run `panel init`.
 - **A domain on Cloudflare** (for the tunnel, DNS, and Access).
 - **A Google Cloud account** for the OAuth client.
 - **Development**: [Bun](https://bun.sh) (the version in `bun.lock`/`@types/bun`), macOS/Linux.
@@ -465,7 +465,7 @@ Assumptions: the new phone is clean, you have a Cloudflare account (dashboard + 
 
    If the old phone is lost or stolen, run the [stolen phone runbook](#lost-or-stolen-phone) first, then continue here with a **new data key** (step 10, the path without a key).
 
-1. **Android apps**: install Termux, Termux:Boot, and Termux:API from F-Droid/GitHub (server-termux README step 1). Open Termux.
+1. **Android apps**: install Termux, Termux:Boot, and Termux:API from F-Droid/GitHub (`panel docs android` or [docs/cli/android.md](docs/cli/android.md)). Open Termux.
 2. **Restore tools**:
 
    ```sh

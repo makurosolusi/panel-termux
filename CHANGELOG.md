@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased] - one installer
+
+### Added
+
+- `panel init` writes guides on the phone for people and AI agents: `~/README.md`, `~/CLAUDE.md` (with `~/AGENTS.md` linked to it), `~/sites/README.md`, and Indonesian copies of the two READMEs. A guide you edited is never overwritten; an unedited copy left by server-termux is replaced by the current one.
+- `panel doctor` row `pkg_glibc_runner`: a warning when a site runs through `grun` but `glibc-runner` is missing, with the install line.
+
+### Changed
+
+- `panel init` is the only installer; the separate server-termux repo is retired. A phone set up with server-termux needs nothing undone: run `panel init`.
+- The boot script removes sshd's `down` file (an openssh upgrade puts it back) when `panel init --ssh-key` set up key-only login, so ssh still starts after a reboot.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
