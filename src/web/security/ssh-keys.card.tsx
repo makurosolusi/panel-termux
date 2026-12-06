@@ -9,7 +9,7 @@ import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { apiErrorMessage } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
 import { useApiQuery } from "@/web/shared/use-api-query";
-import { addSshKeys, isReauthRequired, removeSshKey, SECURITY_ERROR_CODES } from "./security.api";
+import { addSshKeys, isReauthRequired, markSshKeyMine, removeSshKey, SECURITY_ERROR_CODES } from "./security.api";
 import { Notice, ReauthNotice } from "./security.notice";
 import { keyName, removeRisk, SSH_KEYS_URL, shortFingerprint, sortedKeys } from "./ssh-keys.state";
 
@@ -20,10 +20,12 @@ function KeyRow({
   status,
   k,
   onRemove,
+  onMine,
 }: {
   status: SshKeysStatus;
   k: SshKeyEntry;
   onRemove: (typed: string) => Promise<void>;
+  onMine: () => Promise<void>;
 }) {
   const name = keyName(k, t.noName);
   const risk = removeRisk(status, k);
@@ -44,11 +46,14 @@ function KeyRow({
           )}
           {risk === "blockedLast" && <p className="text-xs text-muted-foreground">{t.lastKeyBlocked}</p>}
           {risk === "blocked" && <p className="text-xs text-muted-foreground">{t.lastUsableBlocked}</p>}
-          {!k.usable && !k.maintainer && <p className="text-xs text-muted-foreground">{t.notUsable}</p>}
+          {!k.usable && <p className="text-xs text-muted-foreground">{t.notUsable}</p>}
           {k.maintainer && (
-            <Notice tone="warning">
-              <p>{t.maintainer}</p>
-            </Notice>
+            <div className="flex flex-col items-start gap-1">
+              <p className="text-xs text-muted-foreground">{t.maintainer}</p>
+              <Button variant="outline" size="sm" onClick={() => void onMine()}>
+                {t.markMine}
+              </Button>
+            </div>
           )}
         </div>
       </div>
@@ -63,7 +68,7 @@ function KeyRow({
         onConfirm={(typed) => onRemove(typed ?? "")}
         trigger={
           <Button
-            variant={k.maintainer ? "destructive" : "outline"}
+            variant="outline"
             size="sm"
             className="self-start max-sm:ml-6"
             disabled={risk === "blocked" || risk === "blockedLast"}
@@ -116,6 +121,14 @@ export function SshKeysCard() {
     }
   };
 
+  const mine = (fp: string) => async () => {
+    try {
+      if (await sensitive(() => markSshKeyMine(fp))) toast.success(t.markedMine);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, SECURITY_ERROR_CODES), { duration: ERROR_TOAST_MS });
+    }
+  };
+
   const remove = (fp: string) => async (typed: string) => {
     if (await sensitive(() => removeSshKey(fp, typed))) toast.success(t.removed);
   };
@@ -153,7 +166,13 @@ export function SshKeysCard() {
           ) : (
             <ul className="flex flex-col divide-y">
               {sortedKeys(d.keys).map((k) => (
-                <KeyRow key={k.fingerprint} status={d} k={k} onRemove={remove(k.fingerprint)} />
+                <KeyRow
+                  key={k.fingerprint}
+                  status={d}
+                  k={k}
+                  onRemove={remove(k.fingerprint)}
+                  onMine={mine(k.fingerprint)}
+                />
               ))}
             </ul>
           )}

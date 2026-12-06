@@ -108,6 +108,7 @@ describe("describeAudit", () => {
     "backup.panel_restore": { target: "r1" },
     "ssh.key_add": { target: "SHA256:abc", meta: { source: "paste" } },
     "ssh.key_remove": { target: "SHA256:abc", meta: { lines: 1 } },
+    "ssh.key_mine": { target: "SHA256:abc" },
     "integration.fix": { target: "apps_json_rebuild", meta: { key: "apps_json_rebuild", file: "apps_json" } },
     "integration.restore": { target: "apps_json", meta: { file: "apps_json", forced: false } },
   };

@@ -22,7 +22,7 @@ export const tSecurity = msg("security", {
     last_key:
       "This is the last key and SSH only accepts keys, so removing it would lock you out of SSH. Add another key first.",
     last_usable_key:
-      "The other keys can't open a shell (the maintainer key, or limited by command=, from=, no-pty or restrict) and SSH accepts keys only, so removing this one would lock you out. Add another key first.",
+      "The other keys can't open a shell (limited by command=, from=, no-pty or restrict) and SSH accepts keys only, so removing this one would lock you out. Add another key first.",
     ssh_keys_symlink: "~/.ssh/authorized_keys is a link to another file, so the panel won't change it. Use a terminal.",
     ssh_keys_too_large: "~/.ssh/authorized_keys is too large for the panel. Use a terminal.",
   },
@@ -101,7 +101,9 @@ export const tSecurity = msg("security", {
     duplicate: (n: number) => `in the file ${n} times`,
     otherLines: (n: number) =>
       `${n} other ${n === 1 ? "line" : "lines"} in the file ${n === 1 ? "is" : "are"} not a key; the panel keeps ${n === 1 ? "it" : "them"} as ${n === 1 ? "it is" : "they are"}.`,
-    maintainer: "Not yours: this is the old server-termux maintainer key. Remove it unless you know you need it.",
+    maintainer: "This key was shipped by server-termux 0.2.2 and earlier. Remove it only if it is not yours.",
+    markMine: "This is my key",
+    markedMine: "Marked as yours.",
     remove: "Remove",
     removeTitle: "Remove this SSH key?",
     removeBody: (name: string, fp: string) =>
@@ -110,7 +112,7 @@ export const tSecurity = msg("security", {
       `${name} (${fp}) is the last key. After removing it, SSH accepts only the Termux password.`,
     lastKeyBlocked: "This is the last key and SSH accepts keys only, so it can't be removed. Add another key first.",
     lastUsableBlocked:
-      "This is the only key that can open a shell (the others are the maintainer key or limited by command=, from=, no-pty or restrict), and SSH accepts keys only, so it can't be removed. Add another key first.",
+      "This is the only key that can open a shell (the others are limited by command=, from=, no-pty or restrict), and SSH accepts keys only, so it can't be removed. Add another key first.",
     notUsable: "Limited key: it can't open a normal shell from anywhere, so it doesn't count as a way in.",
     removeWord: "remove" satisfies SshKeyRemoveConfirm,
     removed: "SSH key removed.",

@@ -255,7 +255,7 @@ describe("ssh keys service", () => {
     const home2 = join(tmp, `h-link-${n}`);
     mkdirSync(home2);
     symlinkSync(join(home, ".ssh"), join(home2, ".ssh"));
-    expect(sshKeysStatus({ home: home2, prefix }).file).toBe("symlink");
+    expect(sshKeysStatus({ db, home: home2, prefix }).file).toBe("symlink");
   });
 
   test("file over the cap: listed as too_large, edits refused", () => {

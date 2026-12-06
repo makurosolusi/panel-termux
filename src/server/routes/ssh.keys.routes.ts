@@ -1,7 +1,7 @@
 import type { SshKeyRemoveConfirm } from "../../shared/ssh.keys.types";
 import type { Auth } from "../auth/auth.service";
 import { assertFresh, roleGuard } from "../auth/role.guard";
-import { addSshKeys, removeSshKey, type SshKeysDeps, sshKeysStatus } from "../ssh/ssh.keys.service";
+import { addSshKeys, markKeyMine, removeSshKey, type SshKeysDeps, sshKeysStatus } from "../ssh/ssh.keys.service";
 import { ApiError } from "./http.error";
 import { panelOnError } from "./panel.routes";
 
@@ -21,6 +21,11 @@ export function createSshKeysRoutes(auth: Auth, deps: SshKeysDeps) {
       const source = field(body, "source");
       if (typeof source !== "string") throw new ApiError(400, "no_key", "paste a public key or an https URL");
       return addSshKeys(deps, user.id, source);
+    })
+    .post("/security/ssh-keys/mine", ({ body, user, session }) => {
+      assertFresh(session);
+      const fingerprint = field(body, "fingerprint");
+      return markKeyMine(deps, user.id, typeof fingerprint === "string" ? fingerprint : "");
     })
     .post("/security/ssh-keys/remove", ({ body, user, session }) => {
       assertFresh(session);

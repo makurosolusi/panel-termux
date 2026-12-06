@@ -1,5 +1,5 @@
 import type { RevokedSessions, SecurityStatus } from "@/shared/security.types";
-import type { SshKeyAddResult, SshKeyRemoveResult } from "@/shared/ssh.keys.types";
+import type { SshKeyAddResult, SshKeyRemoveResult, SshKeysStatus } from "@/shared/ssh.keys.types";
 import { tSecurity } from "@/web/i18n/en.security";
 import { AJAX_HEADERS, ApiError, apiFetch, failedResponse, REAUTH_REQUIRED } from "@/web/shared/api.client";
 import { SSH_KEYS_URL } from "./ssh-keys.state";
@@ -71,6 +71,10 @@ export const revokeAllSessions = () => apiFetch<RevokedSessions>("POST", "/api/d
 
 /** POST pasted key lines or an https URL (fresh session); returns what was added and the new status. */
 export const addSshKeys = (source: string) => apiFetch<SshKeyAddResult>("POST", SSH_KEYS_URL, { source });
+
+/** POST: marks the flagged shipped key as the owner's (fresh session); hides its hint. */
+export const markSshKeyMine = (fingerprint: string) =>
+  apiFetch<SshKeysStatus>("POST", `${SSH_KEYS_URL}/mine`, { fingerprint });
 
 /** POST remove of one key by fingerprint with the typed word (fresh session). */
 export const removeSshKey = (fingerprint: string, confirm: string) =>

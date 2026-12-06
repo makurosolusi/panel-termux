@@ -63,4 +63,5 @@ export type AuditAction =
   | "backup.panel_restore"
   // SSH authorized-keys manager (target = key fingerprint)
   | "ssh.key_add"
-  | "ssh.key_remove";
+  | "ssh.key_remove"
+  | "ssh.key_mine";

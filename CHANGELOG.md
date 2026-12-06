@@ -11,6 +11,12 @@
 - Settings → Monitoring: **Battery hot from (°C)**, **Battery critical from (°C)** and **Slow site from (ms)**.
 - Anything the phone cannot read says "Not available on this phone" instead of showing 0.
 
+## [0.8.2] - 2026-12-06
+
+### Fixed
+
+- **SSH keys**: the key flagged as shipped by server-termux is often the owner's own and only key, and the panel let you remove it, which could lock you out of SSH. The last-key guard now counts it like any other key, and the flag is a neutral note ("shipped by server-termux 0.2.2 and earlier, remove it only if it is not yours") with a **This is my key** button that hides it (recorded in the audit log).
+>
 ## [0.8.1] - 2026-12-06
 
 ### Added

@@ -24,7 +24,7 @@ export const idSecurity: Messages<typeof tSecurity> = {
     last_key:
       "Ini kunci terakhir dan SSH hanya menerima kunci, jadi menghapusnya akan mengunci kamu dari SSH. Tambah kunci lain dulu.",
     last_usable_key:
-      "Kunci lain tidak bisa membuka shell (kunci pengelola, atau dibatasi command=, from=, no-pty atau restrict) dan SSH hanya menerima kunci, jadi menghapus yang ini akan mengunci kamu. Tambah kunci lain dulu.",
+      "Kunci lain tidak bisa membuka shell (dibatasi command=, from=, no-pty atau restrict) dan SSH hanya menerima kunci, jadi menghapus yang ini akan mengunci kamu. Tambah kunci lain dulu.",
     ssh_keys_symlink:
       "~/.ssh/authorized_keys adalah tautan ke file lain, jadi panel tidak mengubahnya. Pakai terminal.",
     ssh_keys_too_large: "~/.ssh/authorized_keys terlalu besar untuk panel. Pakai terminal.",
@@ -102,7 +102,9 @@ export const idSecurity: Messages<typeof tSecurity> = {
     options: "dengan opsi",
     duplicate: (n: number) => `ada ${n} kali di file`,
     otherLines: (n: number) => `${n} baris lain di file bukan kunci; panel membiarkannya apa adanya.`,
-    maintainer: "Bukan milikmu: ini kunci pengelola server-termux lama. Hapus kecuali kamu yakin masih perlu.",
+    maintainer: "Kunci ini dipasang oleh server-termux 0.2.2 dan yang lebih lama. Hapus hanya bila bukan milikmu.",
+    markMine: "Ini kunci saya",
+    markedMine: "Ditandai sebagai milikmu.",
     remove: "Hapus",
     removeTitle: "Hapus kunci SSH ini?",
     removeBody: (name: string, fp: string) =>
@@ -111,7 +113,7 @@ export const idSecurity: Messages<typeof tSecurity> = {
       `${name} (${fp}) adalah kunci terakhir. Setelah dihapus, SSH hanya menerima kata sandi Termux.`,
     lastKeyBlocked: "Ini kunci terakhir dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
     lastUsableBlocked:
-      "Ini satu-satunya kunci yang bisa membuka shell (kunci lain adalah kunci pengelola atau dibatasi command=, from=, no-pty atau restrict), dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
+      "Ini satu-satunya kunci yang bisa membuka shell (kunci lain dibatasi command=, from=, no-pty atau restrict), dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
     notUsable:
       "Kunci terbatas: tidak bisa membuka shell biasa dari mana saja, jadi tidak dihitung sebagai jalan masuk.",
     removeWord: "hapus" satisfies SshKeyRemoveConfirm,

@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import {
   MAINTAINER_KEY_FINGERPRINT,
   type SshKeyAddResult,
@@ -24,6 +25,7 @@ import {
 } from "../../shared/ssh.keys.types";
 import { recordAudit } from "../audit.service";
 import type { Db } from "../db/client";
+import { appMeta } from "../db/schema";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
 import { fetchKeyList, isUrlLike, type KeyFetch, KeyFetchError, MAX_KEY_SOURCE_CHARS } from "./ssh.keys.fetch";
@@ -69,7 +71,7 @@ function fileState(home: string): SshKeysFileState {
 }
 
 /** Entries of a text, one per fingerprint in file order. */
-function entriesOf(text: string): { keys: SshKeyEntry[]; otherLines: number } {
+function entriesOf(text: string, mine: boolean): { keys: SshKeyEntry[]; otherLines: number } {
   const { entries, otherLines } = parseAuthorizedKeys(text);
   const byFp = new Map<string, SshKeyEntry>();
   for (const e of entries) {
@@ -78,7 +80,7 @@ function entriesOf(text: string): { keys: SshKeyEntry[]; otherLines: number } {
     if (had) {
       had.count++;
       had.options ||= e.options;
-      had.usable ||= e.login && !had.maintainer;
+      had.usable ||= e.login;
       continue;
     }
     byFp.set(fp, {
@@ -87,12 +89,15 @@ function entriesOf(text: string): { keys: SshKeyEntry[]; otherLines: number } {
       comment: e.comment,
       options: e.options,
       count: 1,
-      maintainer: fp === MAINTAINER_KEY_FINGERPRINT,
-      usable: e.login && fp !== MAINTAINER_KEY_FINGERPRINT,
+      maintainer: fp === MAINTAINER_KEY_FINGERPRINT && !mine,
+      usable: e.login,
     });
   }
   return { keys: [...byFp.values()], otherLines };
 }
+
+const MINE_META_KEY = `ssh_key_mine:${MAINTAINER_KEY_FINGERPRINT}`;
+const isMine = (db: Db): boolean => db.select().from(appMeta).where(eq(appMeta.key, MINE_META_KEY)).get() !== undefined;
 
 /** Current text for an edit; ApiError 409 when the file is a symlink or too large. */
 function readForEdit(home: string): { state: SshKeysFileState; text: string } {
@@ -105,11 +110,11 @@ function readForEdit(home: string): { state: SshKeysFileState; text: string } {
 }
 
 /** Status for GET: keys (no key text), file state, key-only sshd. */
-export function sshKeysStatus({ home, prefix }: Pick<SshKeysDeps, "home" | "prefix">): SshKeysStatus {
+export function sshKeysStatus({ db, home, prefix }: Pick<SshKeysDeps, "db" | "home" | "prefix">): SshKeysStatus {
   const file = fileState(home);
   const keyOnly = sshdKeyOnly(prefix);
   if (file !== "ok") return { file, keyOnly, keys: [], otherLines: 0 };
-  return { file, keyOnly, ...entriesOf(readFileSync(paths(home).file, "utf8")) };
+  return { file, keyOnly, ...entriesOf(readFileSync(paths(home).file, "utf8"), isMine(db)) };
 }
 
 /** Utc stamp for a backup name, sortable as text. */
@@ -196,8 +201,8 @@ export async function addSshKeys(
 }
 
 /**
- * Removes every line of `fingerprint`. While sshd is key-only it refuses to remove a usable key (SshKeyEntry.usable)
- * when no other usable key would remain; removing an unusable key never reduces access, so it is always allowed.
+ * Removes every line of `fingerprint`. While sshd is key-only it refuses to remove a usable key (SshKeyEntry.usable,
+ * the flagged shipped key included) when no other usable key would remain; removing an unusable key never reduces access, so it is always allowed.
  * Audited, fingerprint only.
  */
 export function removeSshKey(
@@ -210,7 +215,7 @@ export function removeSshKey(
   const { state, text } = readForEdit(deps.home);
   const next = removeKeyLines(text, fingerprint);
   if (state === "missing" || next.removed === 0) throw new ApiError(404, "key_not_found", "no such key");
-  const before = entriesOf(text).keys;
+  const before = entriesOf(text, isMine(deps.db)).keys;
   const removingUsable = before.some((k) => k.fingerprint === fingerprint && k.usable);
   const usableLeft = before.filter((k) => k.usable && k.fingerprint !== fingerprint).length;
   if (removingUsable && usableLeft === 0 && sshdKeyOnly(deps.prefix)) {
@@ -220,7 +225,7 @@ export function removeSshKey(
       : new ApiError(
           409,
           "last_usable_key",
-          "the other keys cannot open a shell (maintainer key, or limited by command=, from=, no-pty or restrict) " +
+          "the other keys cannot open a shell (limited by command=, from=, no-pty or restrict) " +
             "and SSH accepts keys only; add another key first",
           { others },
         );
@@ -229,4 +234,16 @@ export function removeSshKey(
   recordAudit(deps.db, { actorId, action: "ssh.key_remove", target: fingerprint, meta: { lines: next.removed } });
   log.info(`[ssh] user ${actorId} removed SSH key ${fingerprint} (${next.removed} line(s))`);
   return { removed: next.removed, status: sshKeysStatus(deps) };
+}
+
+/** Hides the "shipped by server-termux" hint: stores the flagged key's fingerprint in app_meta and audits it. */
+export function markKeyMine(deps: SshKeysDeps, actorId: string, fingerprint: string): SshKeysStatus {
+  if (fingerprint !== MAINTAINER_KEY_FINGERPRINT)
+    throw new ApiError(400, "bad_fingerprint", "only the flagged key can be marked as yours");
+  deps.db.transaction((tx) => {
+    tx.insert(appMeta).values({ key: MINE_META_KEY, value: "1" }).onConflictDoNothing().run();
+    recordAudit(tx as unknown as Db, { actorId, action: "ssh.key_mine", target: fingerprint });
+  });
+  log.info(`[ssh] user ${actorId} marked SSH key ${fingerprint} as theirs`);
+  return sshKeysStatus(deps);
 }
