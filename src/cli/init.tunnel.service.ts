@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSyn
 import { dirname, join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import { writeAtomic } from "../server/sites/site.files";
+import { CLOUDFLARED_METRICS_ADDR } from "../server/system/metrics.termux";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { SERVICE_LOG_RUN, svloggerPath } from "./init.runit";
@@ -14,6 +15,10 @@ import { INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 export const CF_SERVICE = "cloudflared";
 /** Marker of the package's run script template (lab L2: `tunnel run --token-file`), as doctor reads it. */
 const TEMPLATE_MARK = "--token-file";
+/** First line under the shebang of our own run script (any version). */
+const OURS_MARK = "# panel init: tunnel ";
+/** Flag of 0.9.0 run scripts: the panel reads tunnel request counters from this endpoint. */
+const METRICS_FLAG = "--metrics";
 /** Tunnel names/UUIDs we put into the run script: no shell metacharacters. */
 const SAFE_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
@@ -37,11 +42,13 @@ export function cloudflaredRunScript(prefix: string, home: string, ref: string):
   return `#!${prefix}/bin/sh
 # panel init: tunnel ${ref}, routes from ~/.cloudflared/config.yml (PLAN/07 §4.4, lab L2 option A).
 export HOME=${home}
-exec cloudflared tunnel --no-autoupdate run ${ref} 2>&1
+exec cloudflared tunnel --no-autoupdate --metrics ${CLOUDFLARED_METRICS_ADDR} run ${ref} 2>&1
 `;
 }
 
 const isTemplate = (run: string | null) => run?.includes(TEMPLATE_MARK) === true;
+/** Our run script from before 0.9.0 (no metrics endpoint); always ours to rewrite. */
+export const isOutdated = (run: string | null) => run?.includes(OURS_MARK) === true && !run.includes(METRICS_FLAG);
 
 /** Reads the service folder, dpkg/apt-mark (read-only probes) and the runsv state. */
 export async function detectService(ctx: InitContext): Promise<ServiceState> {
@@ -77,6 +84,14 @@ export function planService(ctx: InitContext, s: ServiceState): PlanLine[] {
       text: tr(
         "Starting the cloudflared service (also automatically when the phone boots)",
         "Menyalakan layanan cloudflared (juga otomatis setelah HP menyala)",
+      ),
+    });
+  if (isOutdated(s.run))
+    lines.push({
+      kind: "action",
+      text: tr(
+        "Turning on tunnel metrics in the cloudflared run script (loopback only)",
+        "Menyalakan metrik tunnel di run script cloudflared (hanya loopback)",
       ),
     });
   if (s.installed && !s.held)
@@ -166,6 +181,19 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
         tr(
           "The cloudflared run script is still the package template: see panel docs packages",
           "Run script cloudflared masih template paket: lihat panel docs packages",
+        ),
+      );
+  } else if (isOutdated(s.run)) {
+    // Ours, so no question; a running cloudflared restarts through confirmRisky below, which needs a terminal.
+    if (!s.running || ctx.tty) {
+      writeAtomic(join(dir, "run"), script, { mode: 0o700 });
+      ctx.state.changed.push(join(dir, "run"));
+      scriptChanged = true;
+    } else
+      ctx.state.manual.push(
+        tr(
+          `Tunnel metrics turn on after: ${ctx.resumeCommand()} in a terminal`,
+          `Metrik tunnel menyala setelah: ${ctx.resumeCommand()} di terminal`,
         ),
       );
   }

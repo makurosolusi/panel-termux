@@ -31,6 +31,7 @@ import { createDevAdminRoutes } from "./dev.admin.routes";
 import { createDevRoutes, type DevDeps } from "./dev.routes";
 import { createLegalRoutes } from "./legal.routes";
 import { createMeRoutes } from "./me.routes";
+import { createMetricsRoutes } from "./metrics.routes";
 import { createPanelRoutes, panelOnError } from "./panel.routes";
 import { createSecurityRoutes } from "./security.routes";
 import { createSiteRoutes } from "./sites.routes";
@@ -139,6 +140,7 @@ export function createApiRoutes(
       .use(createLegalRoutes(db))
       .use(createMeRoutes(auth, db))
       .use(createPanelRoutes(auth, { db, secret, system, monitor, jobs, backup, panelPort }))
+      .use(createMetricsRoutes(auth, { db, secret, monitor }))
       .use(createSiteRoutes(auth, sites))
       .use(createDeployRoutes(auth, deploys))
       .use(createBackupRoutes({ auth, ...backupDeps }))

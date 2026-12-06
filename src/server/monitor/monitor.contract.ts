@@ -1,6 +1,6 @@
 // Internal monitor contract (PLAN/02 §3.1, C15) shared by the rules, sampler/core and API workers.
 import type { BackupStatus } from "../../shared/backup.types";
-import type { AlertStatus, LoadBaseline, Problem, ProblemKind } from "../../shared/monitor.types";
+import type { AlertStatus, LoadBaseline, Problem, ProblemKind, ProblemSeverity } from "../../shared/monitor.types";
 import type { App, DeviceInfo, Domain, DomainHealth, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
 import type { AppProc, IngressRule } from "../system/system.types";
@@ -22,7 +22,8 @@ export type MonitorSnapshot = {
 
 /** Sampler memory (lost on restart, documented): domain fail/success streaks, restart rings, crash-loop streaks. */
 export type MonitorState = {
-  domains: Map<string, { failures: number; last: DomainHealth }>;
+  /** `ms` = response times of the last answered probes (domain_slow), newest last. */
+  domains: Map<string, { failures: number; last: DomainHealth; ms?: number[] }>;
   /** Ring of app restart counters, 10 min. */
   appRestarts: Map<string, { at: number; restarts: number }[]>;
   /** Last 3 ticks per runit service. */
@@ -30,6 +31,8 @@ export type MonitorState = {
   /** `${kind}:${name}` → until (epoch ms). */
   intentional: Map<string, number>;
   internetDown: boolean;
+  /** battery_hot level of the last tick (hysteresis); absent = none. */
+  batteryHeat?: ProblemSeverity | null;
 };
 
 /** Output of the problem rules: shown problems, those hidden by a cause, and kinds whose input was unavailable. */

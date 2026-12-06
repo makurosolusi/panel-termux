@@ -12,7 +12,9 @@ export type ProblemKind =
   | "battery"
   | "host"
   | "alerts"
-  | "site";
+  | "site"
+  // 0.9.0: the phone itself (reboot); kind "host" is reserved for one-shot notices
+  | "device";
 
 /** `info` (B4) = shown with tone info; never counted in verdicts/counts, never opens an alert event. */
 export type ProblemSeverity = "info" | "warning" | "danger";
@@ -47,6 +49,12 @@ export type ProblemCode =
   | "disk_low"
   | "battery_low"
   | "battery_hot"
+  // 0.9.0: Android reports a bad battery health (OVERHEAT, DEAD, …); params { health }
+  | "battery_health_bad"
+  // 0.9.0: info while the phone's uptime is short; params { bootAt, uptimeMin }
+  | "phone_rebooted"
+  // 0.9.0: median of the recent probes of a domain is above `monitor.slow_ms`; params { p50Ms, p95Ms, thresholdMs }
+  | "domain_slow"
   | "alerts_failing"
   | "site_job_failed"
   // one-shot notices (kind "host"): stored closed, sent once, never shown in the Ringkasan list
@@ -122,6 +130,16 @@ export type MetricPoint = {
   memAvailableMb: number | null;
   diskFreeMb: number | null;
   load5: number | null;
+  /** 0.9.0 */
+  batteryTempC: number | null;
+  batteryCurrentMa: number | null;
+  /** CPU clock as % of max (activity proxy, see CpuMetrics). */
+  cpuFreqPct: number | null;
+  load1: number | null;
+  tunnelReqPerMin: number | null;
+  tunnelErrPerMin: number | null;
+  pgSizeMb: number | null;
+  pgConnections: number | null;
 };
 /** GET /api/panel/metrics?range= — bucket averages, oldest first, at most 100 points (bounded, no pagination). */
 export type MetricSeries = { range: MetricRange; bucketSec: number; points: MetricPoint[] };

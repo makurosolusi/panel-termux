@@ -166,6 +166,19 @@ export const idProblem: ProblemCopy = {
         `Baterai panas (${formatTemperature(num(params.temperatureC), "id")})`,
       detail: () => "Pindahkan HP ke tempat sejuk atau lepas casingnya.",
     },
+    battery_health_bad: {
+      title: (_target: string, params: ProblemParams) => `Android melaporkan baterai ${str(params.health)}`,
+      detail: () => "Cabut charger bila HP panas; baterai yang rusak perlu diganti.",
+    },
+    phone_rebooted: {
+      title: (_target: string, params: ProblemParams) => `HP menyala ulang ${n0(params.uptimeMin)} menit lalu`,
+      detail: () => "Situs dan layanan menyala lagi sendiri. Periksa semuanya sudah berjalan.",
+    },
+    domain_slow: {
+      title: (target: string) => `${target} lambat menjawab`,
+      detail: (_target: string, params: ProblemParams) =>
+        `Biasanya ${n0(params.p50Ms)} ms (paling lambat ${n0(params.p95Ms)} ms); batasnya ${n0(params.thresholdMs)} ms.`,
+    },
     alerts_failing: {
       title: () => "Notifikasi Telegram gagal terkirim",
       detail: (_target: string, params: ProblemParams) =>

@@ -9,6 +9,7 @@ import { createTarArchive } from "./archive.tar";
 import { createTermuxCloudflared, parseRouteDns } from "./cloudflared.termux";
 import { createOfflineClients } from "./external.fake";
 import { FAKE_INTEGRATIONS, type FakeIntegration, writeFakeIntegration } from "./fake.integration";
+import { createFakeMetrics } from "./metrics.fake";
 import { createFakePostgres } from "./postgres.fake";
 import { DnsRecordExistsError, type RunitControlOptions, type RunitService, type SystemAdapters } from "./system.types";
 
@@ -245,6 +246,7 @@ export function createFakeSystem({
           plugged: "unplugged",
           temperatureC: 31.5,
           health: "GOOD",
+          currentMa: -420,
           ...scenario.battery,
         },
         cpuCores: 8,
@@ -254,6 +256,11 @@ export function createFakeSystem({
         uptimeSec: Math.floor((Date.now() - t0) / MS_PER_SEC) + 86_400,
       }),
     },
+    metrics: createFakeMetrics(async () =>
+      [...svcs.map((s) => svcView(s).pid), ...(await hooks.apps.procs()).map((a) => a.pid)].filter(
+        (p): p is number => p !== null,
+      ),
+    ),
     // Real tar on the host (macOS/Linux); site archives are small in tests.
     archive: createTarArchive(Bun.which("tar") ?? "/usr/bin/tar"),
     prefix: join(home, "usr"),

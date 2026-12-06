@@ -68,9 +68,18 @@ describe("boot (PLAN/04 F6/F7)", () => {
     db.$client.run(
       "DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)",
     );
-    // The newest migration (0010) adds a column, which SQLite cannot guard with IF NOT EXISTS: undo it so the
+    // The newest migration (0011) adds columns, which SQLite cannot guard with IF NOT EXISTS: undo them so the
     // migration is really pending again. Adjust when a newer migration lands.
-    db.$client.run("ALTER TABLE backup_run DROP COLUMN target");
+    for (const c of [
+      "battery_current_ma",
+      "cpu_freq_pct",
+      "tunnel_req_per_min",
+      "tunnel_err_per_min",
+      "pg_size_mb",
+      "pg_connections",
+    ])
+      db.$client.run(`ALTER TABLE metric_sample DROP COLUMN ${c}`);
+    db.$client.run("DROP TABLE process_sample");
     db.$client.close();
 
     await bootOnce();

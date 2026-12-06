@@ -119,6 +119,8 @@ export type Battery = {
   temperatureC: number | null;
   /** 0.3.0 */
   health?: string | null;
+  /** 0.9.0: battery current in mA, + charging / − discharging; null when not reported. */
+  currentMa?: number | null;
 };
 
 /** Device metrics in GET /overview. `load` = 1/5/15-minute load average; `cpuCores` = logical CPUs. */

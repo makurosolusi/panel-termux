@@ -48,6 +48,9 @@ const CODES = {
   host_rebooted: 1,
   panel_restarted_unexpectedly: 1,
   backup_target_error: 1,
+  battery_health_bad: 1,
+  phone_rebooted: 1,
+  domain_slow: 1,
 } satisfies Record<ProblemCode, 1>;
 
 describe("problem copy", () => {

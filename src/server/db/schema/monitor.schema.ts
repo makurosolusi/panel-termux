@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { ProcessKind } from "../../../shared/metrics.types";
 import type { ProblemCode, ProblemKind, ProblemParams, ProblemSeverity } from "../../../shared/monitor.types";
 import type { BatteryStatus } from "../../../shared/panel.types";
 
@@ -19,7 +20,27 @@ export const metricSample = sqliteTable("metric_sample", {
   load5: real("load5"),
   problemsDanger: integer("problems_danger").notNull(),
   problemsWarning: integer("problems_warning").notNull(),
+  // 0011 (0.9.0): detailed metrics; null = unreadable that tick or a row from before 0.9.0
+  batteryCurrentMa: integer("battery_current_ma"),
+  cpuFreqPct: real("cpu_freq_pct"),
+  tunnelReqPerMin: real("tunnel_req_per_min"),
+  tunnelErrPerMin: real("tunnel_err_per_min"),
+  pgSizeMb: integer("pg_size_mb"),
+  pgConnections: integer("pg_connections"),
 });
+
+/** 0011: CPU% and RSS of one site/service per tick (pruned with metric_sample). */
+export const processSample = sqliteTable(
+  "process_sample",
+  {
+    kind: text("kind").$type<ProcessKind>().notNull(),
+    name: text("name").notNull(),
+    at: integer("at").notNull(),
+    cpuPct: real("cpu_pct"),
+    rssMb: real("rss_mb"),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.name, t.at] }), index("process_sample_at_idx").on(t.at)],
+);
 
 /**
  * One row per domain probe; `localStatus` only when the public probe failed.

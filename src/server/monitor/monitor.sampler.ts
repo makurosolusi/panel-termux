@@ -125,6 +125,8 @@ export function createSampler(deps: SamplerDeps) {
     const t = now();
     observe(deps.state, snap, t, intervalSec);
     const result = computeProblems(snap, deps.state, await deps.context(intervalSec, snap), t);
+    if (snap.device.ok)
+      deps.state.batteryHeat = result.problems.find((p) => p.code === "battery_hot")?.severity ?? null;
     await deps.commit({ snap, result, checks, now: t });
     sampledAt = t;
     lastTickMs = now() - started;

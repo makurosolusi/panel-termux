@@ -172,6 +172,19 @@ export const tProblem = msg("problem", {
         `Battery is hot (${formatTemperature(num(params.temperatureC), "en")})`,
       detail: () => "Move the phone somewhere cooler or take off its case.",
     },
+    battery_health_bad: {
+      title: (_target: string, params: ProblemParams) => `Android reports the battery as ${str(params.health)}`,
+      detail: () => "Unplug the charger if the phone is hot; a dead or failing battery needs replacing.",
+    },
+    phone_rebooted: {
+      title: (_target: string, params: ProblemParams) => `The phone restarted ${n0(params.uptimeMin)} min ago`,
+      detail: () => "Sites and services start again on their own. Check that everything is running.",
+    },
+    domain_slow: {
+      title: (target: string) => `${target} is answering slowly`,
+      detail: (_target: string, params: ProblemParams) =>
+        `Typical answer ${n0(params.p50Ms)} ms (slowest ${n0(params.p95Ms)} ms); the limit is ${n0(params.thresholdMs)} ms.`,
+    },
     alerts_failing: {
       title: () => "Telegram alerts aren't being delivered",
       detail: (_target: string, params: ProblemParams) =>

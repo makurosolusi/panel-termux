@@ -19,7 +19,7 @@ const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9
 const RESOURCE_NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** Validates a service/app name from the URL (400 `invalid_name`). */
-function assertName(name: string): string {
+export function assertName(name: string): string {
   if (!RESOURCE_NAME_RE.test(name)) throw new ApiError(400, "invalid_name", `invalid name ${JSON.stringify(name)}`);
   return name;
 }
@@ -39,7 +39,8 @@ function logLines(raw: string | undefined): number {
   return Math.min(n, MAX_LOG_LINES);
 }
 
-function metricRange(raw: string | undefined): MetricRange {
+/** Validates `range` (default 24h; 400 `invalid_range`). */
+export function metricRange(raw: string | undefined): MetricRange {
   if (raw === undefined || raw === "" || raw === "24h") return "24h";
   if (raw === "7d") return "7d";
   throw new ApiError(400, "invalid_range", 'range must be "24h" or "7d"');

@@ -38,6 +38,11 @@ const SAMPLE_INTERVAL_MAX_SEC = 600;
 // Below 15 % is always danger (B3), so the warn threshold starts above it.
 const BATTERY_WARN_MIN = 16;
 const BATTERY_WARN_MAX = 100;
+// Battery temperature alerts (°C): Android itself throttles near 45–50.
+const BATTERY_TEMP_MIN_C = 30;
+const BATTERY_TEMP_MAX_C = 80;
+const SLOW_MS_MIN = 200;
+const SLOW_MS_MAX = 60_000;
 
 const TELEGRAM_TOKEN_RE = /^\d{5,16}:[A-Za-z0-9_-]{30,64}$/;
 const TELEGRAM_CHAT_RE = /^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/;
@@ -192,6 +197,22 @@ export const SETTINGS = {
       v === "off" || intIn(v, BATTERY_WARN_MIN, BATTERY_WARN_MAX)
         ? null
         : `must be off or a whole number ${BATTERY_WARN_MIN}-${BATTERY_WARN_MAX}`,
+  },
+  // 0.9.0: battery_hot warning / danger thresholds (a danger below the warning acts as both).
+  "monitor.battery_hot_c": { secret: false, default: "45", validate: wholeIn(BATTERY_TEMP_MIN_C, BATTERY_TEMP_MAX_C) },
+  "monitor.battery_danger_c": {
+    secret: false,
+    default: "50",
+    validate: wholeIn(BATTERY_TEMP_MIN_C, BATTERY_TEMP_MAX_C),
+  },
+  // 0.9.0: domain_slow when the median of a domain's recent probes reaches this many ms.
+  "monitor.slow_ms": {
+    secret: false,
+    default: "3000",
+    validate: (v) =>
+      v === "off" || intIn(v, SLOW_MS_MIN, SLOW_MS_MAX)
+        ? null
+        : `must be off or a whole number ${SLOW_MS_MIN}-${SLOW_MS_MAX}`,
   },
   // Shown on the public /privacy and /terms pages; empty by default so no address is exposed unless the owner opts in.
   "legal.contact": { secret: false, default: null, validate: validateContact },

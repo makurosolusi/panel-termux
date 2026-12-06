@@ -6,6 +6,8 @@ const FAKE_DUMP_MAGIC = "PGDMP";
 const FAKE_SERVER_VERSION = "18.7";
 /** Tables every fake restore reports. */
 const FAKE_TABLE_COUNT = 3;
+/** Connection numbers every fake stats call reports. */
+const FAKE_CONNECTIONS = { connections: 6, maxConnections: 100 };
 
 /** In-memory PostgreSQL: dumps are small marker files that verify/restore check. `initial` replaces the demo list. */
 export function createFakePostgres(initial?: DatabaseInfo[]): PostgresAdapter {
@@ -49,5 +51,17 @@ export function createFakePostgres(initial?: DatabaseInfo[]): PostgresAdapter {
       return { tableCount: FAKE_TABLE_COUNT };
     },
     dropDatabase: async (name) => drop(name),
+    stats: async (longQuerySec) => {
+      const sorted = databases
+        .map(({ name, sizeBytes }) => ({ name, sizeBytes }))
+        .sort((a, b) => b.sizeBytes - a.sizeBytes);
+      return {
+        totalBytes: sorted.reduce((n, d) => n + d.sizeBytes, 0),
+        databases: sorted,
+        ...FAKE_CONNECTIONS,
+        longRunning: [],
+        longRunningThresholdSec: longQuerySec,
+      };
+    },
   };
 }

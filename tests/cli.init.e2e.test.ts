@@ -111,7 +111,7 @@ describe("panel init end to end on the fake phone", () => {
     expect(statSync(p.dataDir).mode & 0o777).toBe(0o700);
     expect(readFileSync(sv("panel", "run"), "utf8")).toBe(PANEL_RUN_TEMPLATE);
     for (const s of ["panel", "pm2", "postgres", "cloudflared", "sshd"]) expect(existsSync(sv(s, "down"))).toBe(false);
-    expect(readFileSync(sv("cloudflared", "run"), "utf8")).toContain("--no-autoupdate run");
+    expect(readFileSync(sv("cloudflared", "run"), "utf8")).toContain("--no-autoupdate --metrics 127.0.0.1:20241 run");
     expect(readFileSync(join(h.paths.home, "sites", "apps.json"), "utf8")).toBe("[]\n");
     expect(statSync(join(h.paths.home, "sites", "apps.json")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(h.paths.svdir, "pm2"))).toBe(false);

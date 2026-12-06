@@ -15,7 +15,7 @@ const freshDb = (): Db => {
   const dir = join(root, String(n++));
   mkdirSync(dir);
   const db = openDb(dir);
-  expect(runMigrations(db)).toBe("0010_backup_target");
+  expect(runMigrations(db)).toBe("0011_metrics");
   return db;
 };
 

@@ -25,6 +25,10 @@ describe("access control", () => {
     ["GET", "/domains"],
     ["POST", "/domains/db.contoh.test/check"],
     ["GET", "/databases"],
+    ["GET", "/metrics/live"],
+    ["GET", "/metrics/processes"],
+    ["GET", "/metrics/processes/site/neo"],
+    ["GET", "/metrics/response"],
   ];
   test.each(endpoints)("%s %s → 401 anon, 403 user", async (method, path) => {
     expect(await json(await call(method, path, { cookie: "" }), 401)).toEqual({ error: "unauthorized" });
@@ -43,6 +47,7 @@ describe("monitoring reads", () => {
       plugged: "unplugged",
       temperatureC: 31.5,
       health: "GOOD",
+      currentMa: -420,
     });
     const ids = o.problems.map((p) => `${p.id}:${p.severity}`);
     expect(ids).toContain("child_process_restrictions:android:danger");

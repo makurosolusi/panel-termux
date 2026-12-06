@@ -174,7 +174,7 @@ describe("fresh phone", () => {
     );
     const run = readFileSync(join(svdir, "cloudflared", "run"), "utf8");
     expect(run).toContain(`export HOME=${h.paths.home}\n`);
-    expect(run).toContain(`exec cloudflared tunnel --no-autoupdate run ${NEW_ID} 2>&1\n`);
+    expect(run).toContain(`exec cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run ${NEW_ID} 2>&1\n`);
     expect(statSync(join(svdir, "cloudflared", "run")).mode & 0o777).toBe(0o700);
     expect(readFileSync(join(svdir, "cloudflared", "log", "run"), "utf8")).toBe(SERVICE_LOG_RUN);
     expect(statSync(join(svdir, "cloudflared", "log", "run")).mode & 0o777).toBe(0o700);
@@ -287,7 +287,9 @@ describe("fresh phone", () => {
     mkdirSync(join(svdir, "cloudflared", "log"));
     symlinkSync(shared, log);
     expect((await init(h)).code).toBe(0);
-    expect(readFileSync(join(svdir, "cloudflared", "run"), "utf8")).toContain("--no-autoupdate run");
+    expect(readFileSync(join(svdir, "cloudflared", "run"), "utf8")).toContain(
+      "--no-autoupdate --metrics 127.0.0.1:20241 run",
+    );
     expect(readFileSync(log, "utf8")).toBe(SERVICE_LOG_RUN);
     expect(readFileSync(shared, "utf8")).toBe("package file");
     expect(existsSync(join(svdir, "cloudflared", "down"))).toBe(false);
@@ -424,5 +426,20 @@ describe("existing install (repair)", () => {
     expect(r.text).toContain("The cloudflared run script is still the package template");
     expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toBe(template);
     expect(existsSync(join(probePaths(t.h.paths).cloudflaredDir, "token"))).toBe(false);
+  });
+  test("our pre-0.9 run script gains --metrics: TTY rewrites it and asks the restart; no TTY keeps it", async () => {
+    const old = "#!/bin/sh\n# panel init: tunnel panel-x\nexec cloudflared tunnel --no-autoupdate run panel-x 2>&1\n";
+    const t = setup("ready", { tty: true, answers: [true, true], files: { [RUN]: old } }); // plan, then restart
+    const r = await init(t.h);
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("Turning on tunnel metrics in the cloudflared run script");
+    expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toContain("--metrics 127.0.0.1:20241 run");
+    expect(argvs(t.h)).toContain("sv restart cloudflared");
+    const n = setup("ready", { files: { [RUN]: old } });
+    const rn = await init(n.h, { yes: true });
+    expect(rn.code).toBe(0);
+    expect(rn.text).toContain("Tunnel metrics turn on after:");
+    expect(readFileSync(join(n.svdir, "cloudflared", "run"), "utf8")).toBe(old);
+    expect(argvs(n.h)).not.toContain("sv restart cloudflared");
   });
 });

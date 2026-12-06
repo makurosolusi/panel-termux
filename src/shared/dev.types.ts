@@ -150,6 +150,9 @@ export const SETTING_KEYS = [
   "alerts.language",
   "monitor.sample_interval_sec",
   "monitor.battery_warn_percent",
+  "monitor.battery_hot_c",
+  "monitor.battery_danger_c",
+  "monitor.slow_ms",
   "legal.contact",
 ] as const;
 /** A registered setting key. */

@@ -1,5 +1,6 @@
 import type { DatabaseInfo } from "../../shared/panel.types";
 import { runTermux } from "../exec/termux.exec";
+import { parsePgStats, pgStatsSql } from "./metrics.parse";
 import { type PostgresAdapter, SQL_IDENT_RE, SystemError } from "./system.types";
 
 /**
@@ -126,6 +127,17 @@ export function createTermuxPostgres(): PostgresAdapter {
       );
       if (!Number.isInteger(n)) throw new SystemError(`psql count ${target}: unexpected output`);
       return { tableCount: n };
+    },
+    async stats(longQuerySec) {
+      const r = await runTermux(
+        "psql",
+        ["-X", "-w", "-At", "-F", "\t", "-d", "postgres", "-c", pgStatsSql(longQuerySec)],
+        {
+          env: env(),
+        },
+      );
+      if (r.code !== 0) throw new SystemError(`psql stats exited ${r.code}: ${r.stderr.trim().slice(0, 200)}`);
+      return parsePgStats(r.stdout, longQuerySec);
     },
     async dropDatabase(name) {
       assertIdent(name);

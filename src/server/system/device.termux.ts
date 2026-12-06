@@ -11,6 +11,18 @@ const BATTERY_TIMEOUT_MS = 5_000;
 /** The call takes ~0.7 s on the phone and wakes Termux:API; battery changes slowly (PLAN/02 §3.5). */
 const BATTERY_CACHE_MS = 120_000;
 const KB_PER_MB = 1024;
+/**
+ * BatteryManager CURRENT_NOW is µA by spec, but some vendors report mA. Above this magnitude it is taken as µA.
+ * ponytail: magnitude heuristic (no phone draws ≥ 10 A); a per-device calibration setting if one misreports.
+ */
+const MICROAMP_THRESHOLD = 10_000;
+const UA_PER_MA = 1000;
+
+/** termux-battery-status `current` → mA (+ charging, − discharging); null when absent. */
+export function batteryCurrentMa(v: unknown): number | null {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.round(Math.abs(v) >= MICROAMP_THRESHOLD ? v / UA_PER_MA : v);
+}
 
 const STATUS: Record<string, BatteryStatus> = {
   CHARGING: "charging",
@@ -29,7 +41,14 @@ const PLUG: Record<string, BatteryPlug> = {
  * Parses termux-battery-status JSON; null when the shape is unexpected. A missing temperature is null.
  */
 export function parseBattery(stdout: string): Battery | null {
-  let j: { percentage?: unknown; status?: unknown; temperature?: unknown; plugged?: unknown; health?: unknown };
+  let j: {
+    percentage?: unknown;
+    status?: unknown;
+    temperature?: unknown;
+    plugged?: unknown;
+    health?: unknown;
+    current?: unknown;
+  };
   try {
     j = JSON.parse(stdout);
   } catch (e) {
@@ -45,6 +64,7 @@ export function parseBattery(stdout: string): Battery | null {
     plugged: PLUG[String(j.plugged)] ?? "unknown",
     temperatureC: typeof j.temperature === "number" ? Math.round(j.temperature * 10) / 10 : null,
     health: typeof j.health === "string" && j.health !== "" ? j.health : null,
+    currentMa: batteryCurrentMa(j.current),
   };
 }
 

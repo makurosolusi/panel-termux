@@ -1,3 +1,4 @@
+import type { PostgresMetrics } from "../../shared/metrics.types";
 import type {
   App,
   ControlAction,
@@ -9,6 +10,7 @@ import type {
 } from "../../shared/panel.types";
 import type { SiteRefusedReason } from "../../shared/site.types";
 import type { OfflineClients } from "./external.clients";
+import type { ProcStat, PromSample } from "./metrics.parse";
 
 /** Service as the supervisor sees it; the panel adds `protected` and `lockout`. */
 export type RunitService = Omit<Service, "protected" | "lockout">;
@@ -157,6 +159,8 @@ export interface PostgresAdapter {
   restoreInto(file: string, target: string, owner: string): Promise<{ tableCount: number }>;
   /** DROP DATABASE IF EXISTS … WITH (FORCE); the role is never touched. */
   dropDatabase(name: string): Promise<void>;
+  /** 0.9.0: sizes, connections and long-running query ages (≥ `longQuerySec`; never query text). */
+  stats(longQuerySec: number): Promise<PostgresMetrics>;
 }
 
 /** gzip tar archives of explicit entries (exclusions are done by choosing entries, never --exclude: PLAN/04 K20). */
@@ -183,6 +187,16 @@ export interface DeviceAdapter {
   read(): Promise<DeviceInfo>;
 }
 
+/** 0.9.0 raw metric reads readable on Android; each throws SystemError when its source is unreadable. */
+export interface MetricsAdapter {
+  /** Per-core clock (cpufreq), core 0 first. */
+  cpuFreqs(): Promise<{ curMhz: number | null; maxMhz: number | null }[]>;
+  /** Own processes (Android shows only these in /proc). */
+  procs(): Promise<ProcStat[]>;
+  /** Samples of cloudflared's --metrics endpoint. */
+  tunnel(): Promise<PromSample[]>;
+}
+
 /** Android system properties (`getprop`); asking fails with SystemError when the phone cannot answer. */
 export interface AndroidAdapter {
   /** Trimmed value of property `name` ("" when unset). */
@@ -206,6 +220,8 @@ export type SystemAdapters = {
   device: DeviceAdapter;
   android: AndroidAdapter;
   archive: ArchiveAdapter;
+  /** 0.9.0; absent = every detailed metric is unavailable. */
+  metrics?: MetricsAdapter;
   /** Offline S3/Telegram/DNS fakes; set only in the panel's own fake mode (D-W9-4), absent = real clients. */
   offline?: OfflineClients;
 };

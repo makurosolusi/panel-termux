@@ -13,6 +13,7 @@ import { type Db, openDb } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
 import { auditLog, site, user } from "@/server/db/schema";
 import { createMonitor } from "@/server/monitor/monitor.service";
+import { createMetricsRoutes } from "@/server/routes/metrics.routes";
 import { createPanelRoutes } from "@/server/routes/panel.routes";
 import { createFakeSystem, type FakeOptions } from "@/server/system/system.fake";
 import type { Role } from "@/shared/roles";
@@ -95,7 +96,7 @@ export async function makeApi(fake: FakeOptions = {}): Promise<Api> {
     panelPort: 3200,
     restartSelf: () => restarts.push(Date.now()),
   });
-  return new Elysia({ prefix: "/api" }).use(routes);
+  return new Elysia({ prefix: "/api" }).use(routes).use(createMetricsRoutes(auth, { db, secret: SECRET, monitor }));
 }
 
 export const call = (method: string, path: string, opts: { cookie?: string; body?: unknown; on?: Api } = {}) =>

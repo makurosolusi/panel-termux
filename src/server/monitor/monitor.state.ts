@@ -6,14 +6,18 @@ import { problem } from "../panel/overview.rules";
 import type { MonitorSnapshot, MonitorState } from "./monitor.contract";
 
 const HTTP_SERVER_ERROR = 500;
+/** Answered probes kept per domain for domain_slow. */
+export const SLOW_WINDOW = 10;
 
 /** A probe that counts towards a domain's failure streak: no answer or a 5xx. */
 export const isProbeFailure = (status: number | null): boolean => status === null || status >= HTTP_SERVER_ERROR;
 
 /** Sampler: stores one probe result and advances the domain's failure streak. */
 export function recordProbe(state: MonitorState, hostname: string, last: DomainHealth): void {
-  const prev = state.domains.get(hostname)?.failures ?? 0;
-  state.domains.set(hostname, { failures: isProbeFailure(last.status) ? prev + 1 : 0, last });
+  const prev = state.domains.get(hostname);
+  const failed = isProbeFailure(last.status);
+  const ms = !failed && last.ms !== null ? [...(prev?.ms ?? []), last.ms].slice(-SLOW_WINDOW) : (prev?.ms ?? []);
+  state.domains.set(hostname, { failures: failed ? (prev?.failures ?? 0) + 1 : 0, last, ms });
 }
 
 const intentional = (state: MonitorState, key: string, now: number) => (state.intentional.get(key) ?? 0) > now;

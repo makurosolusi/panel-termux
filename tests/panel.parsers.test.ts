@@ -151,6 +151,7 @@ describe("device parsers", () => {
       plugged: "unplugged",
       temperatureC: 30.1,
       health: "GOOD",
+      currentMa: -312,
     });
     expect(parseBattery('{"percentage":100,"status":"FULL","plugged":"PLUGGED_AC","temperature":28}')).toMatchObject({
       charging: true,

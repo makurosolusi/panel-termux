@@ -4,22 +4,25 @@ import { DEFAULT_LOCALE, parseLocale } from "../../shared/locale";
 import type { LoadBaseline } from "../../shared/monitor.types";
 import type { Domain, Service } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
+import { onChatMigrated } from "../alerts/alert.chat";
 import { type AlertSettings, createAlertEngine } from "../alerts/alert.engine";
 import { createTelegramClient, TELEGRAM_API_URL, TelegramError } from "../alerts/telegram.client";
 import { childProcessStatus } from "../android/restriction.service";
-import { recordAudit } from "../audit.service";
 import type { Db } from "../db/client";
-import { setting, site } from "../db/schema";
+import { site } from "../db/schema";
 import { log } from "../log.service";
 import { siteApps } from "../panel/domain.health";
+import { BATTERY_DANGER_C, BATTERY_HOT_C, DEFAULT_SLOW_MS } from "../panel/overview.device";
 import { INTENTIONAL_RESTART_GRACE_MS, type ProblemContext } from "../panel/overview.problems";
 import { ApiError } from "../routes/http.error";
-import { getSetting, KeyMismatchError, SETTINGS, type SettingsDeps } from "../settings.service";
+import { getSetting, KeyMismatchError, type SettingsDeps } from "../settings.service";
 import { SITE_PREFIX } from "../system/apps.runit.state";
 import type { SystemAdapters } from "../system/system.types";
 import type { Monitor, MonitorState, ProblemResult } from "./monitor.contract";
 import * as history from "./monitor.history";
+import { insertProcesses } from "./monitor.history.metrics";
 import { createSiteHungWatch } from "./monitor.hung";
+import { createMetricsCollector, type MetricsCollector, procGroups } from "./monitor.metrics";
 import { createSampler, httpReachable, type TickResult, type Timers } from "./monitor.sampler";
 import { createSnapshotCache } from "./monitor.snapshot";
 import { bootNotices, isProbeFailure, recordProbe } from "./monitor.state";
@@ -61,33 +64,13 @@ export type MonitorService = Monitor & {
   resetAlertFailures(): void;
   /** One sampler tick now (tests, and the first overview before the scheduled tick). */
   tick(): Promise<void>;
+  /** 0.9.0 detailed metrics (latest reading; read by the metrics routes). */
+  metrics: MetricsCollector;
 };
 
-/** Telegram moved the chat to a supergroup: store the new id with a System audit row (PLAN/02 §3.8). */
-export function onChatMigrated({ db }: Pick<SettingsDeps, "db">, newChatId: string): void {
-  const key = "alerts.telegram_chat_id";
-  const err = SETTINGS[key].validate(newChatId);
-  if (err) throw new Error(`onChatMigrated: new chat id ${err}`);
-  const now = new Date();
-  // setSetting needs a user actor (FK on setting.updated_by / audit_log.actor_id); this change is the panel's own.
-  db.transaction((tx) => {
-    tx.insert(setting)
-      .values({ key, value: newChatId, updatedAt: now, updatedBy: null })
-      .onConflictDoUpdate({ target: setting.key, set: { value: newChatId, updatedAt: now, updatedBy: null } })
-      .run();
-    // Same bun:sqlite connection as `tx` (pattern setSettings), so the audit row commits with the setting.
-    recordAudit(db, {
-      actorId: null,
-      actorKind: "system",
-      action: "settings.update",
-      target: key,
-      meta: { reset: false, reason: "chat_migrated" },
-    });
-  });
-  log.info(`[alerts] Telegram chat migrated, ${key} updated`);
-}
-
-const intSetting = (deps: SettingsDeps, key: "monitor.sample_interval_sec", fallback: number) => {
+type IntKey = "monitor.sample_interval_sec" | "monitor.battery_hot_c" | "monitor.battery_danger_c" | "monitor.slow_ms";
+/** A whole-number setting; `fallback` when unset, "off" or invalid (slow_ms "off" is read by the caller). */
+export const intSetting = (deps: SettingsDeps, key: IntKey, fallback: number) => {
   const n = Number(getSetting(deps, key));
   return Number.isInteger(n) && n > 0 ? n : fallback;
 };
@@ -164,12 +147,16 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
   let prunedAt = 0;
   const lastManual = new Map<string, number>();
 
+  const metrics = createMetricsCollector({ metrics: system.metrics, postgres: system.postgres, now });
+
   async function commit({ snap, result, checks, now: t }: TickResult): Promise<void> {
-    const sample = history.tickSample(snap.device.ok ? snap.device.value : null, result.problems, t);
+    const m = await metrics.read(procGroups(snap, db.select({ name: site.name, app: site.app }).from(site).all()));
+    const sample = history.tickSample(snap.device.ok ? snap.device.value : null, result.problems, t, m);
     let shown = result.problems;
     try {
       db.transaction(() => {
         history.insertTick(db, sample, checks);
+        insertProcesses(db, t, m.processes ?? []);
         shown = engine.reconcile(result, t);
       });
     } catch (e) {
@@ -209,6 +196,10 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
         adminSeenSinceBoot: deps.adminSeenSinceBoot(),
         childProcess: (await childProcessStatus({ db, system })).state,
         hung: snap.apps.ok ? await hung.check(snap.apps.value) : [],
+        batteryHotC: intSetting(deps, "monitor.battery_hot_c", BATTERY_HOT_C),
+        batteryDangerC: intSetting(deps, "monitor.battery_danger_c", BATTERY_DANGER_C),
+        slowMs:
+          getSetting(deps, "monitor.slow_ms") === "off" ? null : intSetting(deps, "monitor.slow_ms", DEFAULT_SLOW_MS),
       };
     },
     commit,
@@ -282,6 +273,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
     alertStatus: () => engine.status(alertSettings(sampler.status().intervalSec)),
     resetAlertFailures: () => engine.resetFailures(),
     tick: () => sampler.tick(),
+    metrics,
     start() {
       seed();
       return sampler.start();

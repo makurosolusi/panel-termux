@@ -9,6 +9,7 @@ import { createRunitApps } from "./apps.runit";
 import { createTarArchive } from "./archive.tar";
 import { createTermuxCloudflared } from "./cloudflared.termux";
 import { createTermuxDevice } from "./device.termux";
+import { createTermuxMetrics } from "./metrics.termux";
 import { createTermuxNet } from "./net.termux";
 import { createTermuxPostgres } from "./postgres.termux";
 import { createTermuxRunit } from "./runit.termux";
@@ -33,6 +34,7 @@ export function createTermuxSystem({ sitesDir = () => null }: SelectOptions = {}
     device: createTermuxDevice(),
     android: createTermuxAndroid(),
     archive: createTarArchive(),
+    metrics: createTermuxMetrics(),
   };
 }
 

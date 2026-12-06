@@ -1,13 +1,14 @@
 // Telegram setup endpoints for super admins (PLAN/02 §3.7, §4.7): test send and chat discovery, under /dev/alerts.
 import { DEFAULT_LOCALE, parseLocale } from "../../shared/locale";
 import type { AlertTestResult, TelegramChats } from "../../shared/monitor.types";
+import { onChatMigrated } from "../alerts/alert.chat";
 import { ALERT_COPY } from "../alerts/alert.messages";
 import { createTelegramClient, TELEGRAM_API_URL, TelegramError } from "../alerts/telegram.client";
 import type { Auth } from "../auth/auth.service";
 import { roleGuard } from "../auth/role.guard";
 import type { Db } from "../db/client";
 import { log } from "../log.service";
-import { type MonitorService, onChatMigrated } from "../monitor/monitor.service";
+import type { MonitorService } from "../monitor/monitor.service";
 import { getSetting } from "../settings.service";
 import { ApiError } from "./http.error";
 import { panelOnError } from "./panel.routes";

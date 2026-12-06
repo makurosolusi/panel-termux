@@ -6,8 +6,9 @@ import type { LoadBaseline, MetricRange, MetricSeries, Problem, ProblemEvent } f
 import type { DeviceInfo } from "../../shared/panel.types";
 import type { AlertStore, EventRow } from "../alerts/alert.engine";
 import type { Db } from "../db/client";
-import { checkResult, metricSample, problemEvent } from "../db/schema";
+import { checkResult, metricSample, problemEvent, processSample } from "../db/schema";
 import type { Paging } from "../routes/http.error";
+import { avgPct, type MetricsReading } from "./monitor.metrics";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -19,7 +20,7 @@ export const EVENT_RETENTION_MS = 30 * DAY;
 export const BASELINE_MIN_SPAN_MS = DAY;
 /** Bucket width per range so a series has at most 100 points (24 h → 96, 7 d → 84). */
 export const METRIC_BUCKET_SEC: Record<MetricRange, number> = { "24h": 900, "7d": 7200 };
-const RANGE_MS: Record<MetricRange, number> = { "24h": DAY, "7d": 7 * DAY };
+export const RANGE_MS: Record<MetricRange, number> = { "24h": DAY, "7d": 7 * DAY };
 
 /** One metric_sample row. */
 export type MetricSampleRow = typeof metricSample.$inferInsert;
@@ -28,8 +29,13 @@ export type CheckRow = typeof checkResult.$inferInsert;
 
 const MB = 1024 * 1024;
 
-/** The metric_sample row of one tick (device null = section unavailable; info problems are not counted). */
-export function tickSample(d: DeviceInfo | null, problems: Problem[], at: number): MetricSampleRow {
+/** The metric_sample row of one tick (device/metrics null = unavailable; info problems are not counted). */
+export function tickSample(
+  d: DeviceInfo | null,
+  problems: Problem[],
+  at: number,
+  m: MetricsReading | null = null,
+): MetricSampleRow {
   const count = (sev: Problem["severity"]) => problems.filter((p) => p.severity === sev).length;
   return {
     at,
@@ -43,6 +49,12 @@ export function tickSample(d: DeviceInfo | null, problems: Problem[], at: number
     load5: d?.load[1] ?? null,
     problemsDanger: count("danger"),
     problemsWarning: count("warning"),
+    batteryCurrentMa: d?.battery?.currentMa ?? null,
+    cpuFreqPct: m?.cores ? avgPct(m.cores) : null,
+    tunnelReqPerMin: m?.tunnel?.reqPerMin ?? null,
+    tunnelErrPerMin: m?.tunnel?.errPerMin ?? null,
+    pgSizeMb: m?.postgres ? Math.round(m.postgres.totalBytes / MB) : null,
+    pgConnections: m?.postgres?.connections ?? null,
   };
 }
 
@@ -106,6 +118,14 @@ export function metricSeries(db: Db, range: MetricRange, now: number): MetricSer
       memAvailableMb: sql<number | null>`avg(${metricSample.memAvailableMb})`,
       diskFreeMb: sql<number | null>`avg(${metricSample.diskFreeMb})`,
       load5: sql<number | null>`avg(${metricSample.load5})`,
+      batteryTempC: sql<number | null>`avg(${metricSample.batteryTempC})`,
+      batteryCurrentMa: sql<number | null>`avg(${metricSample.batteryCurrentMa})`,
+      cpuFreqPct: sql<number | null>`avg(${metricSample.cpuFreqPct})`,
+      load1: sql<number | null>`avg(${metricSample.load1})`,
+      tunnelReqPerMin: sql<number | null>`avg(${metricSample.tunnelReqPerMin})`,
+      tunnelErrPerMin: sql<number | null>`avg(${metricSample.tunnelErrPerMin})`,
+      pgSizeMb: sql<number | null>`avg(${metricSample.pgSizeMb})`,
+      pgConnections: sql<number | null>`avg(${metricSample.pgConnections})`,
     })
     .from(metricSample)
     .where(gte(metricSample.at, now - RANGE_MS[range]))
@@ -119,6 +139,14 @@ export function metricSeries(db: Db, range: MetricRange, now: number): MetricSer
     memAvailableMb: round(r.memAvailableMb),
     diskFreeMb: round(r.diskFreeMb),
     load5: round(r.load5, 2),
+    batteryTempC: round(r.batteryTempC, 1),
+    batteryCurrentMa: round(r.batteryCurrentMa),
+    cpuFreqPct: round(r.cpuFreqPct),
+    load1: round(r.load1, 2),
+    tunnelReqPerMin: round(r.tunnelReqPerMin, 1),
+    tunnelErrPerMin: round(r.tunnelErrPerMin, 1),
+    pgSizeMb: round(r.pgSizeMb),
+    pgConnections: round(r.pgConnections),
   }));
   return { range, bucketSec, points };
 }
@@ -187,11 +215,14 @@ export function createAlertStore(db: Db): AlertStore {
   };
 }
 
-/** Retention (one transaction): samples/checks > 7 days, closed events > 30 days. No VACUUM (pages are reused). */
+/** Retention (one transaction): samples/process samples/checks > 7 days, closed events > 30 days. No VACUUM (pages are reused). */
 export function pruneHistory(db: Db, now: number): void {
   db.transaction((tx) => {
     tx.delete(metricSample)
       .where(lt(metricSample.at, now - HISTORY_RETENTION_MS))
+      .run();
+    tx.delete(processSample)
+      .where(lt(processSample.at, now - HISTORY_RETENTION_MS))
       .run();
     tx.delete(checkResult)
       .where(lt(checkResult.at, now - HISTORY_RETENTION_MS))

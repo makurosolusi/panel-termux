@@ -58,7 +58,7 @@ describe("runMigrations", () => {
     const v1 = runMigrations(db);
     const v2 = runMigrations(db); // second run must be a no-op
     expect(v2).toBe(v1);
-    expect(v1).toBe("0010_backup_target");
+    expect(v1).toBe("0011_metrics");
     const row = db.$client.query("SELECT value FROM app_meta WHERE key = 'schema_version'").get() as { value: string };
     expect(row.value).toBe(v1);
     const applied = db.$client.query("SELECT COUNT(*) AS n FROM __drizzle_migrations").get() as { n: number };
