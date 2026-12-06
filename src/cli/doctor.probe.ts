@@ -29,6 +29,8 @@ const CLI_COMMANDS = new Set(["doctor", "docs", "env", "rollback", "init", "upgr
 const EXTRA_ENV = /^\.env\.(local|development|production|test|.+\.local)$/;
 /** A Termux:Boot script that starts termux-services (doctor's check and init's boot step). */
 export const BOOT_STARTS_SERVICES = /service-daemon|ensure-services|start-services/;
+/** A site run script that runs a glibc binary (deploy/run.script.ts: `exec $PREFIX/bin/grun ./app`). */
+const GRUN_EXEC = /\/bin\/grun\b/;
 const PANEL_HEALTH_TIMEOUT_MS = 3000;
 const CMD_TIMEOUT_MS = 5000;
 const CMD = "/system/bin/cmd";
@@ -61,6 +63,8 @@ export type DoctorProbe = {
   pm2Present: boolean;
   /** `site-*` services that should run (no `down` file) and the ones among them without a runsv. */
   sites: { total: number; unsupervised: string[] };
+  /** $PREFIX/bin/grun exists (package glibc-runner), and the `site-*` services whose run script execs it. */
+  grun: { installed: boolean; sites: string[] };
   cfDownFile: boolean;
   /** sshd: runit runs it (`supervised`), the package's `down` file is there, or the user runs one by hand. */
   sshd: { supervised: boolean; down: boolean; manual: boolean };
@@ -255,6 +259,12 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     unsupervised,
     pm2Present: pm2Present(paths.svdir),
     sites: siteServices(paths.svdir, unsupervised),
+    grun: {
+      installed: existsSync(join(paths.prefix, "bin", "grun")),
+      sites: listOrEmpty(paths.svdir).filter(
+        (n) => n.startsWith("site-") && GRUN_EXEC.test(readOrNull(join(svc(n), "run")) ?? ""),
+      ),
+    },
     services: Object.fromEntries(services) as DoctorProbe["services"],
     cfDownFile: existsSync(join(svc("cloudflared"), "down")),
     sshd: {

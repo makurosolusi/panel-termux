@@ -148,6 +148,7 @@ function packageChecks(p: DoctorProbe): DoctorCheck[] {
       ),
     );
   }
+  out.push(glibcCheck(p));
   const { pgDataMajor: data, pgBinMajor: bin } = p;
   if (data && bin)
     out.push(
@@ -167,6 +168,37 @@ function packageChecks(p: DoctorProbe): DoctorCheck[] {
       ),
     );
   return out;
+}
+
+/** glibc-runner (grun): only glibc sites need it, so it is a warning only when such a site exists. */
+function glibcCheck(p: DoctorProbe): DoctorCheck {
+  const hint = "run: pkg install glibc-repo && apt update && pkg install glibc-runner";
+  const run = tr(hint, hint.replace("run:", "jalankan:"));
+  if (p.grun.installed)
+    return make("paket", "pkg_glibc_runner", "ok", tr("glibc-runner installed", "glibc-runner terpasang"));
+  const sites = p.grun.sites.join(", ");
+  return p.grun.sites.length > 0
+    ? make(
+        "paket",
+        "pkg_glibc_runner",
+        "warning",
+        tr(
+          `glibc-runner is not installed, so ${sites} cannot run`,
+          `glibc-runner belum terpasang, jadi ${sites} tidak bisa jalan`,
+        ),
+        run,
+        { sites },
+      )
+    : make(
+        "paket",
+        "pkg_glibc_runner",
+        "info",
+        tr(
+          "glibc-runner is not installed (only sites with a glibc binary need it)",
+          "glibc-runner belum terpasang (hanya situs dengan binary glibc yang butuh)",
+        ),
+        run,
+      );
 }
 
 /** Whether the last boot ran our boot script (no row when that cannot be told yet, boot.log.ts). */

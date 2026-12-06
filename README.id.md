@@ -90,7 +90,7 @@ Ringkasnya: siapkan aplikasi Android, buat Google OAuth client, jalankan satu ba
 
    Baris ini baru jalan setelah v0.5.1 dirilis (aset `panel` belum ada di rilis sebelumnya). Untuk versi tertentu, ganti `latest/download` dengan `download/<tag>`. Mau melihat rencananya dulu tanpa mengubah apa pun: `./panel-termux init --dry-run`.
 
-   `panel init` memasang binary ke `~/panel/panel`, lalu menyiapkan paket, runit, PostgreSQL, `~/panel/.env`, layanan panel, folder situs, tunnel cloudflared, Termux:Boot, dan menyalakan panel. Sebelum mengubah apa pun, init mencetak rencananya dan meminta persetujuan. Aman dijalankan ulang: yang sudah ada tidak ditimpa. Yang ditanyakan (hanya yang masih kosong):
+   `panel init` memasang binary ke `~/panel/panel`, lalu menyiapkan paket, runit, PostgreSQL, `~/panel/.env`, layanan panel, folder situs, panduan di HP untuk manusia dan AI agent (`~/README.md`, `~/CLAUDE.md`, `~/sites/README.md`; salinan yang sudah diedit tidak pernah ditimpa), tunnel cloudflared, Termux:Boot, dan menyalakan panel. Sebelum mengubah apa pun, init mencetak rencananya dan meminta persetujuan. Aman dijalankan ulang: yang sudah ada tidak ditimpa. Yang ditanyakan (hanya yang masih kosong):
    - **Language / Bahasa** untuk CLI (ditanya sekali, disimpan sebagai `PANEL_LANG`);
    - **alamat panel**, mis. `panel.contoh.com` (menjadi `APP_BASE_URL`);
    - **email Google admin** (`SUPER_ADMIN_EMAILS`);
@@ -184,7 +184,7 @@ Build lokal tidak punya tag rilis sehingga tidak bisa dicek dengan `SHA256SUMS`,
 
 ### Kebutuhan
 
-- **HP**: Android 64-bit (arm64). Termux dari F-Droid/GitHub, plus Termux:Boot dan Termux:API dari sumber yang sama. `panel init` memasang sisanya: `termux-services` (runit), `util-linux` (`flock`, `setsid`) untuk layanan per situs (lihat [Situs di bawah runit](#situs-di-bawah-runit-appsjson)), `cloudflared` sebagai service runit dengan `~/.cloudflared/config.yml`, PostgreSQL lokal (role `postgres`, atau set `PGUSER`), dan `curl`. `grun` hanya perlu untuk site dengan binary glibc. Repo [server-termux](https://github.com/makurosolusi/server-termux) juga bisa menyiapkan HP.
+- **HP**: Android 64-bit (arm64). Termux dari F-Droid/GitHub, plus Termux:Boot dan Termux:API dari sumber yang sama. `panel init` memasang sisanya: `termux-services` (runit), `util-linux` (`flock`, `setsid`) untuk layanan per situs (lihat [Situs di bawah runit](#situs-di-bawah-runit-appsjson)), `cloudflared` sebagai service runit dengan `~/.cloudflared/config.yml`, PostgreSQL lokal (role `postgres`, atau set `PGUSER`), dan `curl`. `grun` hanya perlu untuk site dengan binary glibc (`panel doctor` mencetak baris pemasangannya). `panel init` adalah satu-satunya installer: repo [server-termux](https://github.com/makurosolusi/server-termux) yang terpisah sudah pensiun. HP yang disiapkan dengannya tidak perlu dibongkar, cukup jalankan `panel init`.
 - **Domain di Cloudflare** (untuk tunnel, DNS, dan Access).
 - **Akun Google Cloud** untuk OAuth client.
 - **Development**: [Bun](https://bun.sh) (versi yang ada di `bun.lock`/`@types/bun`), macOS/Linux.
@@ -481,7 +481,7 @@ Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google
 
    Bila HP lama hilang atau dicuri, jalankan [runbook HP dicuri](#hp-hilang-atau-dicuri) lebih dulu, lalu lanjut di sini dengan **kunci data baru** (langkah 10, jalan tanpa kunci).
 
-1. **Aplikasi Android**: pasang Termux, Termux:Boot, dan Termux:API dari F-Droid/GitHub (README server-termux langkah 1). Buka Termux.
+1. **Aplikasi Android**: pasang Termux, Termux:Boot, dan Termux:API dari F-Droid/GitHub (`panel docs android` atau [docs/cli/id/android.md](docs/cli/id/android.md)). Buka Termux.
 2. **Alat pulih**:
 
    ```sh

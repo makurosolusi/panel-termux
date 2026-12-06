@@ -29,6 +29,7 @@ export type DoctorBootstrapKey =
   | "pkg_postgresql"
   | "pkg_termux_api"
   | "pkg_held"
+  | "pkg_glibc_runner"
   | "postgres_major"
   | "service_daemon"
   | "services_unsupervised"

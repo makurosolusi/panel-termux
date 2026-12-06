@@ -11,6 +11,8 @@
 - While a Google Drive problem needs you (API off, app still in Testing, access removed), the daily backup is paused, and the Drive card and the Backups page say so.
 - Hung sites: when a site's app is online but gives no answer to 3 checks in a row, the Overview shows "Site <name> stopped answering" (problem `site_hung`) and the panel restarts the app once, at most once per 30 minutes per site and never during a site change or right after your own restart. Any HTTP answer, a 500 too, counts as answering.
 - `panel init` writes a Termux:Boot script that logs one line per boot to `$PREFIX/var/log/panel-boot.log` (kept small) and then starts runit and the watchdog, each with a time limit. Existing phones get the new script the next time `panel init` runs. `panel doctor` has a new check, "The last boot ran the boot script", and warns when Termux:Boot left no line.
+- `panel init` writes guides on the phone for people and AI agents: `~/README.md`, `~/CLAUDE.md` (with `~/AGENTS.md` linked to it), `~/sites/README.md`, and Indonesian copies of the two READMEs. A guide you edited is never overwritten; an unedited copy left by server-termux is replaced by the current one.
+- `panel doctor` row `pkg_glibc_runner`: a warning when a site runs through `grun` but `glibc-runner` is missing, with the install line.
 
 ### Changed
 
@@ -18,6 +20,8 @@
 - The Google sign-in guide (`panel docs google`, README) now says to press **Publish app** under Audience instead of listing Test users, and mentions that Drive backups stop after 7 days while the app is in Testing.
 - Setup card, landing page and README describe Google Drive as the default backup place.
 - The Termux:Boot step of `panel docs android` now describes the boot log and what a missing line means.
+- `panel init` is the only installer; the separate server-termux repo is retired. A phone set up with server-termux needs nothing undone: run `panel init`.
+- The boot script removes sshd's `down` file (an openssh upgrade puts it back) when `panel init --ssh-key` set up key-only login, so ssh still starts after a reboot.
 
 ## [0.7.0] - 2026-12-06
 

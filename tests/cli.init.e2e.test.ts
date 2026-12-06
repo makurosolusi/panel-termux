@@ -16,6 +16,7 @@ import { type FakeScenarioName, probePaths } from "@/cli/cli.host";
 import { createFakeHost, type FakeAnswer, type FakeHost } from "@/cli/cli.host.fake";
 import { createCliOut } from "@/cli/cli.output";
 import { runInit } from "@/cli/init.command";
+import { PHONE_DOCS } from "@/cli/init.docs";
 import { SELF_VERSION } from "@/cli/init.mode";
 import { PANEL_RUN_TEMPLATE } from "@/cli/init.panel-sv";
 import { DROP_IN_NAME } from "@/cli/init.ssh";
@@ -157,6 +158,8 @@ describe("panel init end to end on the fake phone", () => {
         `${run}.bak-0.5.0`,
         join(h.paths.svdir, "panel", "finish"),
         join(h.paths.panelDir, "panel-watchdog"),
+        ...Object.keys(PHONE_DOCS).map((d) => join(h.paths.home, d)), // the guides are written in every mode
+        join(h.paths.home, "AGENTS.md"),
       ].sort(),
     );
     expect(argv(h, "run")).toEqual([]);

@@ -113,11 +113,11 @@ describe("--dry-run writes nothing (§4.1)", () => {
 });
 
 describe("plan and run rules per mode (§4 mode table, C23)", () => {
-  test("upgrade --yes without TTY: only binary, panel-sv, start run; the rest is reported (K21)", async () => {
+  test("upgrade --yes without TTY: only binary, panel-sv, docs, watchdog, start run; the rest is reported (K21)", async () => {
     const s = stubs();
     const r = await init(host("upgrade"), { yes: true }, s.steps);
     expect(r.code).toBe(0);
-    expect(s.applied).toEqual(["binary", "panel-sv", "watchdog", "start"]);
+    expect(s.applied).toEqual(["binary", "panel-sv", "docs", "watchdog", "start"]);
     expect(r.stdout).toContain(`Panel v${FAKE_OLD_VERSION} is installed`);
     expect(r.stdout).toContain("⚠️ action packages (not installed during an upgrade)");
     expect(r.stdout).toContain("→ run panel init again in a terminal");
@@ -141,6 +141,7 @@ describe("plan and run rules per mode (§4 mode table, C23)", () => {
       "env",
       "panel-sv",
       "sites",
+      "docs",
       "tunnel",
       "boot",
       "watchdog",
