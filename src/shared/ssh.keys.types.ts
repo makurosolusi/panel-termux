@@ -12,11 +12,11 @@ export type SshKeyEntry = {
   /** The line starts with options (`from=`, `command=` …). */
   options: boolean;
   count: number;
-  /** The old server-termux maintainer key: not the owner's, should be removed. */
+  /** The key shipped by server-termux 0.2.2 and earlier, not yet marked "mine": the card shows a neutral hint. */
   maintainer: boolean;
   /**
-   * Counts for the last-key guard: not the maintainer key, and at least one line without `command=`, `from=`,
-   * `no-pty` or `restrict` (without `permit-pty`).
+   * Counts for the last-key guard: at least one line without `command=`, `from=`, `no-pty` or `restrict` (without
+   * `permit-pty`). The `maintainer` flag never affects it.
    */
   usable: boolean;
 };

@@ -24,6 +24,5 @@ export const shortFingerprint = (fp: string): string => (fp.length > 19 ? `${fp.
 /** The key's comment, or `fallback` when it has none. */
 export const keyName = (key: SshKeyEntry, fallback: string): string => key.comment.trim() || fallback;
 
-/** Maintainer keys first (they need action), then file order. */
-export const sortedKeys = (keys: readonly SshKeyEntry[]): SshKeyEntry[] =>
-  [...keys].sort((a, b) => Number(b.maintainer) - Number(a.maintainer));
+/** File order (the flagged key gets no special place: it is often the owner's own). */
+export const sortedKeys = (keys: readonly SshKeyEntry[]): SshKeyEntry[] => [...keys];

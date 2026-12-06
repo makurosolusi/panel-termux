@@ -17,12 +17,12 @@ mock.module("@/shared/ssh.keys.types", () => ({ ...real, MAINTAINER_KEY_FINGERPR
 const tmp = mkdtempSync(join(tmpdir(), "panel-ssh-maint-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-test("key-only: the owner's only key can't be removed when just the maintainer key would remain; the maintainer key can", async () => {
+test("key-only: the flagged key counts for the guard; marking it mine hides the flag, audited", async () => {
   const { openDb } = await import("@/server/db/client");
   const { runMigrations } = await import("@/server/db/migrate");
-  const { user } = await import("@/server/db/schema");
+  const { auditLog, user } = await import("@/server/db/schema");
   const { ApiError } = await import("@/server/routes/http.error");
-  const { removeSshKey, sshKeysStatus } = await import("@/server/ssh/ssh.keys.service");
+  const { markKeyMine, removeSshKey, sshKeysStatus } = await import("@/server/ssh/ssh.keys.service");
   const { DROP_IN_NAME } = await import("@/server/ssh/sshd.keyonly");
   const db = openDb(tmp);
   runMigrations(db);
@@ -32,19 +32,37 @@ test("key-only: the owner's only key can't be removed when just the maintainer k
   mkdirSync(join(home, ".ssh"), { recursive: true });
   mkdirSync(join(prefix, "etc", "ssh", "sshd_config.d"), { recursive: true });
   writeFileSync(join(prefix, "etc", "ssh", "sshd_config.d", DROP_IN_NAME), "PasswordAuthentication no\n");
-  writeFileSync(join(home, ".ssh", "authorized_keys"), `${ED}\n${RSA_LINE}\n`);
+  const ak = join(home, ".ssh", "authorized_keys");
   const deps = { db, home, prefix, fetch };
+  const code = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return e instanceof ApiError ? e.code : String(e);
+    }
+    return "";
+  };
 
-  expect(sshKeysStatus(deps).keys.map((k) => [k.fingerprint, k.maintainer, k.usable])).toEqual([
+  // flagged key is the only key: refused
+  writeFileSync(ak, `${RSA_LINE}\n`);
+  expect(sshKeysStatus(deps).keys.map((k) => [k.fingerprint, k.maintainer, k.usable])).toEqual([[RSA_FP, true, true]]);
+  expect(code(() => removeSshKey(deps, "root", RSA_FP))).toBe("last_key");
+  // flagged key is the last usable one (the other is limited): refused too
+  writeFileSync(ak, `restrict ${ED}\n${RSA_LINE}\n`);
+  expect(code(() => removeSshKey(deps, "root", RSA_FP))).toBe("last_usable_key");
+  // the flagged key is not the last usable one: allowed
+  writeFileSync(ak, `${ED}\n${RSA_LINE}\n`);
+  expect(code(() => markKeyMine(deps, "root", ED_FP))).toBe("bad_fingerprint");
+  expect(markKeyMine(deps, "root", RSA_FP).keys.map((k) => [k.fingerprint, k.maintainer, k.usable])).toEqual([
     [ED_FP, false, true],
-    [RSA_FP, true, false],
+    [RSA_FP, false, true],
   ]);
-  let code = "";
-  try {
-    removeSshKey(deps, "root", ED_FP);
-  } catch (e) {
-    code = e instanceof ApiError ? e.code : String(e);
-  }
-  expect(code).toBe("last_usable_key");
+  expect(
+    db
+      .select()
+      .from(auditLog)
+      .all()
+      .map((a) => [a.action, a.target]),
+  ).toEqual([["ssh.key_mine", RSA_FP]]);
   expect(removeSshKey(deps, "root", RSA_FP).removed).toBe(1);
 });

@@ -113,6 +113,7 @@ export const idDevAudit: Messages<typeof tDevAudit> = {
     panelRestore: (a: string) => `${a} memulihkan database panel dari cadangan`,
     sshKeyAdd: (a: string, fp: string) => `${a} menambah kunci SSH ${fp}`,
     sshKeyRemove: (a: string, fp: string) => `${a} menghapus kunci SSH ${fp}`,
+    sshKeyMine: (a: string, fp: string) => `${a} menandai kunci SSH ${fp} sebagai miliknya`,
     integrationFix: (a: string, file: string) => `${a} memperbaiki persiapan situs (${file})`,
     integrationRestore: (a: string, file: string) => `${a} membatalkan perbaikan ${file}`,
   },
