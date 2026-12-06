@@ -12,10 +12,10 @@ sama dengan Termux, karena tanda tangannya harus cocok. Jangan campur F-Droid de
 ## 2. Termux:Boot (menyalakan layanan saat HP hidup)
 
 1. Pasang aplikasi Termux:Boot (`com.termux.boot`).
-2. Buka Termux:Boot sekali dari laci aplikasi. Tanpa dibuka sekali, Android tidak
-   menjalankannya saat HP menyala.
-3. `panel init` menulis skrip `~/.termux/boot/panel-termux`, yang dijalankan setiap HP
-   menyala: memanggil `termux-wake-lock` dan menyalakan layanan runit (`termux-services`).
+2. Buka Termux:Boot sekali dari laci aplikasi: sebelum itu Android tidak menjalankan skripnya.
+3. `panel init` menulis `~/.termux/boot/panel-termux`: tiap HP menyala ia mencatat satu baris
+   di `$PREFIX/var/log/panel-boot.log`, lalu menyalakan runit dan watchdog, berbatas waktu.
+   Tanpa baris setelah HP menyala ulang (`panel doctor` memberi tahu): langkah 2 atau bagian 4.
 
 ## 3. Termux:API (baterai, wake-lock, membuka tautan)
 

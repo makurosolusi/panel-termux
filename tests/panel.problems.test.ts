@@ -139,6 +139,20 @@ describe("computeProblems", () => {
     expect(r.suppressed.map((p) => p.id)).toEqual(["domain_http_error:blog.t"]);
   });
 
+  test("hung site (PLAN/11 §4): one danger row with its site link, its app's domains suppressed", () => {
+    const apps = ok([app("blog-app", { port: 3001 }), app("shop", { port: 3002 })]);
+    const ingress = ok([rule("blog.t", 3001), rule("shop.t", 3002)]);
+    const hung = [{ site: "blog", app: "blog-app", ticks: 3, restarted: true }];
+    const r = compute({ apps, ingress }, { hung }, failingDomains(null, "blog.t", "shop.t"));
+    expect(r.problems.map((p) => `${p.id}:${p.severity}`)).toEqual([
+      "site_hung:blog:danger",
+      "domain_unreachable:shop.t:danger",
+    ]);
+    expect(r.problems[0]?.href).toBe("/panel/sites/blog");
+    expect(r.problems[0]?.params).toEqual({ app: "blog-app", ticks: 3, restarted: true });
+    expect(r.suppressed.map((p) => p.id)).toEqual(["domain_unreachable:blog.t"]);
+  });
+
   test("apps unreadable for 2 ticks: app kind unknown, hides domains of apps; 1 tick → only unknown", () => {
     const apps: SnapshotSection<AppProc[]> = {
       ok: false,

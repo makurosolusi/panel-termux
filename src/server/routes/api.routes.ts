@@ -78,6 +78,7 @@ export function createApiRoutes(
     backupStatus: () => backup.status(),
     securityStatus: () => getSecurityStatus({ db, secret }, { appBaseUrl, createdThisBoot }),
     jobs: () => sites.jobs.needsAttention(),
+    jobBusy: () => sites.jobs.busy(),
     adminSeenSinceBoot: dev.adminSeenSinceBoot ?? (() => false),
     appBaseUrl,
     panelPort,

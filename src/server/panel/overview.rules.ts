@@ -20,6 +20,7 @@ const RULES: Record<ProblemCode, Rule> = {
   apps_unavailable: rule("service", "/panel/apps", 2 * MIN),
   child_process_restrictions: rule("service", "/panel/sites", 0),
   app_crash_loop: rule("app", (t) => `/panel/apps/${enc(t)}/log`, "tick"),
+  site_hung: rule("site", (t) => `/panel/sites/${enc(t)}`, 0),
   domain_unreachable: rule("domain", "/panel/domains", 0),
   domain_http_error: rule("domain", "/panel/domains", 0),
   internet_down: rule("network", "/panel/domains", 0),

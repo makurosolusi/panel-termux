@@ -58,7 +58,7 @@ describe("boot (step 9)", () => {
     const file = join(probePaths(h.paths).bootDir, BOOT_SCRIPT);
     const text = readFileSync(file, "utf8");
     expect(text).toContain(`export SVDIR="${h.paths.svdir}" LOGDIR="${h.paths.logdir}"`);
-    expect(text).toContain(`exec ${h.paths.prefix}/bin/service-daemon start`);
+    expect(text).toContain(`${h.paths.prefix}/bin/service-daemon start`);
     expect(statSync(file).mode & 0o777).toBe(0o755);
     expect(argvs(h)).toContain("termux-wake-lock");
     expect(ctx.lines.join("")).toContain("choose Allow");

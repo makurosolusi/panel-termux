@@ -53,6 +53,7 @@ export type DoctorBootstrapKey =
   | "cf_panel_ingress"
   | "panel_public"
   | "termux_boot_script"
+  | "termux_boot_ran"
   | "android_settings"
   | "cloudflare_access";
 

@@ -65,6 +65,13 @@ export const idProblem: ProblemCopy = {
       detail: (_target: string, params: ProblemParams) =>
         `${n0(params.restarts10m)}× dalam 10 mnt terakhir. Lihat log aplikasi.`,
     },
+    site_hung: {
+      title: (target: string) => `Situs ${target} berhenti menjawab`,
+      detail: (_target: string, params: ProblemParams) =>
+        params.restarted === true
+          ? `Aplikasinya berjalan tetapi tidak menjawab ${n0(params.ticks)} pemeriksaan berturut-turut, jadi panel memulai ulang. Lihat log aplikasi bila terulang.`
+          : `Aplikasinya berjalan tetapi tidak menjawab ${n0(params.ticks)} pemeriksaan berturut-turut. Panel memulai ulang sendiri paling banyak sekali per 30 mnt: mulai ulang atau lihat log aplikasi.`,
+    },
     domain_unreachable: { title: (target: string) => `${target} tidak bisa dijangkau`, detail: domainReason },
     domain_http_error: {
       title: (target: string, params: ProblemParams) => `${target} menjawab HTTP ${str(params.status)}`,

@@ -7,6 +7,7 @@ import type { AlertErrorCode, Problem, ProblemCode, ProblemKind } from "../../sh
 import type { DeviceInfo } from "../../shared/panel.types";
 import type { SecurityStatus } from "../../shared/security.types";
 import type { MonitorSnapshot, MonitorState, ProblemResult, SnapshotSection } from "../monitor/monitor.contract";
+import type { HungSite } from "../monitor/monitor.hung";
 import { CODE_ORDER, problem, severityRank } from "./overview.rules";
 
 const MIN = 60_000;
@@ -49,6 +50,8 @@ export type ProblemContext = {
   adminSeenSinceBoot: boolean;
   /** Android's child process restrictions (absent = not asked); only `required` is a problem. */
   childProcess?: ChildProcessState;
+  /** Sites whose app stopped answering this tick (monitor.hung.ts); absent = not probed. */
+  hung?: HungSite[];
 };
 
 const sectionValue = <T>(s: SnapshotSection<T>): T | null => (s.ok ? s.value : s.stale);
@@ -159,6 +162,8 @@ export function computeProblems(
       if (a.status !== "stopped" && rose >= CRASH_LOOP_RESTARTS)
         out.push(problem("app_crash_loop", a.name, "danger", { restarts10m: rose, site: siteOf(a.name) }));
     }
+    for (const h of ctx.hung ?? [])
+      out.push(problem("site_hung", h.site, "danger", { app: h.app, ticks: h.ticks, restarted: h.restarted }));
   } else {
     unknown("app");
     if (snap.apps.at === null || now - snap.apps.at >= 2 * intervalMs)
@@ -222,7 +227,11 @@ function dedupe(list: Problem[]): Problem[] {
 function suppress(list: Problem[], appOfDomain: Map<string, string | null>): Omit<ProblemResult, "unknownKinds"> {
   const has = (code: ProblemCode, target?: string) =>
     list.some((p) => p.code === code && (target === undefined || p.target === target));
-  const brokenApps = new Set(list.filter((p) => p.code === "app_crash_loop").map((p) => p.target));
+  // A hung site's domains fail for the same reason: one row (site_hung) instead of one per hostname.
+  const brokenApps = new Set([
+    ...list.filter((p) => p.code === "app_crash_loop").map((p) => p.target),
+    ...list.filter((p) => p.code === "site_hung").map((p) => String(p.params.app)),
+  ]);
   const appsUnknown = has("apps_unavailable");
   const allDomains =
     has("internet_down") || has("service_down", "cloudflared") || has("service_crash_loop", "cloudflared");
