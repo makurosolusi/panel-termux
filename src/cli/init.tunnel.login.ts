@@ -131,7 +131,7 @@ export async function ensureTunnel(
   host: string,
 ): Promise<{ name: string; id: string }> {
   let name = defaultTunnelName(host);
-  if (ctx.tty) name = await askName(ctx, name);
+  if (ctx.canAsk) name = await askName(ctx, name);
   for (;;) {
     let id = await tunnelIdOf(ctx, name);
     if (id === null) {
@@ -171,7 +171,7 @@ export async function ensureTunnel(
       `Tunnel ${name} already exists in the Cloudflare account, but its credentials are not on this phone.`,
       `Tunnel ${name} sudah ada di akun Cloudflare, tetapi kredensialnya tidak ada di HP ini.`,
     );
-    if (!ctx.tty)
+    if (!ctx.canAsk)
       throw new CliExit(
         INIT_EXIT.needsUser,
         foreign,

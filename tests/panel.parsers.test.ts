@@ -173,6 +173,28 @@ describe("device parsers", () => {
     expect(parseBattery("{}")).toBeNull();
   });
 
+  test("battery current: direction from status/plugged, magnitude from |current| (POCO 0.9.0, µA, + while draining)", () => {
+    // real termux-battery-status values from POCO on 2026-12-06: DISCHARGING with a positive µA current_now and a
+    // current_average in mA of the opposite sign
+    const poco = (current: number) =>
+      `{"present":true,"health":"GOOD","percentage":71,"plugged":"UNPLUGGED","status":"DISCHARGING","temperature":31.2,"current":${current},"current_average":-1800}`;
+    expect(parseBattery(poco(1515000))?.currentMa).toBe(-1515);
+    expect(parseBattery(poco(1430000))?.currentMa).toBe(-1430);
+    expect(parseBattery(poco(1243000))?.currentMa).toBe(-1243);
+    // a phone that reports a negative current while charging (the other sign convention), and mA units
+    const charging = '{"percentage":40,"status":"CHARGING","plugged":"PLUGGED_AC","current":-850000}';
+    expect(parseBattery(charging)?.currentMa).toBe(850);
+    expect(
+      parseBattery('{"percentage":40,"status":"CHARGING","plugged":"PLUGGED_USB","current":-900}')?.currentMa,
+    ).toBe(900);
+    // unplugged FULL/NOT_CHARGING still drains; current_average only when current is missing
+    expect(parseBattery('{"percentage":99,"status":"FULL","plugged":"UNPLUGGED","current":20000}')?.currentMa).toBe(
+      -20,
+    );
+    expect(parseBattery('{"percentage":71,"status":"DISCHARGING","current_average":-1800}')?.currentMa).toBe(-1800);
+    expect(parseBattery('{"percentage":71,"status":"DISCHARGING"}')?.currentMa).toBeNull();
+  });
+
   test("/proc/meminfo", () => {
     const mem = "MemTotal:       12058624 kB\nMemFree:          512000 kB\nMemAvailable:    3879731 kB\n";
     expect(parseMeminfo(mem)).toEqual({ totalMb: 11776, availableMb: 3789 });

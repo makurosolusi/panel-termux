@@ -29,6 +29,7 @@ function ctxOf(h: FakeHost, mode: InitMode): InitContext & { lines: string[] } {
     decision: { mode } as ModeDecision,
     out: createCliOut({ stdout: (t) => lines.push(t), stderr: (t) => lines.push(t) }),
     tty: false,
+    canAsk: false,
     prompt: h.tty,
     state: { changed: [], manual: [] },
     confirmRisky: async () => true,

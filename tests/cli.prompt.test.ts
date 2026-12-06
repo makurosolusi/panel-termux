@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setCliLocale } from "@/cli/cli.locale";
@@ -80,4 +80,60 @@ describe("askTerminal", () => {
     expect(readFileSync(file, "utf8")).toBe("Q? "); // no newline: raw mode never started
     rmSync(dir, { recursive: true, force: true });
   });
+
+  // `script` gives the child a real terminal; Linux and BSD spell it differently
+  const hasScript = Bun.which("script") !== null;
+  test.skipIf(!hasScript)(
+    "kill -INT during a question ends the process despite init's SIGINT listener (0.9.1)",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "panel-cli-prompt-"));
+      const [pidFile, after, helper] = ["pid", "after", "helper.ts"].map((f) => join(dir, f)) as [
+        string,
+        string,
+        string,
+      ];
+      writeFileSync(
+        helper,
+        `import { writeFileSync } from "node:fs";
+import { askTerminal } from ${JSON.stringify(join(import.meta.dir, "..", "src", "cli", "cli.prompt.ts"))};
+process.on("SIGINT", () => {}); // like init's listener: a JS handler, so the default action is off
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+askTerminal("Q?", false);
+writeFileSync(${JSON.stringify(after)}, "answered");
+`,
+      );
+      const cmd = `${process.execPath} ${helper}`;
+      const term = process.platform === "linux" ? `script -qec '${cmd}' /dev/null` : `script -q /dev/null ${cmd}`;
+      // stdin: a pipe that stays open (EOF would type ^D; a Bun pipe is a socket, which script rejects)
+      const child = Bun.spawn(["sh", "-c", `sleep 5 | ${term}`], {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      let pid = 0;
+      for (let i = 0; i < 100 && pid === 0; i++) {
+        await Bun.sleep(50);
+        pid = Number(existsSync(pidFile) ? readFileSync(pidFile, "utf8") : 0);
+      }
+      expect(pid).toBeGreaterThan(0);
+      await Bun.sleep(200); // into the blocking read
+      process.kill(pid, "SIGINT");
+      await Bun.sleep(1000);
+      const alive = (() => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false; // ESRCH: gone
+        }
+      })();
+      if (alive) process.kill(pid, "SIGTERM");
+      child.kill();
+      await child.exited;
+      expect(alive).toBe(false);
+      expect(existsSync(after)).toBe(false);
+      rmSync(dir, { recursive: true, force: true });
+    },
+    15_000,
+  );
 });

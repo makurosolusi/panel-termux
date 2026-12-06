@@ -63,7 +63,7 @@ function snapshot(dir: string): string[] {
   return out;
 }
 
-async function init(h: ReturnType<typeof host>["h"], flags: Record<string, boolean> = {}) {
+async function init(h: ReturnType<typeof host>["h"], flags: Record<string, boolean | string> = {}) {
   const text: string[] = [];
   const out = createCliOut({ stdout: (t) => text.push(t), stderr: (t) => text.push(t) });
   const values = { yes: true, "dry-run": false, "skip-verify": false, ...flags };
@@ -122,13 +122,13 @@ describe("binary step: fresh phone", () => {
     expect(r.text).toContain("The self check needs internet");
     expect(existsSync(off.h.paths.panelDir)).toBe(false);
 
-    const no = host("fresh", { tty: true, answers: [false] });
+    const no = host("fresh", { tty: true, answers: [true, false] }); // the plan, then the skip question
     const before = snapshot(no.root);
-    expect((await init(no.h, { "skip-verify": true })).code).toBe(4);
+    expect((await init(no.h, { yes: false, lang: "en", "skip-verify": true })).code).toBe(4);
     expect(snapshot(no.root)).toEqual(before);
 
-    const yes = host("fresh", { tty: true, answers: [true] });
-    const ok = await init(yes.h, { "skip-verify": true });
+    const yes = host("fresh", { tty: true, answers: [true, true] });
+    const ok = await init(yes.h, { yes: false, lang: "en", "skip-verify": true });
     expect(ok.code).toBe(0);
     expect(ok.text).toContain("SELF CHECK SKIPPED");
     expect(fetches(yes.h)).toEqual([]);

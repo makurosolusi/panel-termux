@@ -63,6 +63,7 @@ function setup({ tty = true, answers = [], args = {}, skip = [] }: Opts = {}) {
       stderr: (t) => stderr.push(t),
     }),
     tty,
+    canAsk: tty && (args as { yes?: boolean }).yes !== true,
     prompt: { isTty: tty, confirm: async () => true, ask: answer("ask"), secret: answer("secret") },
     state: { changed: [] as string[], manual: [] as string[] },
     confirmRisky: async () => true,

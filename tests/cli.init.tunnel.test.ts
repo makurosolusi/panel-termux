@@ -382,17 +382,15 @@ describe("existing install (repair)", () => {
     expect(s.overwrites).toEqual([]);
   });
 
-  test("panel down, no TTY (--yes): restart of a running cloudflared → exit 3 before DNS/config.yml (K9)", async () => {
+  test("panel down, no TTY, no --yes: a needed cloudflared restart is planned as a warning; exit 3, nothing changed", async () => {
     const s = setup("ready");
     noPanelRule(s.cfDir);
     await s.h.system().runit.control("panel", "stop");
     const before = readFileSync(join(s.cfDir, "config.yml"), "utf8");
-    const r = await init(s.h, { yes: true });
+    const r = await init(s.h);
     expect(r.code).toBe(3);
     expect(r.text).toContain("The running cloudflared needs a restart (every site drops briefly)"); // plan
-    expect(r.text).toContain(
-      "❌ The running cloudflared needs a restart; the tunnel is not changed without a terminal.",
-    );
+    expect(r.text).toContain("panel init needs a confirmation, but there is no terminal.");
     expect(argvs(s.h)).not.toContain("sv restart cloudflared");
     // stopped before DNS and config.yml (MINOR 6): nothing half done that a terminal run would have asked about
     expect(argvs(s.h).some((a) => a.startsWith("cloudflared tunnel route"))).toBe(false);
@@ -427,7 +425,7 @@ describe("existing install (repair)", () => {
     expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toBe(template);
     expect(existsSync(join(probePaths(t.h.paths).cloudflaredDir, "token"))).toBe(false);
   });
-  test("our pre-0.9 run script gains --metrics: TTY rewrites it and asks the restart; no TTY keeps it", async () => {
+  test("our pre-0.9 run script gains --metrics: TTY rewrites it and asks the restart; --yes restarts without a TTY", async () => {
     const old = "#!/bin/sh\n# panel init: tunnel panel-x\nexec cloudflared tunnel --no-autoupdate run panel-x 2>&1\n";
     const t = setup("ready", { tty: true, answers: [true, true], files: { [RUN]: old } }); // plan, then restart
     const r = await init(t.h);
@@ -438,8 +436,73 @@ describe("existing install (repair)", () => {
     const n = setup("ready", { files: { [RUN]: old } });
     const rn = await init(n.h, { yes: true });
     expect(rn.code).toBe(0);
-    expect(rn.text).toContain("Tunnel metrics turn on after:");
-    expect(readFileSync(join(n.svdir, "cloudflared", "run"), "utf8")).toBe(old);
-    expect(argvs(n.h)).not.toContain("sv restart cloudflared");
+    expect(readFileSync(join(n.svdir, "cloudflared", "run"), "utf8")).toContain("--metrics 127.0.0.1:20241 run");
+    expect(argvs(n.h)).toContain("sv restart cloudflared");
+  });
+});
+
+/** Every question the step put to the terminal (a real tty would block on it). */
+function questions(h: FakeHost): string[] {
+  const asked: string[] = [];
+  const { confirm, ask, secret } = h.tty;
+  h.tty.confirm = (q, d) => (asked.push(q), confirm(q, d));
+  h.tty.ask = (q) => (asked.push(q), ask(q));
+  h.tty.secret = (q) => (asked.push(q), secret(q));
+  return asked;
+}
+
+describe("--yes never waits for an answer (0.9.1, POCO hang)", () => {
+  const old = "#!/bin/sh\n# panel init: tunnel panel-x\nexec cloudflared tunnel --no-autoupdate run panel-x 2>&1\n";
+
+  test("TTY + --yes, our pre-0.9 run script: rewritten and cloudflared restarted without a question", async () => {
+    const t = setup("ready", { tty: true, files: { [RUN]: old } });
+    const asked = questions(t.h);
+    const r = await init(t.h, { yes: true });
+    expect(asked).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toContain("--metrics 127.0.0.1:20241 run");
+    expect(argvs(t.h)).toContain("sv restart cloudflared");
+  });
+
+  test("upgrade without TTY (--yes): our pre-0.9 run script is rewritten and cloudflared restarted in one run", async () => {
+    const t = setup("upgrade", { files: { [RUN]: old } });
+    const r = await init(t.h, { yes: true });
+    expect(r.code).toBe(0);
+    expect(r.text).not.toContain("not installed during an upgrade");
+    expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toContain("--metrics 127.0.0.1:20241 run");
+    expect(argvs(t.h)).toContain("sv restart cloudflared");
+    expect(argvs(t.h).some((a) => a.startsWith("cloudflared tunnel"))).toBe(false); // upgrade: only the run script
+  });
+
+  test("upgrade leaves a custom or template run script and the rest of the tunnel alone", async () => {
+    const t = setup("upgrade", { files: { [RUN]: template } });
+    const r = await init(t.h, { yes: true });
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toBe(template);
+    expect(argvs(t.h).filter((a) => a.startsWith("sv ") || a.startsWith("cloudflared"))).toEqual([]);
+  });
+
+  test("TTY + --yes, template run script: no question, left alone with the warning", async () => {
+    const t = setup("ready", { tty: true, files: { [RUN]: template } });
+    const asked = questions(t.h);
+    const r = await init(t.h, { yes: true });
+    expect(asked).toEqual([]);
+    expect(r.text).toContain("The cloudflared run script is still the package template");
+    expect(readFileSync(join(t.svdir, "cloudflared", "run"), "utf8")).toBe(template);
+  });
+
+  test("TTY + --yes, DNS of another tunnel: exit 3 with the exact command instead of a question", async () => {
+    const s = setup("fresh", {
+      tty: true,
+      files: { ...ENV_FILE, ".cloudflared/cert.pem": "test-only" },
+      account: { "panel-contoh-com": { id: NEW_ID, cred: true } },
+    });
+    await s.h.system().cloudflared.routeDns("poco", HOST);
+    const asked = questions(s.h);
+    const r = await init(s.h, { yes: true });
+    expect(asked).toEqual([]);
+    expect(r.code).toBe(3);
+    expect(r.text).toContain(`cloudflared tunnel route dns --overwrite-dns panel-contoh-com ${HOST}`);
+    expect(s.overwrites).toEqual([]);
   });
 });

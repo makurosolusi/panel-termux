@@ -45,9 +45,9 @@ describe("proc and cpufreq", () => {
   });
 
   test("battery current: µA (spec) and mA (some vendors)", () => {
-    expect(batteryCurrentMa(-312000)).toBe(-312);
-    expect(batteryCurrentMa(850)).toBe(850);
-    expect(batteryCurrentMa("x")).toBeNull();
+    expect(batteryCurrentMa(-312000, "discharging", "unplugged")).toBe(-312);
+    expect(batteryCurrentMa(850, "charging", "ac")).toBe(850);
+    expect(batteryCurrentMa("x", "charging", "ac")).toBeNull();
   });
 });
 

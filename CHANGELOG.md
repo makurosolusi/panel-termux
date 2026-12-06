@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1] - 2026-12-06
+
+### Fixed
+
+- `panel init --yes` in a terminal (`ssh -tt`) no longer hangs on "Restart cloudflared so the tunnel changes apply?": `--yes` now restarts cloudflared through runit, and `--yes` never waits for an answer anywhere in `init` (DNS moves and package replacements stop with the exact command instead, `pkg upgrade` is skipped in favour of the guarded install, `.env` values and the tunnel name are not asked).
+- An upgrade now turns on tunnel metrics itself: it rewrites the cloudflared run script that an older `panel init` wrote (only that exact file) and restarts cloudflared, instead of asking for a second run in a terminal.
+- Ctrl-C sent as a signal (`kill -INT`) during an `init` question now stops it instead of being ignored.
+- Battery power showed "charging" while the phone was draining on phones that report a positive current while discharging (POCO). The direction now comes from the charging status and plug, the size from the current (µA or mA), and `current` is preferred over `current_average`.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added

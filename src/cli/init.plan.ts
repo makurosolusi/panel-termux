@@ -28,7 +28,7 @@ export const POLICY: Record<InitStepId, Record<InitMode, Policy>> = {
   "panel-sv": { fresh: "run", repair: "run", upgrade: "run" }, // upgrade: only a known old run script (C23)
   sites: { fresh: "run", repair: "run", upgrade: "report" },
   docs: { fresh: "run", repair: "run", upgrade: "run" }, // only writes missing guides or unedited old copies
-  tunnel: { fresh: "run", repair: "run", upgrade: "report" },
+  tunnel: { fresh: "run", repair: "run", upgrade: "run" }, // upgrade: only our pre-0.9 cloudflared run script (0.9.1)
   boot: { fresh: "run", repair: "tty", upgrade: "report" },
   watchdog: { fresh: "run", repair: "run", upgrade: "run" }, // existing phones get it too
   start: { fresh: "run", repair: "run", upgrade: "run" },
@@ -86,15 +86,22 @@ export const allowed = (policy: Policy, tty: boolean) => policy === "run" || (po
 /** Step `id` may change the phone in this run (e.g. step 2 installs a tool a later step needs, M2). */
 export const stepRuns = (ctx: InitContext, id: InitStepId) => allowed(POLICY[id][ctx.mode], ctx.tty);
 
+const upgradeWhy = () => tr("not installed during an upgrade", "tidak dipasang saat upgrade");
+const again = (ctx: InitContext) =>
+  tr(`run ${ctx.resumeCommand()} again in a terminal`, `jalankan lagi ${ctx.resumeCommand()} di terminal`);
+/** An action a step plans but does not run in upgrade mode, as the warning printPlan shows for a blocked step. */
+export const notInUpgrade = (ctx: InitContext, l: PlanLine): PlanLine => ({
+  kind: "warning",
+  text: `${l.text} (${upgradeWhy()})`,
+  hint: again(ctx),
+});
+
 /** Prints the mode line, numbered actions, checked facts, blocked actions and the complete steps. */
 export function printPlan(ctx: InitContext, planned: Planned[]): void {
   const { out } = ctx;
   out.line(modeLine(ctx.decision, ctx.mode));
   let n = 0;
-  const why =
-    ctx.mode === "upgrade"
-      ? tr("not installed during an upgrade", "tidak dipasang saat upgrade")
-      : tr("needs a terminal", "butuh terminal");
+  const why = ctx.mode === "upgrade" ? upgradeWhy() : tr("needs a terminal", "butuh terminal");
   const blocked: string[] = [];
   const complete: string[] = [];
   for (const { step, policy, lines } of planned) {
@@ -110,11 +117,7 @@ export function printPlan(ctx: InitContext, planned: Planned[]): void {
   if (n === 0) out.line(tr("  (nothing)", "  (tidak ada)"));
   for (const { lines } of planned)
     for (const l of lines) if (l.kind !== "action") out.check(l.kind, l.text, l.hint ?? null);
-  const again = tr(
-    `run ${ctx.resumeCommand()} again in a terminal`,
-    `jalankan lagi ${ctx.resumeCommand()} di terminal`,
-  );
-  for (const b of blocked) out.check("warning", b, again);
+  for (const b of blocked) out.check("warning", b, again(ctx));
   if (complete.length > 0)
     out.line(tr(`Already complete: ${complete.join(", ")}.`, `Sudah lengkap: ${complete.join(", ")}.`));
 }

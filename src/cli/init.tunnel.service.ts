@@ -1,6 +1,7 @@
 // cloudflared runit service for `panel init` step 8 (PLAN/07 §4.4 point 5, lab L2 option A): OUR run script
 // (`--no-autoupdate`, HOME exported, no token file) + no `down` + apt-mark hold. An existing run script that is not
-// the package template is left alone (K6); a restart of a running cloudflared only via confirmRisky (K9).
+// the package template is left alone (K6); a restart of a running cloudflared only via confirmRisky (K9: TTY yes or
+// --yes). An upgrade only rewrites our own pre-0.9 run script (planUpgrade/applyUpgrade).
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
@@ -75,6 +76,15 @@ export async function detectService(ctx: InitContext): Promise<ServiceState> {
   };
 }
 
+/** Plan line of rewriting our pre-0.9 run script; the one tunnel action an upgrade runs. */
+export const metricsLine = (): PlanLine => ({
+  kind: "action",
+  text: tr(
+    "Turning on tunnel metrics in the cloudflared run script (loopback only)",
+    "Menyalakan metrik tunnel di run script cloudflared (hanya loopback)",
+  ),
+});
+
 /** Plan lines of the service part (none when it is already ours/custom, enabled, held and running). */
 export function planService(ctx: InitContext, s: ServiceState): PlanLine[] {
   const lines: PlanLine[] = [];
@@ -86,14 +96,7 @@ export function planService(ctx: InitContext, s: ServiceState): PlanLine[] {
         "Menyalakan layanan cloudflared (juga otomatis setelah HP menyala)",
       ),
     });
-  if (isOutdated(s.run))
-    lines.push({
-      kind: "action",
-      text: tr(
-        "Turning on tunnel metrics in the cloudflared run script (loopback only)",
-        "Menyalakan metrik tunnel di run script cloudflared (hanya loopback)",
-      ),
-    });
+  if (isOutdated(s.run)) lines.push(metricsLine());
   if (s.installed && !s.held)
     lines.push({
       kind: "action",
@@ -102,7 +105,7 @@ export function planService(ctx: InitContext, s: ServiceState): PlanLine[] {
         "Menahan cloudflared dari upgrade otomatis (apt-mark hold; panel docs packages)",
       ),
     });
-  if (isTemplate(s.run) && ctx.mode !== "fresh" && !ctx.tty)
+  if (isTemplate(s.run) && ctx.mode !== "fresh" && !ctx.canAsk)
     lines.push({
       kind: "warning",
       text: tr(
@@ -116,10 +119,10 @@ export function planService(ctx: InitContext, s: ServiceState): PlanLine[] {
 
 /**
  * No terminal, and applyService would have to restart a running cloudflared (config.yml changes this run, or its
- * run script is replaced): confirmRisky cannot ask, so the step must stop before it changes anything (K9).
+ * run script is replaced) and no --yes: confirmRisky cannot ask, so the step must stop before it changes anything (K9).
  */
 export function restartNeedsTerminal(ctx: InitContext, s: ServiceState, ingressChanges: boolean): boolean {
-  if (ctx.tty || !s.running || !s.dirExists) return false;
+  if (ctx.tty || ctx.args.yes || !s.running || !s.dirExists) return false;
   return ingressChanges || s.run === null || (isTemplate(s.run) && ctx.mode === "fresh");
 }
 
@@ -157,7 +160,7 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
     const replace =
       s.run === null ||
       ctx.mode === "fresh" ||
-      (ctx.tty &&
+      (ctx.canAsk &&
         (await ctx.prompt.confirm(
           tr(
             "The cloudflared run script is still the package template (--token-file, no --no-autoupdate). Replace it with the panel's run script?",
@@ -184,18 +187,10 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
         ),
       );
   } else if (isOutdated(s.run)) {
-    // Ours, so no question; a running cloudflared restarts through confirmRisky below, which needs a terminal.
-    if (!s.running || ctx.tty) {
-      writeAtomic(join(dir, "run"), script, { mode: 0o700 });
-      ctx.state.changed.push(join(dir, "run"));
-      scriptChanged = true;
-    } else
-      ctx.state.manual.push(
-        tr(
-          `Tunnel metrics turn on after: ${ctx.resumeCommand()} in a terminal`,
-          `Metrik tunnel menyala setelah: ${ctx.resumeCommand()} di terminal`,
-        ),
-      );
+    // Ours, so no question; a running cloudflared restarts through confirmRisky below (TTY yes or --yes).
+    writeAtomic(join(dir, "run"), script, { mode: 0o700 });
+    ctx.state.changed.push(join(dir, "run"));
+    scriptChanged = true;
   }
   if (s.down) {
     rmSync(join(dir, "down"), { force: true });
@@ -212,6 +207,22 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
     return;
   }
   if (!ingressChanged && !scriptChanged) return;
+  await restartService(ctx);
+}
+
+/**
+ * Upgrade (K9): only our own pre-0.9 run script is rewritten, then a running cloudflared restarts through
+ * confirmRisky; template/custom scripts, `down`, hold and a stopped service stay as found (a repair run fixes them).
+ */
+export async function applyUpgrade(ctx: InitContext, s: ServiceState, ref: string) {
+  if (!isOutdated(s.run)) return;
+  const run = join(svDir(ctx), "run");
+  writeAtomic(run, cloudflaredRunScript(ctx.host.paths.prefix, ctx.host.paths.home, ref), { mode: 0o700 });
+  ctx.state.changed.push(run);
+  if (s.running) await restartService(ctx);
+}
+
+async function restartService(ctx: InitContext) {
   const restart = await ctx.confirmRisky(
     "restart-cloudflared",
     tr(

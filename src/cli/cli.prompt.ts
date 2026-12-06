@@ -83,12 +83,19 @@ export function askTerminal(question: string, secret: boolean, path = "/dev/tty"
   }
   const write = (t: string | Uint8Array) => writeSync(fd, typeof t === "string" ? Buffer.from(t) : t);
   let raw = false;
+  // The read below blocks the event loop, so a JS SIGINT listener (init's) never runs and a `kill -INT` was ignored
+  // (0.9.1, POCO). Without listeners the default action ends the process; Ctrl-C typed here is byte 3 (raw mode).
+  // ponytail: a kill -INT mid-question leaves the terminal raw (stty sane) and a stale lock that the next init
+  // replaces; an async reader would let init clean up if that ever matters.
+  const sigint = process.listeners("SIGINT");
+  for (const l of sigint) process.off("SIGINT", l);
   try {
     write(`${question} `);
     stream.setRawMode(true);
     raw = true;
     return readAnswer(fdBytes(fd), secret ? null : write);
   } finally {
+    for (const l of sigint) process.on("SIGINT", l);
     if (raw) stream.setRawMode(false);
     if (raw) write("\n");
     stream.destroy();

@@ -11,12 +11,14 @@ import { probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { readEnvFile } from "./env.file";
-import { stepRuns } from "./init.plan";
+import { notInUpgrade, stepRuns } from "./init.plan";
 import { addIngress, routeDns, writeConfig } from "./init.tunnel.config";
 import { ensureTunnel, login } from "./init.tunnel.login";
 import {
   applyService,
+  applyUpgrade,
   detectService,
+  metricsLine,
   planService,
   restartNeedsTerminal,
   type ServiceState,
@@ -110,7 +112,15 @@ const loginHint = (ctx: InitContext) =>
     `jalankan di terminal: cloudflared tunnel login, lalu ${ctx.resumeCommand()}`,
   );
 
+/** Upgrade: only our pre-0.9 run script is rewritten (metricsLine); every other action is reported, not run (K9). */
 function plan(ctx: InitContext, s: TunnelStepState): PlanLine[] {
+  const lines = planRepair(ctx, s);
+  if (ctx.mode !== "upgrade") return lines;
+  const metrics = metricsLine().text;
+  return lines.map((l) => (l.kind === "action" && (l.text !== metrics || s.id === null) ? notInUpgrade(ctx, l) : l));
+}
+
+function planRepair(ctx: InitContext, s: TunnelStepState): PlanLine[] {
   // M2: no cloudflared and step 2 does not run now (repair without terminal) → `cloudflared …` would not exist
   if (!s.service.installed && !stepRuns(ctx, "packages"))
     return [
@@ -187,6 +197,10 @@ function plan(ctx: InitContext, s: TunnelStepState): PlanLine[] {
 }
 
 async function apply(ctx: InitContext, s: TunnelStepState): Promise<void> {
+  if (ctx.mode === "upgrade") {
+    if (s.id !== null) await applyUpgrade(ctx, s.service, s.id); // run by UUID, as below
+    return;
+  }
   if (s.configProblem !== null) throw new CliExit(INIT_EXIT.failed, s.configProblem, "panel docs cloudflare");
   const noHost = tr(
     "The panel address is not in ~/panel/.env yet (APP_BASE_URL).",

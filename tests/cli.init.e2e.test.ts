@@ -93,10 +93,11 @@ const diff = (a: Map<string, string>, b: Map<string, string>) =>
 
 describe("panel init end to end on the fake phone", () => {
   test("fresh: every step runs, exit 0, the phone is set up, no secret in the output", async () => {
-    const h = setup("fresh", { tty: true, answers: [...ANSWERS] });
+    // the plan, pkg upgrade (fresh: asked without --yes), then the steps' questions
+    const h = setup("fresh", { tty: true, answers: [true, true, ...ANSWERS] });
     const key = join(dir(), "id.pub");
     writeFileSync(key, pubKey());
-    const r = await init(h, { "ssh-key": key });
+    const r = await init(h, { yes: false, lang: "en", "ssh-key": key }); // --yes never asks (0.9.1)
     expect(r.code).toBe(0);
     expect(r.text).toContain("panel init finished");
     expect(r.text).toContain("Panel service installed in runit");
@@ -168,8 +169,8 @@ describe("panel init end to end on the fake phone", () => {
   });
 
   test("fresh-pg (PostgreSQL data, so not a new phone): packages go through apt-get -s, never pkg upgrade", async () => {
-    const h = setup("fresh-pg", { tty: true, answers: [...ANSWERS.slice(1), true] });
-    const r = await init(h, {});
+    const h = setup("fresh-pg", { tty: true, answers: [true, ...ANSWERS.slice(1), true] });
+    const r = await init(h, { yes: false, lang: "en" });
     expect(r.code).toBe(0);
     expect(argv(h, "exec").some((a) => a.startsWith("apt-get -s install"))).toBe(true);
     expect(argv(h, "run").some((a) => a.startsWith("pkg upgrade"))).toBe(false);

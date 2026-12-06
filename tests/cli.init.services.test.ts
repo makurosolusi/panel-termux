@@ -77,6 +77,7 @@ function ctxOf(h: FakeHost, mode: InitMode, confirm = true): InitContext & { lin
     decision: { mode } as ModeDecision,
     out,
     tty: false,
+    canAsk: false,
     prompt: h.tty,
     state: { changed: [], manual: [] },
     confirmRisky: async (a) => risky.push(a) > 0 && confirm,

@@ -18,10 +18,18 @@ const KB_PER_MB = 1024;
 const MICROAMP_THRESHOLD = 10_000;
 const UA_PER_MA = 1000;
 
-/** termux-battery-status `current` → mA (+ charging, − discharging); null when absent. */
-export function batteryCurrentMa(v: unknown): number | null {
+/**
+ * termux-battery-status current → mA, + charging, − draining; null when absent. Vendors disagree on the sign
+ * (POCO reports + µA while DISCHARGING, 0.9.1), so only the magnitude is read from it: the direction comes from
+ * status, and from plugged when the status is FULL/NOT_CHARGING/unknown (unplugged = draining).
+ * ponytail: plugged + FULL/NOT_CHARGING keeps the reported sign, the only hint left there.
+ */
+export function batteryCurrentMa(v: unknown, status: BatteryStatus, plugged: BatteryPlug): number | null {
   if (typeof v !== "number" || !Number.isFinite(v)) return null;
-  return Math.round(Math.abs(v) >= MICROAMP_THRESHOLD ? v / UA_PER_MA : v);
+  const ma = Math.round(Math.abs(v) >= MICROAMP_THRESHOLD ? Math.abs(v) / UA_PER_MA : Math.abs(v));
+  if (status === "charging") return ma;
+  if (status === "discharging" || plugged === "unplugged") return -ma;
+  return v < 0 ? -ma : ma;
 }
 
 const STATUS: Record<string, BatteryStatus> = {
@@ -48,6 +56,7 @@ export function parseBattery(stdout: string): Battery | null {
     plugged?: unknown;
     health?: unknown;
     current?: unknown;
+    current_average?: unknown;
   };
   try {
     j = JSON.parse(stdout);
@@ -57,14 +66,16 @@ export function parseBattery(stdout: string): Battery | null {
   }
   if (typeof j?.percentage !== "number") return null;
   const status = STATUS[String(j.status)] ?? "unknown";
+  const plugged = PLUG[String(j.plugged)] ?? "unknown";
   return {
     percent: j.percentage,
     charging: status === "charging" || status === "full",
     status,
-    plugged: PLUG[String(j.plugged)] ?? "unknown",
+    plugged,
     temperatureC: typeof j.temperature === "number" ? Math.round(j.temperature * 10) / 10 : null,
     health: typeof j.health === "string" && j.health !== "" ? j.health : null,
-    currentMa: batteryCurrentMa(j.current),
+    // current_now over current_average: the average lags and on POCO even has another unit and sign
+    currentMa: batteryCurrentMa(j.current ?? j.current_average, status, plugged),
   };
 }
 

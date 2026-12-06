@@ -37,21 +37,37 @@ describe("confirmRisky: one restart rule (K9, C22)", () => {
     expect(await risky("upgrade", "restart-panel", { yes: false }, { tty: true, answers: [true, true] })).toBe(true);
   });
 
-  test("restart-cloudflared, dns-overwrite, apt-replace: --yes without TTY → exit 3; TTY asks (--yes does not answer)", async () => {
-    for (const action of ["restart-cloudflared", "dns-overwrite", "apt-replace"] as const) {
+  // answers: the plan question, then the risky question; under --yes nothing is asked (POCO hang, 0.9.1)
+  const asks = (answer: boolean): [{ yes: boolean }, FakeHostOptions] => [
+    { yes: false },
+    { tty: true, answers: [true, answer] },
+  ];
+
+  test("restart-cloudflared: --yes → yes, with or without TTY; without --yes the TTY asks", async () => {
+    expect(await risky("upgrade", "restart-cloudflared")).toBe(true);
+    expect(await risky("fresh", "restart-cloudflared", {}, { tty: true, answers: [] })).toBe(true);
+    expect(await risky("fresh", "restart-cloudflared", ...asks(false))).toBe(false);
+    expect(await risky("fresh", "restart-cloudflared", ...asks(true))).toBe(true);
+  });
+
+  test("dns-overwrite, apt-replace: --yes → exit 3 even on a TTY (never a question); without --yes the TTY asks", async () => {
+    for (const action of ["dns-overwrite", "apt-replace"] as const) {
       expect(await risky("upgrade", action)).toBe(3);
-      expect(await risky("fresh", action, {}, { tty: true, answers: [false] })).toBe(false);
-      expect(await risky("fresh", action, {}, { tty: true, answers: [true] })).toBe(true);
+      expect(await risky("fresh", action, {}, { tty: true, answers: [true] })).toBe(3);
+      expect(await risky("fresh", action, ...asks(false))).toBe(false);
+      expect(await risky("fresh", action, ...asks(true))).toBe(true);
     }
   });
 
-  test("pkg-upgrade: --yes answers on a fresh phone only", async () => {
+  test("pkg-upgrade: --yes = yes on a fresh phone, no elsewhere (the guarded install runs)", async () => {
     expect(await risky("fresh", "pkg-upgrade")).toBe(true);
-    expect(await risky("fresh-pg", "pkg-upgrade")).toBe(3);
+    expect(await risky("fresh-pg", "pkg-upgrade")).toBe(false);
+    expect(await risky("fresh-pg", "pkg-upgrade", {}, { tty: true, answers: [true] })).toBe(false);
   });
 
-  test("skip-verify: --yes does not answer; --skip-verify without TTY is exit 2 before anything", async () => {
-    expect(await risky("fresh", "skip-verify", {}, { tty: true, answers: [""] })).toBe(false); // default no
+  test("skip-verify: --yes does not answer (exit 2, also on a TTY); --skip-verify without TTY is exit 2 before anything", async () => {
+    expect(await risky("fresh", "skip-verify", { yes: false }, { tty: true, answers: [true, ""] })).toBe(false); // default no
+    expect(await risky("fresh", "skip-verify", {}, { tty: true, answers: [true] })).toBe(2);
     const s = stubs();
     const r = await init(host("fresh"), { yes: true, "skip-verify": true }, s.steps);
     expect(r.code).toBe(2);

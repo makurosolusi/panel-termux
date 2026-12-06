@@ -56,7 +56,7 @@ function phone(scenario: FakeScenarioName = "fresh", opts: FakeHostOptions & { b
 function ctxOf(host: FakeHost, sshKey: string | null, mode: InitMode = "fresh", tty = false) {
   const lines: string[] = [];
   const args: InitArgs = {
-    yes: true,
+    yes: !tty, // a TTY test is a run without --yes (--yes never asks)
     dryRun: false,
     skipVerify: false,
     sshKey,
@@ -71,6 +71,7 @@ function ctxOf(host: FakeHost, sshKey: string | null, mode: InitMode = "fresh", 
     decision: {} as InitContext["decision"],
     out: createCliOut({ stdout: (t) => lines.push(t), stderr: (t) => lines.push(t) }),
     tty,
+    canAsk: tty,
     prompt: host.tty,
     state: { changed: [] as string[], manual: [] as string[] },
     confirmRisky: async () => false,

@@ -201,6 +201,7 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
       decision,
       out,
       tty,
+      canAsk: tty && !args.yes,
       prompt: host.tty,
       state: { changed: [], manual: [] },
       resumeCommand: () => resumeCommand(host),
@@ -214,17 +215,27 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
         }
       },
       async confirmRisky(action, question, manual) {
-        const ask = (defaultYes: boolean) => host.tty.confirm(question, defaultYes);
+        // --yes never waits for an answer (0.9.1: a TTY question under --yes hung POCO's `ssh -tt … init --yes`)
+        const ask = tty && !args.yes ? (defaultYes: boolean) => host.tty.confirm(question, defaultYes) : null;
         if (action === "restart-panel") {
           if (mode !== "upgrade") return false; // K9: repair/fresh never restart a running panel
           if (args.yes) return true;
-          if (tty) return ask(true);
+          if (ask) return ask(true);
+        } else if (action === "restart-cloudflared") {
+          if (args.yes) return true; // a few seconds of downtime, through runit (sv restart)
+          if (ask) return ask(false);
         } else if (action === "pkg-upgrade") {
           if (mode === "fresh" && args.yes) return true;
-          if (tty) return ask(true);
-        } else if (tty) return ask(false); // --yes never answers these (K9, C19, K19)
+          if (args.yes) return false; // declined: the guarded per-package install runs instead (C20)
+          if (ask) return ask(true);
+        } else if (ask) return ask(false); // --yes never answers these (C19, K19): exit below instead
         if (action === "skip-verify")
-          throw usage(tr("--skip-verify only works in a terminal", "--skip-verify hanya bisa dipakai di terminal"));
+          throw usage(
+            tr(
+              "--skip-verify needs a y answer in a terminal, without --yes",
+              "--skip-verify butuh jawaban y di terminal, tanpa --yes",
+            ),
+          );
         throw new CliExit(
           INIT_EXIT.needsUser,
           tr(`Needs an answer in a terminal: ${question}`, `Butuh jawaban di terminal: ${question}`),

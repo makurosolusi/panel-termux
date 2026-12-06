@@ -121,6 +121,7 @@ describe("init rewrites an outdated boot script (watchdog step, every mode)", ()
       decision: { mode: "upgrade" } as ModeDecision,
       out: silent,
       tty: false,
+      canAsk: false,
       prompt: h.tty,
       state: { changed: [], manual: [] },
       confirmRisky: async () => true,

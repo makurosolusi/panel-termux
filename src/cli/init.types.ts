@@ -55,8 +55,9 @@ export type PlanLine = { kind: "action" | DoctorState; text: string; hint?: stri
 
 /**
  * Actions that need their own confirmation (§4.1, K9, C19, C22, K19). ctx.confirmRisky applies the one rule:
- * restart-panel: upgrade mode only, TTY question or --yes (also without TTY); restart-cloudflared, dns-overwrite,
- * apt-replace, skip-verify: TTY only, --yes does not answer; pkg-upgrade: TTY, or --yes on a fresh phone.
+ * restart-panel: upgrade mode only, TTY question or --yes (also without TTY); restart-cloudflared: TTY question or
+ * --yes; dns-overwrite, apt-replace, skip-verify: TTY question without --yes, else exit 3/2 (--yes never waits and
+ * does not answer them); pkg-upgrade: TTY question, --yes = yes on a fresh phone and no elsewhere.
  */
 export type RiskyAction =
   | "restart-panel"
@@ -86,6 +87,8 @@ export type InitContext = {
   out: CliOut;
   /** stdin is a terminal (questions possible). */
   tty: boolean;
+  /** A question may wait for an answer: a terminal and no --yes (--yes never waits, 0.9.1). */
+  canAsk: boolean;
   prompt: InitPrompt;
   state: InitRunState;
   /**

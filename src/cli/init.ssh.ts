@@ -241,7 +241,7 @@ const apply = async (ctx: InitContext, s: SshState, timing: InitTiming): Promise
     for (const k of s.add) out.line(`  ${k.fingerprint} (${k.type})`);
     const n = s.add.length;
     if (
-      ctx.tty &&
+      ctx.canAsk &&
       !(await ctx.prompt.confirm(tr(`Add these ${n} ${n === 1 ? "key" : "keys"}?`, `Tambahkan ${n} kunci ini?`), true))
     ) {
       out.line(tr("  SSH skipped: the keys were not added.", "  SSH dilewati: kunci tidak ditambahkan."));

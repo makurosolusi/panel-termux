@@ -146,7 +146,7 @@ function plan(ctx: InitContext, s: EnvStepState): PlanLine[] {
     const names = s.missing.join(", ");
     lines.push({ kind: "action", text: tr(`Filling in ${name}: ${names}`, `Mengisi ${name}: ${names}`) });
     const unanswered = s.missing.filter((n) => s.fill[n] === undefined).join(", ");
-    if (!ctx.tty && unanswered)
+    if (!ctx.canAsk && unanswered)
       lines.push({
         kind: "warning",
         text: tr(
@@ -240,7 +240,7 @@ async function apply(ctx: InitContext, s: EnvStepState): Promise<void> {
   let googleShown = false;
   for (const name of s.missing) {
     let value = s.fill[name] ?? null;
-    if (value === null && ctx.tty && left.length === 0) {
+    if (value === null && ctx.canAsk && left.length === 0) {
       if (name.startsWith("GOOGLE_") && !googleShown) {
         googleShown = true;
         for (const l of GOOGLE_BLOCK(envValue(text, "APP_BASE_URL") ?? "")) ctx.out.line(l);
