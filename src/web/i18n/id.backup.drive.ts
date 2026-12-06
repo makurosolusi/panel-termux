@@ -78,6 +78,7 @@ export const idBackupDrive: Messages<typeof tBackupDrive> = {
       "Google Drive tidak terjangkau (internet mati?). Bagian yang sudah terunggah disimpan seminggu; pencadangan berikutnya melanjutkan.",
     drive_error: "Google Drive menolak permintaan ini. Lihat detail teknis di bawah.",
   },
+  paused: "Cadangan terjadwal dijeda sampai ini diperbaiki. Cadangkan sekarang bisa dipakai lagi setelah itu.",
   quotaLow: (used: string, limit: string) =>
     `Google Drive hampir penuh: terpakai ${used} dari ${limit}. Cadangan yang akan membuatnya penuh dilewati supaya Gmail tetap jalan. Kosongkan ruang di Drive atau kurangi Lama menyimpan cadangan (hari).`,
   actions: {
@@ -112,7 +113,11 @@ export const idBackupDrive: Messages<typeof tBackupDrive> = {
     button: "Pulihkan panel.db",
     title: "Pulihkan database panel dari cadangan ini?",
     body: (when: string) =>
-      `Panel mengganti database miliknya sendiri (pengguna, pengaturan, riwayat) dengan database dari cadangan ${when}, lalu memulai ulang sendiri. Salinan database yang sekarang disimpan dulu di HP. Kamu kemungkinan keluar dari akun dan perlu masuk lagi. Situs, aplikasi, dan database lain tidak disentuh.`,
+      `Panel mengganti database miliknya sendiri (pengguna, pengaturan, riwayat) dengan database dari cadangan ${when}, lalu memulai ulang sendiri. Salinan database yang sekarang disimpan dulu di HP. Situs, aplikasi, dan database lain tidak disentuh.`,
+    signedOut:
+      "Semua orang, termasuk kamu, biasanya akan keluar dari akun: database cadangan tidak punya sesi masuk yang sekarang. Masuk lagi dengan Google setelahnya.",
+    otherDrive:
+      "Kalau cadangan ditulis ke Google Drive milik orang lain dan Drive sudah dihubungkan ulang, mengunduh cadangan itu dari panel gagal. Unduh dari Drive itu secara manual.",
     keyWarning:
       "Cadangan harus dibuat dengan kunci data HP ini (file `data/secret`). Kalau tidak, rahasia tersimpan di cadangan tidak bisa dibaca dan kamu perlu mengisinya lagi.",
     confirm: "Pulihkan panel.db",

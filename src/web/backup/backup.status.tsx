@@ -9,7 +9,7 @@ import { tBackup } from "@/web/i18n/en.backup";
 import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 import { Notice } from "@/web/security/security.notice";
 import { formatBytes, formatDateTime } from "@/web/shared/format";
-import { driveCodeOr, driveMessage, unreadableList, WARNING_CODES } from "./backup.drive.state";
+import { driveCodeOr, driveMessage, PAUSING_CODES, unreadableList, WARNING_CODES } from "./backup.drive.state";
 import { type BackupBanner, contentKinds } from "./backup.state";
 import { runStatusKey } from "./backup.status-key";
 
@@ -80,6 +80,7 @@ export function BackupBanners({
                 actions={superAdmin && <LinkButton to={SETTINGS_PATH}>{b.settingsLink}</LinkButton>}
               >
                 <p>{driveMessage(code, status.drive.quota)}</p>
+                {PAUSING_CODES.includes(code) && <p>{tBackupDrive.paused}</p>}
                 {!superAdmin && <p className="text-muted-foreground">{b.askSuperAdmin}</p>}
               </Notice>
             );

@@ -73,6 +73,7 @@ const status = (over: Partial<BackupStatus> = {}): BackupStatus => ({
   target: "s3",
   drive: DRIVE_OFF,
   s3Bucket: "panel-backups",
+  panelHost: "panel.example.com",
   panelRestore: null,
   configured: true,
   missing: [],

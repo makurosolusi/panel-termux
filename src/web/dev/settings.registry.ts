@@ -99,6 +99,14 @@ export const CONNECTION_KEYS: Partial<Record<SettingGroup, readonly SettingKey[]
 /** True when a key is known to the web registry (GET may carry 0.2.x free keys until W7). */
 export const isRegisteredKey = (key: string): key is SettingKey => key in SETTING_FIELDS;
 
+/** The S3 fields that must be filled for S3 to count as configured (same list as the server). */
+export const S3_REQUIRED_KEYS: readonly SettingKey[] = [
+  "backup.s3_endpoint",
+  "backup.s3_bucket",
+  "backup.s3_access_key_id",
+  "backup.s3_secret_access_key",
+];
+
 /** Keys shown under "Advanced: S3-compatible storage" (collapsed unless S3 is the destination). */
 export const S3_FIELD_KEYS: ReadonlySet<SettingKey> = new Set([
   "backup.s3_endpoint",

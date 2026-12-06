@@ -349,3 +349,13 @@ describe("whole-panel restore (owner request)", () => {
     );
   });
 });
+
+describe("secrets stay out of Drive responses, logs and audit", () => {
+  test("access token, refresh token and Google client secret never appear anywhere", () => {
+    const audit = JSON.stringify(db.select().from(auditLog).all());
+    const logs = JSON.stringify(readLogs({ limit: 5000 }));
+    const everything = `${texts.join("\n")}\n${logs}\n${audit}`;
+    expect(texts.length).toBeGreaterThan(10); // connect, test, runs, status, restore-panel were all exercised above
+    for (const secret of [TOKEN, "1//refresh", env.GOOGLE_CLIENT_SECRET]) expect(everything).not.toContain(secret);
+  });
+});

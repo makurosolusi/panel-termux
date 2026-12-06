@@ -63,9 +63,12 @@ function ItemRow({
           <StatusBadge state="failed" />
         )}
         {canDownload(item, access) && <ItemDownload runId={run.id} index={index} kind={item.kind} />}
-        {item.kind === "panel" && item.ok && !item.pruned && access.superAdmin && !access.keyMismatch && (
-          <PanelRestoreButton run={run} />
-        )}
+        {item.kind === "panel" &&
+          item.ok &&
+          !item.pruned &&
+          access.superAdmin &&
+          !access.keyMismatch &&
+          access.panelHost && <PanelRestoreButton run={run} host={access.panelHost} />}
       </div>
       {sha && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground">

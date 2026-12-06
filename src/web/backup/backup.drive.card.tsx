@@ -27,6 +27,7 @@ import {
   driveMessage,
   driveMessageOf,
   FIX_FOR,
+  PAUSING_CODES,
   returnedFromGoogle,
   storageLine,
   testOutcome,
@@ -196,6 +197,7 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
       {d && state === "attention" && d.error && (
         <Notice tone={WARNING_CODES.includes(d.error) ? "warning" : "danger"} alert actions={fix(FIX_FOR[d.error], d)}>
           <p>{driveMessage(d.error, d.quota)}</p>
+          {PAUSING_CODES.includes(d.error) && <p className="text-xs text-muted-foreground">{t.paused}</p>}
           <Details text={d.errorDetail} />
         </Notice>
       )}

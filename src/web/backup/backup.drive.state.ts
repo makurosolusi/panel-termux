@@ -19,6 +19,15 @@ export const isDriveCode = (c: string | null | undefined): c is DriveErrorCode =
 /** Quota warnings do not stop backups; every other code does (the card goes red). */
 export const WARNING_CODES: readonly DriveErrorCode[] = ["drive_quota_low", "drive_rate_limited", "drive_unreachable"];
 
+/** Problems that pause the daily schedule until fixed (same list as the server's scheduler skip). */
+export const PAUSING_CODES: readonly DriveErrorCode[] = [
+  "drive_api_off",
+  "drive_scope_missing",
+  "drive_no_refresh_token",
+  "drive_testing_expired",
+  "drive_access_revoked",
+];
+
 /** The one action per failure (PLAN/10 §5 table). */
 export const FIX_FOR: Readonly<Record<DriveErrorCode, DriveFix>> = {
   drive_not_connected: "connect",

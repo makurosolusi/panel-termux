@@ -1,5 +1,5 @@
 // Pure form logic of /dev/settings (PLAN/05 §5.2): drafts, dirty tracking per card, field status, PATCH error mapping.
-import type { BackupVerify, BackupVerifyInput } from "@/shared/backup.types";
+import type { BackupTargetKind, BackupVerify, BackupVerifyInput } from "@/shared/backup.types";
 import type { CloudflareVerify, DevSetting, DevSettings, DevSettingsPatch, SettingKey } from "@/shared/dev.types";
 import { LANGUAGE_NAMES, type Locale } from "@/shared/locale";
 import type { StatusTone } from "@/web/components/status.tone";
@@ -14,7 +14,7 @@ import {
 } from "@/web/shared/api.client";
 import { formatRelative } from "@/web/shared/format";
 import { devUrl } from "./dev.api";
-import { CONNECTION_KEYS, groupKeys, OFF, ON, type SettingGroup } from "./settings.registry";
+import { CONNECTION_KEYS, groupKeys, OFF, ON, S3_REQUIRED_KEYS, type SettingGroup } from "./settings.registry";
 
 /** Values sent by one "Simpan" (null = back to default / delete the secret). */
 export type PatchValues = DevSettingsPatch["values"];
@@ -138,6 +138,15 @@ export function saveFailure(err: unknown): SaveFailure {
   if (err.code === "key_mismatch") return "keyMismatch";
   if (err instanceof SettingsPatchError && Object.keys(err.fields).length > 0) return "fields";
   return "toast";
+}
+
+/** Backup destination as the server reads it: the stored `backup.target`, else S3 when its four required fields are filled, else Drive. */
+export function effectiveTarget(items: readonly DevSetting[]): BackupTargetKind {
+  const get = (k: string) => items.find((s) => s.key === k);
+  const stored = get("backup.target");
+  if (stored?.isSet) return stored.value === "s3" ? "s3" : "gdrive";
+  const s3Ready = S3_REQUIRED_KEYS.every((k) => get(k)?.isSet);
+  return s3Ready ? "s3" : "gdrive";
 }
 
 /** Keys of one card present in `items`, in registry order. */

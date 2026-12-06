@@ -79,6 +79,7 @@ export const tBackupDrive = msg("backup.drive", {
       "Could not reach Google Drive (no internet?). Uploaded parts are kept for a week; the next backup continues.",
     drive_error: "Google Drive refused the request. See the technical details below.",
   } satisfies Record<DriveErrorCode, string>,
+  paused: "Scheduled backups are paused until this is fixed. Back up now still works once it is.",
   quotaLow: (used: string, limit: string) =>
     `Google Drive is almost full: ${used} of ${limit} used. Backups that would fill it are skipped so Gmail keeps working. Free up space in Drive or lower Keep backups (days).`,
   actions: {
@@ -113,7 +114,11 @@ export const tBackupDrive = msg("backup.drive", {
     button: "Restore panel.db",
     title: "Restore the panel database from this backup?",
     body: (when: string) =>
-      `The panel replaces its own database (users, settings, history) with the one from the backup of ${when}, then restarts by itself. A copy of the current database is saved on the phone first. You will probably be signed out and need to sign in again. Sites, apps, and databases are not touched.`,
+      `The panel replaces its own database (users, settings, history) with the one from the backup of ${when}, then restarts by itself. A copy of the current database is saved on the phone first. Sites, apps, and databases are not touched.`,
+    signedOut:
+      "Everyone, including you, will usually be signed out: the backup's database has no current sign-in. Sign in with Google again afterwards.",
+    otherDrive:
+      "If a backup was written to someone else's Google Drive and Drive was reconnected since, downloading that backup from the panel fails. Download it from that Drive by hand.",
     keyWarning:
       "The backup must have been made with this phone's data key (the file `data/secret`). If it wasn't, the stored secrets in the backup can't be read afterwards and you would enter them again.",
     confirm: "Restore panel.db",

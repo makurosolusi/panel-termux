@@ -95,6 +95,8 @@ export type DownloadAccess = {
   superAdmin: boolean;
   /** Drive folder of this panel, to tell where a Drive item can be downloaded by hand. */
   driveFolder?: string;
+  /** Panel address the user types to confirm a panel.db restore (BackupStatus.panelHost). */
+  panelHost?: string;
 };
 
 /** Download is offered for ok, non-pruned items while the key matches; `secrets` only for super_admin (F4). */

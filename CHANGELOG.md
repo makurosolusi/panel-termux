@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.7.0] - 2026-12-06
+## [Unreleased]
 
 ### Added
 
@@ -8,6 +8,21 @@
 - The Backups page says where backups go (the Drive account and storage, or the S3 bucket), shows where to download a Drive item for a manual restore, and shows a Google Drive problem as a banner with a link to the card.
 - **Restore panel.db** on a backup run (super admin, fresh session, type the panel address): the panel checks the file, keeps a copy of the current database, restarts by itself and reloads the page. It warns first when the backup was made with a different data key, and after the restore it says which settings must be entered again and whether Google Drive needs to be connected again.
 - New setting `backup.target` (`gdrive` or `s3`), changed with the buttons in the Backup card.
+- While a Google Drive problem needs you (API off, app still in Testing, access removed), the daily backup is paused, and the Drive card and the Backups page say so.
+- Hung sites: when a site's app is online but gives no answer to 3 checks in a row, the Overview shows "Site <name> stopped answering" (problem `site_hung`) and the panel restarts the app once, at most once per 30 minutes per site and never during a site change or right after your own restart. Any HTTP answer, a 500 too, counts as answering.
+- `panel init` writes a Termux:Boot script that logs one line per boot to `$PREFIX/var/log/panel-boot.log` (kept small) and then starts runit and the watchdog, each with a time limit. Existing phones get the new script the next time `panel init` runs. `panel doctor` has a new check, "The last boot ran the boot script", and warns when Termux:Boot left no line.
+
+### Changed
+
+- S3-compatible storage (R2, Backblaze B2) moved under **Advanced** in Settings → Backup, collapsed unless S3 is in use. Existing S3 installs keep working and stay on S3.
+- The Google sign-in guide (`panel docs google`, README) now says to press **Publish app** under Audience instead of listing Test users, and mentions that Drive backups stop after 7 days while the app is in Testing.
+- Setup card, landing page and README describe Google Drive as the default backup place.
+- The Termux:Boot step of `panel docs android` now describes the boot log and what a missing line means.
+
+## [0.7.0] - 2026-12-06
+
+### Added
+
 - "Disable child process restrictions" (Android Developer options) is now mandatory. Without it Android kills sshd, your sites and runit and the server loses all supervision. While it is off, super admins see a banner on Overview and Sites with a step-by-step guide and a "Check again" button (it disappears by itself once the setting is on), Sites → Setup has a required row, Overview lists a danger problem (also sent to Telegram), `panel doctor` reports an error and `panel init` warns.
 - While it is off, creating a site, adopting a site and the first deploy of a site are refused with `child_process_restrictions_required` (409) and the buttons are disabled with the reason. Start, stop, restart, redeploy of a running site, rollback, env edits, backup, delete and login are never blocked, and neither is a phone that cannot be asked.
 - On Android 12 and 13, where the adb `device_config` route does not show in the property, a super admin can confirm by hand. The confirmation is tied to the Android build and lapses after an OS update.
@@ -32,9 +47,6 @@
 - The Setup card only lists what the panel can still fix itself (create the sites folder, rebuild a broken `apps.json`, from `apps.json.bak` when it is readable). Adopted sites keep their entry. The Apps page has no "modules" section.
 - Env variables set in an adopted site's `apps.json` entry are marked "Set in apps.json" (was "Set by pm2").
 - Landing page, Indonesian and English copy, `docs/content-guide.md` and the README no longer describe pm2.
-- S3-compatible storage (R2, Backblaze B2) moved under **Advanced** in Settings → Backup, collapsed unless S3 is in use. Existing S3 installs keep working and stay on S3.
-- The Google sign-in guide (`panel docs google`, README) now says to press **Publish app** under Audience instead of listing Test users, and mentions that Drive backups stop after 7 days while the app is in Testing.
-- Setup card, landing page and README describe Google Drive as the default backup place.
 
 ### Removed
 

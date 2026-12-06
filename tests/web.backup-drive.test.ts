@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { DriveErrorCode, DriveStatus, DriveTest } from "@/shared/backup.drive.types";
 import type { BackupStatus } from "@/shared/backup.types";
+import type { DevSetting } from "@/shared/dev.types";
 import {
   DRIVE_RETURN_QUERY,
   driveCardState,
@@ -10,6 +11,7 @@ import {
   driveMessageOf,
   FIX_FOR,
   isDriveCode,
+  PAUSING_CODES,
   returnedFromGoogle,
   storageLine,
   targetHeader,
@@ -18,6 +20,7 @@ import {
 } from "@/web/backup/backup.drive.state";
 import { backupBanners } from "@/web/backup/backup.state";
 import { fieldDef, S3_FIELD_KEYS, SETTING_FIELDS } from "@/web/dev/settings.registry";
+import { effectiveTarget } from "@/web/dev/settings.state";
 import { tBackup } from "@/web/i18n/en.backup";
 import { tBackupDrive } from "@/web/i18n/en.backup.drive";
 
@@ -44,6 +47,7 @@ const status = (over: Partial<BackupStatus> = {}): BackupStatus =>
     target: "gdrive",
     drive: drive(),
     s3Bucket: null,
+    panelHost: "panel.example.com",
     panelRestore: null,
     configured: true,
     missing: [],
@@ -183,5 +187,38 @@ describe("connect return and settings layout", () => {
     );
     for (const k of S3_FIELD_KEYS) expect(SETTING_FIELDS[k].group).toBe("backup");
     expect(fieldDef("backup.target").choices).toEqual(["gdrive", "s3"]);
+  });
+});
+
+describe("destination and schedule pause", () => {
+  // test-only fixture
+  const set = (key: string, isSet: boolean, value: string | null = null): DevSetting =>
+    ({ key, secret: false, value, default: null, isSet, readable: true, updatedAt: null }) as DevSetting;
+  const S3 = ["backup.s3_endpoint", "backup.s3_bucket", "backup.s3_access_key_id", "backup.s3_secret_access_key"];
+
+  test("unset target: S3 only when its four fields are filled (same rule as the server)", () => {
+    expect(effectiveTarget([set("backup.target", false, "gdrive")])).toBe("gdrive");
+    expect(effectiveTarget(S3.map((k) => set(k, true, "x")))).toBe("s3");
+    expect(effectiveTarget(S3.slice(1).map((k) => set(k, true, "x")))).toBe("gdrive");
+  });
+
+  test("a stored target wins over the S3 fields", () => {
+    const filled = S3.map((k) => set(k, true, "x"));
+    expect(effectiveTarget([...filled, set("backup.target", true, "gdrive")])).toBe("gdrive");
+    expect(effectiveTarget([set("backup.target", true, "s3")])).toBe("s3");
+  });
+
+  test("the five owner-needed problems pause the schedule; quota, busy and offline do not", () => {
+    const pausing: string[] = [...PAUSING_CODES].sort();
+    expect(pausing).toEqual(
+      [
+        "drive_access_revoked",
+        "drive_api_off",
+        "drive_no_refresh_token",
+        "drive_scope_missing",
+        "drive_testing_expired",
+      ].sort(),
+    );
+    for (const c of WARNING_CODES) expect(PAUSING_CODES).not.toContain(c);
   });
 });

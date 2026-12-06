@@ -89,6 +89,7 @@ export function BackupsPage() {
   const access = {
     keyMismatch: Boolean(s?.keyMismatch),
     superAdmin,
+    panelHost: s?.panelHost ?? "",
     driveFolder: s?.target === "gdrive" ? s.drive.folderPath : undefined,
   };
 

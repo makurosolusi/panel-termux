@@ -21,6 +21,7 @@ import {
   changedValues,
   changesSitesDir,
   type Drafts,
+  effectiveTarget,
   fieldErrorMessage,
   initialDraft,
   missingRequired,
@@ -63,7 +64,7 @@ export function SettingsGroup({
   const drafts: Drafts = Object.fromEntries(items.map((s) => [s.key, draftOf(s)]));
   const values = changedValues(items, drafts);
   const dirty = Object.keys(values).length > 0;
-  const target: BackupTargetKind = items.find((s) => s.key === "backup.target")?.value === "s3" ? "s3" : "gdrive";
+  const target: BackupTargetKind = effectiveTarget(items);
   // The S3 fields are only "required" while S3 is the destination; Google Drive has its own card.
   const incomplete =
     (group !== "backup" || target === "s3") &&

@@ -35,8 +35,7 @@ async function currentBootId(): Promise<string | null> {
  * data key; a key mismatch asks a second time ("Restore anyway") before anything is changed. After the 202 the panel
  * restarts, so the restart overlay waits for it and the page reloads.
  */
-export function PanelRestoreButton({ run }: { run: BackupRun }) {
-  const host = window.location.host;
+export function PanelRestoreButton({ run, host }: { run: BackupRun; host: string }) {
   const [mismatch, setMismatch] = useState<{ typed: string; check: PanelRestoreKeyCheck } | null>(null);
   const [restart, setRestart] = useState<string | null>(null);
   const when = formatDateTime(run.startedAt);
@@ -67,6 +66,8 @@ export function PanelRestoreButton({ run }: { run: BackupRun }) {
         description={
           <>
             <p>{t.body(when)}</p>
+            <p>{t.signedOut}</p>
+            <p>{t.otherDrive}</p>
             <p>
               <CodeText>{t.keyWarning}</CodeText>
             </p>
