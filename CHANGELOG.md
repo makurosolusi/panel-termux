@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0] - 2026-12-06
 
 ### Added
 
@@ -16,10 +16,12 @@
 
 ### Changed
 
+- **Breaking:** sites run as runit services instead of pm2. pm2 and Node.js are no longer installed. A phone that still runs its sites on pm2 must run `panel move-sites --apply` once: `panel init` stops (exit 3) and the panel starts no site until then.
+- **Breaking:** "Disable child process restrictions" is required. Creating, adopting and first-deploying a site are refused until it is on (see Added).
+- **Breaking:** `ecosystem.config.js`, the `deploy/pm2` templates and pm2 settings are no longer read. Sites are defined in `apps.json`.
 - Each site is its own runit service (`site-<name>`, generated from `apps.json`). A site stopped in the panel stays stopped after a reboot. A site whose service was installed but never started (the panel was killed in between) is started at the next boot.
 - `panel init` stops before changing anything (exit 3) while the `pm2` service still runs, and the panel starts no site then. `util-linux` (flock, setsid) replaces Node.js and pm2 in the packages `panel init` installs, and `panel init` makes `~/sites` and an empty `apps.json` instead of an ecosystem file.
 - The CLI runs `sv` from the home folder, so `panel init` and `panel rollback` work from `/`.
-- Version 0.7.0.
 - Sites now run as their own runit service, so the web panel no longer talks about pm2. The Sites → Setup card has a **supervisor** row instead of the pm2 and ecosystem rows, and the "Manual steps", "Restart pm2 now" and "Start pm2" buttons are gone.
 - A refused site change (start, stop, restart, deploy, rollback, delete) now says why in plain words with the one fix: the supervisor is not running (`unsupervised`), the old pm2 service is still running (`pm2_present`, stop it with `sv down pm2`), a runit service named `site-<name>` was not made by the panel (`foreign_service`), or `flock`/`setsid` is missing (`tools_missing`, `pkg install util-linux`). The same text shows in the toast, the job step, the deploy blocker and the Setup row.
 - Each app has one combined log. The stdout/stderr switch is gone from the log page, and the app log on a failed job shows the last 50 lines of that log.
@@ -29,7 +31,7 @@
 
 ### Removed
 
-- pm2, `ecosystem.config.js` handling, the `deploy/pm2` templates and the `node` and `pm2` rows of `panel doctor`. No cluster, cron or watch mode; the stop signal is TERM; logs are under `$PREFIX/var/log/sv/site-*`.
+- pm2 and Node.js (no longer installed by `panel init`), `ecosystem.config.js` handling, the `deploy/pm2` templates and the `node` and `pm2` rows of `panel doctor`. No cluster, cron or watch mode; the stop signal is TERM; logs are under `$PREFIX/var/log/sv/site-*`.
 - The "Start pm2" button and the checked "Restart pm2 now", with the undo-and-restart flow and the ecosystem file fixes behind them.
 
 ## [0.6.3] - 2026-11-29
