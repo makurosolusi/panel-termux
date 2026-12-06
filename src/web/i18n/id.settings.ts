@@ -169,6 +169,24 @@ export const idSettings: Messages<typeof tSettings> = {
       placeholder: "25",
       invalid: "Isi angka 16–100 atau Mati.",
     },
+    "monitor.battery_hot_c": {
+      label: "Baterai panas mulai (°C)",
+      help: "Beri peringatan bila baterai sepanas ini. Peringatan hilang setelah 2 °C lebih dingin.",
+      placeholder: "45",
+      invalid: "Isi bilangan bulat 30–70.",
+    },
+    "monitor.battery_danger_c": {
+      label: "Baterai gawat mulai (°C)",
+      help: "Di atas angka ini peringatan menjadi gawat. Tidak boleh lebih rendah dari suhu panas.",
+      placeholder: "50",
+      invalid: "Isi bilangan bulat 30–80, tidak lebih rendah dari suhu panas.",
+    },
+    "monitor.slow_ms": {
+      label: "Situs lambat mulai (ms)",
+      help: "Beri peringatan bila jawaban terlambat situs (1 dari 20 pemeriksaan) selama ini atau lebih.",
+      placeholder: "3000",
+      invalid: "Isi bilangan bulat 200–60000 atau Mati.",
+    },
     "panel.protected_services": {
       label: "Layanan inti",
       help: "Layanan yang hanya bisa dihentikan dengan mengetik namanya. `panel` dan `cloudflared` tidak pernah bisa dihentikan dari panel, walau dilepas dari daftar ini.",

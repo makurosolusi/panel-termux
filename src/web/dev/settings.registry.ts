@@ -75,6 +75,9 @@ export const SETTING_FIELDS = {
   "alerts.language": { group: "alerts", control: "select", choices: LOCALES },
   "monitor.sample_interval_sec": { group: "monitor", control: "number" },
   "monitor.battery_warn_percent": { group: "monitor", control: "numberOrOff" },
+  "monitor.battery_hot_c": { group: "monitor", control: "number" },
+  "monitor.battery_danger_c": { group: "monitor", control: "number" },
+  "monitor.slow_ms": { group: "monitor", control: "numberOrOff" },
   "legal.contact": { group: "security", control: "text" },
 } as const satisfies Record<SettingKey, SettingFieldDef>;
 

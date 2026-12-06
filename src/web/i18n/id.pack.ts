@@ -21,6 +21,7 @@ import type { tJob } from "./en.job";
 import type { tLanding } from "./en.landing";
 import type { tLayout } from "./en.layout";
 import type { tLegal } from "./en.legal";
+import type { tMetrics } from "./en.metrics";
 import type { tOverview } from "./en.overview";
 import type { tPanel } from "./en.panel";
 import type { tSecurity } from "./en.security";
@@ -50,6 +51,7 @@ import { idJob } from "./id.job";
 import { idLanding } from "./id.landing";
 import { idLayout } from "./id.layout";
 import { idLegal } from "./id.legal";
+import { idMetrics } from "./id.metrics";
 import { idOverview } from "./id.overview";
 import { idPanel } from "./id.panel";
 import { idSecurity } from "./id.security";
@@ -82,6 +84,7 @@ export type Domains = {
   landing: typeof tLanding;
   legal: typeof tLegal;
   layout: typeof tLayout;
+  metrics: typeof tMetrics;
   overview: typeof tOverview;
   panel: typeof tPanel;
   problem: typeof tProblem;
@@ -120,6 +123,7 @@ const idPack: OverlayPack = {
   landing: idLanding,
   legal: idLegal,
   layout: idLayout,
+  metrics: idMetrics,
   overview: idOverview,
   panel: idPanel,
   problem: idProblem,

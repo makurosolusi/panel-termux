@@ -18,7 +18,8 @@ import { PANEL_REFRESH_MS, panelUrl } from "./panel.api";
 const t = tOverview;
 
 // History blocks load in their own chunks after the first render, keeping /panel within its gzip budget (PLAN/01 §3.11).
-const MetricTrends = lazy(() => import("./sparkline").then((m) => ({ default: m.MetricTrends })));
+const MetricTrends = lazy(() => import("./metric.trends").then((m) => ({ default: m.MetricTrends })));
+const LiveVitals = lazy(() => import("./vitals").then((m) => ({ default: m.LiveVitals })));
 const ActivityList = lazy(() => import("./overview.activity").then((m) => ({ default: m.ActivityList })));
 const RecentProblems = lazy(() => import("./problems.page").then((m) => ({ default: m.RecentProblems })));
 
@@ -43,6 +44,9 @@ function Overview({ o, onReload }: { o: PanelOverview; onReload: () => void }) {
       <div className="empty:hidden sm:order-first">
         <OnboardingBanner />
       </div>
+      <Suspense fallback={null}>
+        <LiveVitals />
+      </Suspense>
       <Suspense fallback={null}>
         <MetricTrends />
       </Suspense>

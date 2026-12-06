@@ -43,6 +43,7 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
   anchors: {
     label: "Bagian halaman",
     summary: "Ringkasan",
+    usage: "Pemakaian",
     deploy: "Deploy",
     domains: "Domain",
     env: "Variabel lingkungan",

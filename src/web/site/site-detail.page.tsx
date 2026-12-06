@@ -23,6 +23,7 @@ import { SiteEnvEditor } from "./site.env-editor";
 import { SiteHeader } from "./site.header";
 import { SiteHostnames } from "./site.hostnames";
 import { SiteSettings } from "./site.settings";
+import { SiteUsage } from "./site.usage";
 import { siteBusy } from "./site-detail.state";
 
 const t = tSiteDetail;
@@ -67,6 +68,9 @@ function SiteSections({ site, reload, deleting, setDeleting, uploader }: Section
       <SiteBanners site={site} interrupted={interrupted} codes={CODES} onDelete={() => setDeleting(true)} />
       <AnchorSection id="overview" title={t.anchors.summary}>
         <Summary site={site} />
+      </AnchorSection>
+      <AnchorSection id="usage" title={t.anchors.usage}>
+        <SiteUsage site={site} />
       </AnchorSection>
       <AnchorSection id="deploy" title={t.anchors.deploy}>
         <DeploySection site={site} uploader={uploader} />

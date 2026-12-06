@@ -174,6 +174,24 @@ export const tSettings = msg("settings", {
       placeholder: "25",
       invalid: "Enter a number from 16 to 100, or Off.",
     },
+    "monitor.battery_hot_c": {
+      label: "Battery hot from (°C)",
+      help: "Warn when the battery gets this warm. The warning clears once it is 2 °C cooler.",
+      placeholder: "45",
+      invalid: "Enter a whole number from 30 to 70.",
+    },
+    "monitor.battery_danger_c": {
+      label: "Battery critical from (°C)",
+      help: "Above this the warning becomes critical. Must be at least the hot temperature.",
+      placeholder: "50",
+      invalid: "Enter a whole number from 30 to 80, not lower than the hot temperature.",
+    },
+    "monitor.slow_ms": {
+      label: "Slow site from (ms)",
+      help: "Warn when a site's slowest answers (1 in 20 checks) take this long or longer.",
+      placeholder: "3000",
+      invalid: "Enter a whole number from 200 to 60000, or Off.",
+    },
     "panel.protected_services": {
       label: "Core services",
       help: "Services that can only be stopped by typing their name. `panel` and `cloudflared` can never be stopped from the panel, even if removed from this list.",

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Overview has a **Phone right now** block that updates every 10 seconds: processor activity per core, system load, how long the phone has been on, battery current and health, internet traffic through the Cloudflare tunnel, and the sites and services using the most processor and memory. Processor activity is an estimate (how fast the cores run compared with their top speed, because Android hides real usage); an (i) button says so in plain words.
+- **Trends** charts for battery temperature, processor activity, load, battery current, tunnel requests and errors, and database size and connections. Hover, tap, or use the arrow keys on a chart to read the value at that time.
+- Each site page has a **Usage** section with processor and memory over 24 hours or 7 days and the response time of its domains (usual and slowest, with a "Slow" mark).
+- **Services** shows processor and memory per service; **Databases** shows the total size, connections out of the limit, and queries running too long (without the query text).
+- Settings → Monitoring: **Battery hot from (°C)**, **Battery critical from (°C)** and **Slow site from (ms)**.
+- Anything the phone cannot read says "Not available on this phone" instead of showing 0.
+
 ## [0.8.1] - 2026-12-06
 
 ### Added

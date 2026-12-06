@@ -52,7 +52,8 @@ describe("registry", () => {
     expect(SETTING_GROUPS).toEqual(["cloudflare", "backup", "alerts", "sites", "monitor", "security"]);
     const all = SETTING_GROUPS.flatMap(groupKeys).sort();
     expect(all).toEqual([...SETTING_KEYS].sort());
-    expect(groupKeys("monitor")).toEqual(["monitor.sample_interval_sec", "monitor.battery_warn_percent"]);
+    // The 0.9 thresholds join once the server lists them in SETTING_KEYS; the first two keep their place.
+    expect(groupKeys("monitor").slice(0, 2)).toEqual(["monitor.sample_interval_sec", "monitor.battery_warn_percent"]);
   });
   test("health/onboarding anchors exist and every group has copy", () => {
     expect(GROUP_ANCHOR.cloudflare).toBe("cloudflare");

@@ -8,6 +8,7 @@ const t = tSiteDetail.anchors;
 /** Section ids of the site detail, in page order (`#deploy` is the Deploy button's target). */
 export const SITE_ANCHORS = [
   { id: "overview", label: t.summary },
+  { id: "usage", label: t.usage },
   { id: "deploy", label: t.deploy },
   { id: "domains", label: t.domains },
   { id: "env", label: t.env },

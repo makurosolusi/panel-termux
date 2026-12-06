@@ -1,12 +1,5 @@
-import { useState } from "react";
-import type { MetricPoint, MetricRange, MetricSeries } from "@/shared/monitor.types";
-import { QueryView } from "@/web/components/query-view";
-import { Section } from "@/web/components/section";
-import { Button } from "@/web/components/ui/button";
+import type { MetricRange } from "@/shared/monitor.types";
 import { tHistory } from "@/web/i18n/en.history";
-import { formatMegabytes, formatPercent } from "@/web/shared/format";
-import { useApiQuery } from "@/web/shared/use-api-query";
-import { panelUrl } from "./panel.api";
 
 const t = tHistory.trends;
 
@@ -22,9 +15,6 @@ const VIEW_H = 32;
 const INSET = 1.5;
 /** Buckets come every `bucketSec`; one missing bucket (gap ≥ 1.5×) already breaks the line. */
 const GAP_FACTOR = 1.5;
-/** The sampler writes every minute and buckets are ≥ 15 min, so a 5 min poll is plenty. */
-const TRENDS_REFRESH_MS = 300_000;
-const RANGES: readonly MetricRange[] = ["24h", "7d"];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -67,9 +57,12 @@ export function seriesStats(points: readonly SparkPoint[]): { min: number; max: 
   return { min: Math.min(...values), max: Math.max(...values), last };
 }
 
-/** One metric of a series as spark points. */
-export const toSparkPoints = (series: MetricSeries, field: keyof Omit<MetricPoint, "at">): SparkPoint[] =>
-  series.points.map((p) => ({ t: Date.parse(p.at), v: p[field] }));
+/** One numeric field of timed points as spark points (a missing field counts as no value). */
+export const toSparkPoints = <P extends { at: string }>(
+  series: { points: readonly P[] },
+  field: { [K in keyof P]: P[K] extends number | null | undefined ? K : never }[keyof P],
+): SparkPoint[] =>
+  series.points.map((p) => ({ t: Date.parse(p.at), v: (p[field] as number | null | undefined) ?? null }));
 
 /** Accessible one-line summary of a sparkline (its `aria-label`). */
 export function sparklineSummary(
@@ -117,84 +110,5 @@ export function Sparkline({
         vectorEffect="non-scaling-stroke"
       />
     </svg>
-  );
-}
-
-function TrendCard(props: {
-  label: string;
-  range: MetricRange;
-  points: SparkPoint[];
-  bucketSec: number;
-  fmt: (v: number) => string;
-  domain?: readonly [number, number];
-}) {
-  const st = seriesStats(props.points);
-  return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card px-4 py-3 shadow-xs">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-medium text-muted-foreground">{props.label}</span>
-        <span className="text-muted-foreground tabular-nums">
-          {st ? t.minMax(props.fmt(st.min), props.fmt(st.max)) : t.noData}
-        </span>
-      </div>
-      <Sparkline
-        points={props.points}
-        bucketSec={props.bucketSec}
-        domain={props.domain}
-        label={sparklineSummary(props.label, props.range, props.points, props.fmt)}
-      />
-    </div>
-  );
-}
-
-/** "Trends" block of the Overview: battery % and available memory over 24 h / 7 d (lazy chunk, own 5 min poll). */
-export function MetricTrends() {
-  const [range, setRange] = useState<MetricRange>("24h");
-  const query = useApiQuery<MetricSeries>(panelUrl("/metrics", { range }), TRENDS_REFRESH_MS);
-  const toggle = (
-    // biome-ignore lint/a11y/useSemanticElements: a two-button segmented control, not a form fieldset
-    <div role="group" aria-label={t.rangeLabel} className="flex gap-1">
-      {RANGES.map((r) => (
-        <Button
-          key={r}
-          size="sm"
-          variant={r === range ? "secondary" : "ghost"}
-          aria-pressed={r === range}
-          onClick={() => setRange(r)}
-          className="pointer-coarse:h-11"
-        >
-          {t.range[r]}
-        </Button>
-      ))}
-    </div>
-  );
-  return (
-    <Section title={t.title} description={t.description} action={toggle}>
-      <QueryView
-        query={query}
-        isEmpty={(s) => s.points.length < 2}
-        empty={<p className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">{t.empty}</p>}
-      >
-        {(s) => (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TrendCard
-              label={t.battery}
-              range={s.range}
-              points={toSparkPoints(s, "batteryPct")}
-              bucketSec={s.bucketSec}
-              fmt={(v) => formatPercent(v)}
-              domain={[0, 100]}
-            />
-            <TrendCard
-              label={t.memory}
-              range={s.range}
-              points={toSparkPoints(s, "memAvailableMb")}
-              bucketSec={s.bucketSec}
-              fmt={formatMegabytes}
-            />
-          </div>
-        )}
-      </QueryView>
-    </Section>
   );
 }

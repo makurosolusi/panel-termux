@@ -59,7 +59,8 @@ describe("sparklinePath", () => {
   });
 
   test("series → points, stats and accessible summary", () => {
-    const series: MetricSeries = {
+    // Cast: 0.9 adds more MetricPoint fields; this fixture only needs the original four.
+    const series = {
       range: "24h",
       bucketSec: 900,
       points: [
@@ -67,7 +68,7 @@ describe("sparklinePath", () => {
         { at: "2026-11-26T00:15:00.000Z", batteryPct: null, memAvailableMb: 3500, diskFreeMb: null, load5: null },
         { at: "2026-11-26T00:30:00.000Z", batteryPct: 62, memAvailableMb: 3900, diskFreeMb: null, load5: null },
       ],
-    };
+    } as MetricSeries;
     const battery = toSparkPoints(series, "batteryPct");
     expect(battery.map((p) => p.v)).toEqual([80, null, 62]);
     expect(battery[1]?.t).toBe(Date.parse("2026-11-26T00:15:00.000Z"));

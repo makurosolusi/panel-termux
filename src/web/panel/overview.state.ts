@@ -47,6 +47,7 @@ const KIND_SECTION: Partial<Record<ProblemKind, OverviewSection>> = {
   security: "security",
   disk: "device",
   battery: "device",
+  device: "device",
 };
 
 /** Whether a problem comes from a section that could not be read this time ("last data X ago"). */
