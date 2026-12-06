@@ -11,7 +11,7 @@ import { SQL_IDENT_RE } from "../system/system.types";
 import { type BackupConfig, minuteStamp } from "./backup.config";
 import { SPACE_MARGIN_BYTES, sha256File } from "./backup.items";
 import type { RunDeps } from "./backup.run";
-import type { BackupTarget, RemoteRef } from "./backup.target";
+import { type BackupTarget, type RemoteRef, refOf } from "./backup.target";
 import { targetFor } from "./backup.targets";
 
 /** Restoring needs room for the download plus the restored database (PLAN/04 F10.4). */
@@ -159,7 +159,7 @@ export function createRestoreService(deps: RunDeps, runBusy: () => boolean, conf
           startedAt: now,
         })
         .run();
-      const ref = { key: item.key, remoteId: item.remoteId, folderId: item.folderId };
+      const ref = refOf(item);
       running = execute(id, target, { ...ref, name: item.name, sha256: item.sha256 ?? null })
         .catch((e) => log.error(`[backup] restore ${id} crashed: ${e instanceof Error ? e.message : String(e)}`))
         .finally(() => {

@@ -117,6 +117,26 @@ describe("hung rule", () => {
     expect(w.restarts).toEqual([]);
   });
 
+  test("a site job that starts while the probe runs blocks the restart (re-checked after the probe)", async () => {
+    let busy = false;
+    const restarts: string[] = [];
+    let calls = 0;
+    const racing = createHungWatch({
+      sites: () => [{ name: "blog", app: null, port: 3001, healthPath: "/health", hostname: "blog.t" }],
+      probe: async () => {
+        calls++;
+        if (calls === 1) return 200;
+        if (calls === 4) busy = true; // job starts during the 3rd silent probe
+        return null;
+      },
+      restart: async (app) => void restarts.push(app),
+      blocked: () => busy,
+      now: () => T0,
+    });
+    for (let i = 0; i < 4; i++) await racing.check([proc()]);
+    expect(restarts).toEqual([]);
+  });
+
   test("a failed restart is reported as not restarted and not retried within the gap", async () => {
     let calls = 0;
     const w = watch({

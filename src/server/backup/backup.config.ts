@@ -1,6 +1,6 @@
 import type { BackupTargetKind, BackupVerifyInput } from "../../shared/backup.types";
 import { describeSetting, getSetting, KeyMismatchError, type SettingKey, type SettingsDeps } from "../settings.service";
-import { driveConnection, readDriveState } from "./backup.drive.state";
+import { driveConnection, driveOwnerIsSuperAdmin, readDriveState } from "./backup.drive.state";
 
 /** Pseudo key in `missing` when Google Drive is the target and not connected (not a setting, PLAN/10 D1). */
 export const DRIVE_MISSING = "backup.gdrive";
@@ -73,7 +73,8 @@ export function readBackupConfig(deps: SettingsDeps): BackupConfig {
   ) as BackupTargetKind;
   const hourRaw = get("backup.hour") ?? "off";
   const s3Mismatch = mismatch();
-  const gdrive = driveConnection(readDriveState(deps.db));
+  const drive = readDriveState(deps.db);
+  const gdrive = driveOwnerIsSuperAdmin(deps.db, drive) ? driveConnection(drive) : null;
   const keyMismatch = target === "s3" && s3Mismatch;
   const missing = target === "s3" ? s3Missing : gdrive ? [] : [DRIVE_MISSING];
   return {

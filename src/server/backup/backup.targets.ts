@@ -65,6 +65,7 @@ export function targetFor(
   return driveTarget({
     db: deps.db,
     client: driveClientFor(deps, g.accountId, g.userId),
+    accountId: g.accountId,
     hostFolderId: g.folderId,
     runFolder: run?.folder,
     runId: run?.id,

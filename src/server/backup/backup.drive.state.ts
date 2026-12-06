@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { DriveErrorCode } from "../../shared/backup.drive.types";
+import { hasRole } from "../../shared/roles";
 import type { Db } from "../db/client";
-import { appMeta } from "../db/schema";
+import { appMeta, user } from "../db/schema";
 
 // Google Drive connection state (PLAN/10 §4.1, deviation D1): one JSON row in app_meta, written only by the Drive
 // connect/disconnect/ack endpoints and by runs (last error, quota cache). Never holds a token: tokens stay in Better
@@ -55,3 +56,16 @@ export function clearDriveConnection(db: Db): void {
 /** Account, user and folder of a usable connection, or null. */
 export const driveConnection = (s: DriveState) =>
   s.accountId && s.userId && s.folderId ? { accountId: s.accountId, userId: s.userId, folderId: s.folderId } : null;
+
+/**
+ * The user who connected Drive is still a super admin (security review P1): a demoted user (SUPER_ADMIN_EMAILS sync)
+ * or one from a restored old panel.db must not keep receiving backups in their own Drive.
+ */
+export function driveOwnerIsSuperAdmin(db: Db, s: DriveState): boolean {
+  if (!s.userId) return false;
+  const role = db.select({ role: user.role }).from(user).where(eq(user.id, s.userId)).get()?.role;
+  return role !== undefined && hasRole(role, "super_admin");
+}
+
+/** Detail shown when the stored connection belongs to someone who is no longer a super admin. */
+export const DRIVE_OWNER_DEMOTED = "drive_access_revoked: connected by a user who is no longer a super admin";

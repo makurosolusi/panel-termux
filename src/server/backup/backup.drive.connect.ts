@@ -6,7 +6,14 @@ import { ApiError } from "../routes/http.error";
 import { type SettingsDeps, setSetting } from "../settings.service";
 import { DriveError } from "./backup.drive.client";
 import { DRIVE_ENABLE_API_URL, GOOGLE_AUDIENCE_URL, GOOGLE_STORAGE_URL } from "./backup.drive.links";
-import { clearDriveConnection, type DriveState, patchDriveState, readDriveState } from "./backup.drive.state";
+import {
+  clearDriveConnection,
+  DRIVE_OWNER_DEMOTED,
+  type DriveState,
+  driveOwnerIsSuperAdmin,
+  patchDriveState,
+  readDriveState,
+} from "./backup.drive.state";
 import { DRIVE_ROOT_FOLDER } from "./backup.drive.target";
 import { panelHost } from "./backup.run";
 import { driveClientFor, type TargetDeps } from "./backup.targets";
@@ -23,16 +30,17 @@ const hasDriveScope = (scope: string | null) => (scope ?? "").split(/[\s,]+/).in
 export function driveStatus(deps: DriveConnectDeps, panelBytes: number): DriveStatus {
   const s = readDriveState(deps.db);
   const by = s.userId ? deps.db.select({ name: user.name }).from(user).where(eq(user.id, s.userId)).get() : undefined;
+  const demoted = Boolean(s.accountId) && !driveOwnerIsSuperAdmin(deps.db, s);
   return {
-    connected: Boolean(s.accountId && s.folderId),
+    connected: Boolean(s.accountId && s.folderId) && !demoted,
     email: s.email ?? null,
     connectedBy: s.userId && by ? { id: s.userId, name: by.name } : null,
     connectedAt: s.connectedAt ?? null,
     folderUrl: s.folderUrl ?? null,
     folderPath: `${DRIVE_ROOT_FOLDER}/${panelHost()}`,
     quota: s.quota ? { ...s.quota, panelUsage: panelBytes } : null,
-    error: s.accountId ? (s.error?.code ?? null) : null,
-    errorDetail: s.accountId ? (s.error?.detail ?? null) : null,
+    error: demoted ? "drive_access_revoked" : s.accountId ? (s.error?.code ?? null) : null,
+    errorDetail: demoted ? DRIVE_OWNER_DEMOTED : s.accountId ? (s.error?.detail ?? null) : null,
     enableApiUrl: s.error?.enableUrl ?? DRIVE_ENABLE_API_URL,
     audienceUrl: GOOGLE_AUDIENCE_URL,
     storageUrl: GOOGLE_STORAGE_URL,
@@ -91,6 +99,8 @@ export async function testDrive(deps: DriveConnectDeps, actorId: string, panelBy
   let out: DriveTest;
   if (!s.accountId || !s.userId || !s.folderId) {
     out = { ok: false, code: "drive_not_connected", detail: null, ms: 0, quota: null };
+  } else if (!driveOwnerIsSuperAdmin(deps.db, s)) {
+    out = { ok: false, code: "drive_access_revoked", detail: DRIVE_OWNER_DEMOTED, ms: 0, quota: null };
   } else {
     try {
       const client = driveClientFor(deps, s.accountId, s.userId);

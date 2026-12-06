@@ -61,6 +61,8 @@ export type BackupItem = {
   remoteId?: string | null;
   /** 0.8.0. Google Drive id of the run folder that holds the item (Drive runs only). */
   folderId?: string | null;
+  /** 0.8.0. Better Auth account id that wrote the Drive file (Drive runs only). */
+  accountId?: string | null;
   /** Non-destructive command for a new phone (absolute paths); "" for checksums/manifest. */
   restoreHint: string;
 };

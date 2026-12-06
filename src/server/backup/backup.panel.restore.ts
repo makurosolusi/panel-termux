@@ -21,7 +21,7 @@ import { recordAudit } from "../audit.service";
 import { assertFresh } from "../auth/role.guard";
 import type { Db } from "../db/client";
 import * as schema from "../db/schema";
-import { appMeta, backupRun } from "../db/schema";
+import { appMeta, backupRun, session } from "../db/schema";
 import { log } from "../log.service";
 import { ApiError } from "../routes/http.error";
 import { unreadableSecretSettings } from "../settings.service";
@@ -30,6 +30,7 @@ import type { Downloader } from "./backup.download";
 import { quickCheck, SPACE_MARGIN_BYTES, sha256File } from "./backup.items";
 import { runTarget } from "./backup.restore";
 import { panelHost, type RunDeps } from "./backup.run";
+import { refOf } from "./backup.target";
 
 // Whole-panel restore from a backup run (owner request 2026-12-06). Crash-safe two-phase swap:
 // 1. request: download + verify into data/restore-pending/panel.db, VACUUM INTO a copy of the live DB, then write
@@ -47,6 +48,10 @@ const DONE_KEY = "backup.panel_restore";
 /** Delay before the restart, so the 202 reaches the browser first. */
 export const PANEL_RESTORE_RESTART_MS = 1500;
 const RESTORE_SPACE_FACTOR = 3;
+/** A committed marker older than this is ignored at boot (security review P3): a stale restore never fires later. */
+export const PANEL_RESTORE_MARKER_MAX_AGE_MS = 10 * 60_000;
+/** Slack over the recorded item size when downloading (the size check proper is the sha256). */
+const DOWNLOAD_SLACK_BYTES = 64 * 1024;
 
 type Marker = PanelRestoreDone & { sha256: string; actorId: string };
 
@@ -130,7 +135,7 @@ export async function startPanelRestore(
     const staged = join(dir, STAGED);
     try {
       const get = (ref: typeof panel, dest: string) =>
-        target.download({ key: ref.key, remoteId: ref.remoteId, folderId: ref.folderId }, dest).catch((e: unknown) => {
+        target.download(refOf(ref), dest, (ref.sizeBytes ?? 0) + DOWNLOAD_SLACK_BYTES).catch((e: unknown) => {
           throw new ApiError(422, "download_failed", target.describe(e));
         });
       await get(panel, staged);
@@ -186,7 +191,7 @@ export async function startPanelRestore(
  * Phase 2, at boot before openDb: swaps a committed staged panel.db in. Returns the marker (to record once the DB is
  * open), or null when nothing was pending. A staged file whose sha256 differs from the marker is never swapped in.
  */
-export async function applyPendingPanelRestore(dataDir: string): Promise<Marker | null> {
+export async function applyPendingPanelRestore(dataDir: string, now = Date.now()): Promise<Marker | null> {
   const dir = join(dataDir, PENDING_DIR);
   const markerPath = join(dir, MARKER);
   if (!existsSync(markerPath)) {
@@ -194,6 +199,12 @@ export async function applyPendingPanelRestore(dataDir: string): Promise<Marker 
     return null;
   }
   const marker = JSON.parse(readFileSync(markerPath, "utf8")) as Marker;
+  const age = now - Date.parse(marker.at);
+  if (!(age >= 0 && age <= PANEL_RESTORE_MARKER_MAX_AGE_MS)) {
+    log.warn(`[backup] restore of run ${marker.runId} staged at ${marker.at} is too old; ignored, live DB kept`);
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
   const live = join(dataDir, "panel.db");
   const staged = join(dir, STAGED);
   if (existsSync(staged)) {
@@ -219,8 +230,12 @@ export async function applyPendingPanelRestore(dataDir: string): Promise<Marker 
   return marker;
 }
 
-/** After migrations: remembers the restore for the UI and audits it in the restored DB. */
+/**
+ * After migrations: signs everyone out (the restored sessions are old copies, security review P2), remembers the
+ * restore for the UI and audits it in the restored DB.
+ */
 export function recordPanelRestore(db: Db, m: Marker): void {
+  db.delete(session).run();
   const done: PanelRestoreDone = { at: m.at, runId: m.runId, snapshot: m.snapshot, keyCheck: m.keyCheck };
   const value = JSON.stringify(done);
   db.insert(appMeta).values({ key: DONE_KEY, value }).onConflictDoUpdate({ target: appMeta.key, set: { value } }).run();

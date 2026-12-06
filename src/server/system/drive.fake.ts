@@ -157,6 +157,12 @@ export function createFakeDrive(opts: { token: string; limit?: number | null; us
       files.delete(f.id);
       return new Response(null, { status: 204 });
     }
+    if (fileId && req.method === "PATCH") {
+      if (!f) return gErr(404, "notFound", "File not found");
+      const m = (await req.json()) as { trashed?: boolean };
+      if (m.trashed !== undefined) f.trashed = m.trashed;
+      return json({ id: f.id });
+    }
     if (fileId && req.method === "GET") {
       if (!f) return gErr(404, "notFound", "File not found");
       if (url.searchParams.get("alt") === "media") return new Response(f.body);

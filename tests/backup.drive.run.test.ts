@@ -9,7 +9,7 @@ import { createBackupDevRoutes, createBackupRoutes } from "@/server/backup/backu
 import { backupServiceFor } from "@/server/backup/backup.service";
 import { type Db, openDb } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
-import { account, auditLog, backupRun, setting, user } from "@/server/db/schema";
+import { account, auditLog, backupRun, session, setting, user } from "@/server/db/schema";
 import { readLogs } from "@/server/log.service";
 import { getSetting } from "@/server/settings.service";
 import { createFakeDrive } from "@/server/system/drive.fake";
@@ -253,7 +253,7 @@ describe("runs to Drive", () => {
     expect(st.drive.error).toBe("drive_quota_low");
   });
 
-  test("retention deletes old items by id and the empty run folder; runs of the other target stay", async () => {
+  test("retention deletes old items by id and trashes (not deletes) the empty run folder", async () => {
     db.insert(setting)
       .values({ key: "backup.retention_days", value: "1" })
       .onConflictDoUpdate({ target: setting.key, set: { value: "1" } })
@@ -271,8 +271,57 @@ describe("runs to Drive", () => {
     const old = db.select().from(backupRun).where(eq(backupRun.id, first.id)).get();
     expect(old?.prunedAt).toBeInstanceOf(Date);
     for (const i of first.items) expect(drive.files.has(i.remoteId ?? "")).toBe(false);
-    expect(drive.files.has(folderId)).toBe(false);
+    expect(drive.files.get(folderId)?.trashed).toBe(true); // security review P3: recoverable for 30 days
     expect(db.select().from(auditLog).where(eq(auditLog.action, "backup.prune")).all().length).toBeGreaterThan(0);
+  });
+
+  test("a 404 under another Google account is not 'already gone': the item stays unpruned (security review P3)", async () => {
+    const run = await runOnce();
+    const idx = run.items.findIndex((i) => i.kind === "globals");
+    const it = run.items[idx];
+    drive.files.delete(it?.remoteId ?? ""); // invisible to the now-connected account → 404
+    const { readDriveState, patchDriveState } = await import("@/server/backup/backup.drive.state");
+    const real = readDriveState(db).accountId as string;
+    const other = crypto.randomUUID();
+    db.insert(account)
+      .values({
+        id: other,
+        accountId: "g-9",
+        providerId: "google",
+        userId: rootId,
+        scope: DRIVE_FILE_SCOPE,
+        refreshToken: "1//x",
+      })
+      .run();
+    patchDriveState(db, { accountId: other });
+    const { applyPrune } = await import("@/server/backup/backup.retention");
+    const { targetFor } = await import("@/server/backup/backup.targets");
+    const { readBackupConfig } = await import("@/server/backup/backup.config");
+    const target = targetFor(deps(), readBackupConfig({ db, secret: SECRET }), "gdrive");
+    const res = await applyPrune(
+      db,
+      target as NonNullable<typeof target>,
+      [{ runId: run.id, itemIndex: idx, key: it?.key ?? "", remoteId: it?.remoteId, accountId: it?.accountId }],
+      run.id,
+    );
+    expect(res).toMatchObject({ deleted: 0, failed: 1 });
+    expect(db.select().from(backupRun).where(eq(backupRun.id, run.id)).get()?.items[idx]?.pruned).toBeFalsy();
+    patchDriveState(db, { accountId: real });
+    db.delete(account).where(eq(account.id, other)).run();
+  });
+
+  test("a demoted Drive owner: not configured, problem code, no upload (security review P1)", async () => {
+    const before = drive.requests.length;
+    db.update(user).set({ role: "admin" }).where(eq(user.id, rootId)).run();
+    try {
+      const st = await json<BackupStatus>(await call("GET", "/status", admin));
+      expect(st).toMatchObject({ configured: false, missing: ["backup.gdrive"] });
+      expect(st.drive).toMatchObject({ connected: false, error: "drive_access_revoked" });
+      expect((await json<{ error: string }>(await call("POST", "/run", admin), 400)).error).toBe("not_configured");
+      expect(drive.requests.length).toBe(before);
+    } finally {
+      db.update(user).set({ role: "super_admin" }).where(eq(user.id, rootId)).run();
+    }
   });
 
   test("API off during a run: items fail as drive_error, status names drive_api_off, no token in logs", async () => {
@@ -314,6 +363,21 @@ describe("tokens through Better Auth (PLAN/10 N3/N4)", () => {
 describe("whole-panel restore (owner request)", () => {
   test("typed host, verified download, VACUUM INTO copy, staged marker, restart; boot swaps it in", async () => {
     const run = await runOnce();
+    // Staging download is capped at the recorded size: a bigger remote file is refused before any sha (P3).
+    const panelItem = run.items.find((i) => i.kind === "panel");
+    const real = drive.files.get(panelItem?.remoteId ?? "") as NonNullable<ReturnType<typeof drive.files.get>>;
+    const original = real.body;
+    real.body = new Uint8Array(original.length + 1024 * 1024);
+    expect(
+      (
+        await json<{ error: string }>(
+          await call("POST", `/dev/backup/runs/${run.id}/restore-panel`, root, { confirm: HOST }),
+          422,
+        )
+      ).error,
+    ).toBe("download_failed");
+    expect(existsSync(join(dir, "restore-pending"))).toBe(false);
+    real.body = original;
     const marker = crypto.randomUUID();
     db.insert(user).values({ id: marker, email: "after@x.io", name: "after backup" }).run();
     expect(
@@ -342,7 +406,9 @@ describe("whole-panel restore (owner request)", () => {
     expect(existsSync(join(dir, "restore-pending"))).toBe(false);
     db = openDb(dir);
     runMigrations(db);
+    expect(db.select().from(session).all().length).toBeGreaterThan(0);
     recordPanelRestore(db, m as NonNullable<typeof m>);
+    expect(db.select().from(session).all()).toEqual([]); // everyone signs in again (P2)
     expect(db.select().from(user).where(eq(user.id, marker)).get()).toBeUndefined(); // written after the backup
     expect(db.select().from(auditLog).where(eq(auditLog.action, "backup.panel_restore")).all().length).toBeGreaterThan(
       0,

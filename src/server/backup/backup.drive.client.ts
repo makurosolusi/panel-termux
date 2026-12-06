@@ -210,9 +210,24 @@ export function driveClient(http: DriveHttp) {
       return json<DriveFile>(`/drive/v3/files/${encodeURIComponent(id)}?fields=id,size,sha256Checksum`);
     },
 
-    /** Permanent delete (no trash); a file that is already gone counts as deleted (PLAN/10 §8). */
-    async remove(id: string): Promise<void> {
+    /** Permanent delete of a file (no trash). false = Drive says it does not exist (404). */
+    async remove(id: string): Promise<boolean> {
       const res = await call(`/drive/v3/files/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) return true;
+      if (res.status === HTTP_NOT_FOUND) return false;
+      throw await driveErrorFrom(res);
+    },
+
+    /**
+     * Moves a folder to the trash (security review P3): a permanent folder delete would also delete anything the
+     * user put in it; the trash keeps that recoverable for 30 days. 404 = already gone.
+     */
+    async trash(id: string): Promise<void> {
+      const res = await call(`/drive/v3/files/${encodeURIComponent(id)}?fields=id`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json; charset=UTF-8" },
+        body: JSON.stringify({ trashed: true }),
+      });
       if (res.ok || res.status === HTTP_NOT_FOUND) return;
       throw await driveErrorFrom(res);
     },

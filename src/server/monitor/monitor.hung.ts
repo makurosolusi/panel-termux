@@ -71,6 +71,11 @@ export function createHungWatch(deps: HungDeps) {
       return null;
     }
     if (!t.answered || ++t.silent < HUNG_TICKS) return null;
+    // The probe awaited: a site job or an intentional restart may have started since the check above.
+    if (deps.blocked(app)) {
+      tracks.delete(s.name);
+      return null;
+    }
     const now = deps.now();
     if (now - (lastRestart.get(s.name) ?? -Infinity) < HUNG_RESTART_GAP_MS)
       return { site: s.name, app, ticks: t.silent, restarted: false };

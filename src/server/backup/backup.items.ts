@@ -147,13 +147,14 @@ export async function runItem(ctx: ItemCtx, spec: ItemSpec): Promise<BackupItemR
     checked = true;
     const sha256 = await sha256File(file);
     const put = await step("upload_failed", () => target.put(key, file), target);
-    const ref = { key, remoteId: put.remoteId, folderId: put.folderId };
+    const ref = { key, remoteId: put.remoteId, folderId: put.folderId, accountId: put.accountId };
     if (put.size !== sizeBytes || (put.sha256 !== null && put.sha256 !== sha256)) {
       await target.remove(ref).catch((e) => log.warn(`[backup] delete mismatched ${key}: ${target.describe(e)}`));
       const what = put.size !== sizeBytes ? `${put.size} B, local ${sizeBytes} B` : "sha256 differs from local";
       throw new ItemError("upload_mismatch", `uploaded ${what}`);
     }
-    const remote = target.kind === "gdrive" ? { remoteId: put.remoteId, folderId: put.folderId } : {};
+    const remote =
+      target.kind === "gdrive" ? { remoteId: put.remoteId, folderId: put.folderId, accountId: put.accountId } : {};
     return { ...base, ...remote, sizeBytes, ok: true, error: null, errorCode: null, sha256, checked };
   } catch (e) {
     const code = e instanceof ItemError ? e.code : "produce_failed";

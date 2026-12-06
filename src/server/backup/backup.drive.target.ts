@@ -1,7 +1,7 @@
 import type { Db } from "../db/client";
 import { type DriveClient, DriveError } from "./backup.drive.client";
 import { patchDriveState } from "./backup.drive.state";
-import type { BackupTarget, PutResult, TargetQuota } from "./backup.target";
+import { type BackupTarget, type PutResult, type TargetQuota, writeCapped } from "./backup.target";
 
 /** Quota guard (PLAN/10 N8, owner Q7): skip an item that would push usage above this share of the limit. */
 export const DRIVE_QUOTA_GUARD = 0.9;
@@ -12,7 +12,15 @@ const GB = 1024 ** 3;
 const gb = (n: number) => `${(n / GB).toFixed(1)} GB`;
 
 /** What one Drive target instance writes into: the host folder, and the run folder name (runs only). */
-export type DriveTargetOpts = { db: Db; client: DriveClient; hostFolderId: string; runFolder?: string; runId?: string };
+export type DriveTargetOpts = {
+  db: Db;
+  client: DriveClient;
+  /** Better Auth account of the connection (recorded on items, checked on 404 deletes). */
+  accountId: string;
+  hostFolderId: string;
+  runFolder?: string;
+  runId?: string;
+};
 
 /**
  * Google Drive target (PLAN/10 §6). The run folder is made on the first upload; quota is read once per instance
@@ -69,7 +77,13 @@ export function driveTarget(o: DriveTargetOpts): BackupTarget {
       appProperties: { panelRunId: o.runId ?? "", file: name },
     });
     if (quota) quota.usage += size;
-    return { size: Number(f.size ?? -1), remoteId: f.id, folderId, sha256: f.sha256Checksum ?? null };
+    return {
+      size: Number(f.size ?? -1),
+      remoteId: f.id,
+      folderId,
+      accountId: o.accountId,
+      sha256: f.sha256Checksum ?? null,
+    };
   }
 
   const need = (id: string | null | undefined, key: string) => {
@@ -80,12 +94,18 @@ export function driveTarget(o: DriveTargetOpts): BackupTarget {
   return {
     kind: "gdrive",
     put: (key, file) => record(put(key, file)),
-    remove: (ref) => record(client.remove(need(ref.remoteId, ref.key))),
-    removeFolder: (id) => record(client.remove(id)),
-    download: (ref, dest) =>
+    remove: (ref) =>
       record(
-        client.media(need(ref.remoteId, ref.key)).then(async (s) => void (await Bun.write(dest, new Response(s)))),
+        client.remove(need(ref.remoteId, ref.key)).then((deleted) => {
+          // A 404 only means "already gone" for the account that wrote it; under another account the file may well
+          // still exist (security review P3), so the item must not be marked pruned.
+          if (!deleted && ref.accountId && ref.accountId !== o.accountId)
+            throw new DriveError("drive_error", `${ref.key.split("/").pop()} is not visible to the connected account`);
+        }),
       ),
+    removeFolder: (id) => record(client.trash(id)),
+    download: (ref, dest, maxBytes) =>
+      record(client.media(need(ref.remoteId, ref.key)).then((s) => writeCapped(s, dest, maxBytes))),
     open: (ref) => record(client.media(need(ref.remoteId, ref.key))),
     quota: () => record(readQuota()),
     describe: (e) => (e instanceof Error ? e.message : String(e)).slice(0, 300),

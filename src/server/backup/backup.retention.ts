@@ -12,7 +12,7 @@ export type PruneRun = {
   id: string;
   status: string;
   startedAt: Date;
-  items: Pick<BackupItemRow, "kind" | "name" | "key" | "ok" | "pruned" | "remoteId" | "folderId">[];
+  items: Pick<BackupItemRow, "kind" | "name" | "key" | "ok" | "pruned" | "remoteId" | "folderId" | "accountId">[];
 };
 /** Retention knobs (settings `backup.retention_days`, `keep_min_runs`, `include_secrets`). */
 export type PruneOptions = { retentionDays: number; keepMinRuns: number; includeSecrets: boolean };
@@ -58,7 +58,9 @@ export function planPrune(runs: PruneRun[], opts: PruneOptions, now: Date): Prun
     r.items.forEach((i, idx) => {
       const index = old && restGone && isIndex(i.kind) && i.ok && !i.pruned;
       if (picked[idx] || index) {
-        const drive = i.remoteId ? { remoteId: i.remoteId, folderId: i.folderId ?? null } : {};
+        const drive = i.remoteId
+          ? { remoteId: i.remoteId, folderId: i.folderId ?? null, accountId: i.accountId ?? null }
+          : {};
         out.push({ runId: r.id, itemIndex: idx, key: i.key, ...drive });
       }
     });

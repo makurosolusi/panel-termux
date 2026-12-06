@@ -18,7 +18,7 @@ let n = 0;
 
 const sha = (f: string) => new Bun.CryptoHasher("sha256").update(readFileSync(f)).digest("hex");
 /** A data dir with a live panel.db (`live` marker row) and an optional staged one (`staged`). */
-function setup(opts: { staged?: boolean; marker?: boolean; damage?: boolean } = {}) {
+function setup(opts: { staged?: boolean; marker?: boolean; damage?: boolean; at?: string } = {}) {
   const dir = join(root, String(n++));
   const pending = join(dir, "restore-pending");
   mkdirSync(pending, { recursive: true });
@@ -36,7 +36,7 @@ function setup(opts: { staged?: boolean; marker?: boolean; damage?: boolean } = 
   if (opts.damage) writeFileSync(staged, "garbage");
   if (opts.staged === false) rmSync(staged);
   if (opts.marker !== false) {
-    const m = { at: "2026-12-06T00:00:00.000Z", runId: "r1", snapshot: "s", sha256: hash, actorId: "u1" };
+    const m = { at: opts.at ?? new Date().toISOString(), runId: "r1", snapshot: "s", sha256: hash, actorId: "u1" };
     writeFileSync(
       join(pending, "pending.json"),
       JSON.stringify({ ...m, keyCheck: { ok: true, unreadable: [], driveReconnect: false } }),
@@ -88,6 +88,13 @@ describe("applyPendingPanelRestore (boot side, crash-safe)", () => {
     );
     expect((await applyPendingPanelRestore(again.dir))?.runId).toBe("r1");
     expect(existsSync(join(again.dir, "restore-pending"))).toBe(false);
+  });
+
+  test("a marker older than 10 minutes is ignored and removed; live DB kept (security review P3)", async () => {
+    const { dir } = setup({ at: new Date(Date.now() - 11 * 60_000).toISOString() });
+    expect(await applyPendingPanelRestore(dir)).toBeNull();
+    expect(tag(dir)).toBe("live");
+    expect(existsSync(join(dir, "restore-pending"))).toBe(false);
   });
 
   test("nothing pending → null, nothing touched", async () => {

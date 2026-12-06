@@ -27,6 +27,7 @@ export type BackupItemRow = {
   /** Google Drive file id and run folder id (Drive runs, 0.8.0). */
   remoteId?: string | null;
   folderId?: string | null;
+  accountId?: string | null;
 };
 
 /** Off-device backup runs (one row per run, items as JSON). Never holds credentials. */

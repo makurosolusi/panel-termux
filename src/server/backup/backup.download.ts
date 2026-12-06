@@ -7,6 +7,7 @@ import { ApiError } from "../routes/http.error";
 import type { BackupConfig } from "./backup.config";
 import { runTarget } from "./backup.restore";
 import type { RunDeps } from "./backup.run";
+import { refOf } from "./backup.target";
 
 /** Lifetime of an S3 presigned download URL. */
 const PRESIGN_TTL_SEC = 15 * 60;
@@ -42,7 +43,7 @@ export async function itemDownload(
   if (row.target === "s3" && cfg.keyMismatch)
     throw new ApiError(409, "key_mismatch", "backup settings cannot be read with the data key");
   const target = runTarget(deps, cfg, row);
-  const ref = { key: item.key, remoteId: item.remoteId, folderId: item.folderId };
+  const ref = refOf(item);
   const out: ItemDownload = target.presign
     ? { redirect: target.presign(ref, PRESIGN_TTL_SEC) }
     : {

@@ -298,6 +298,19 @@ describe("computeProblems", () => {
       expect(d("drive_quota_low")).toEqual(["backup_target_error:gdrive:warning"]);
       expect(d("drive_not_connected")).toEqual([]);
       expect(d("drive_api_off", "s3")).toEqual([]); // an old Drive error does not matter once S3 is the target
+      // Demoted owner: Drive counts as not configured, and the problem still shows (P1).
+      expect(
+        ids({
+          backup: ok(
+            backup({
+              target: "gdrive",
+              configured: false,
+              lastRun: null,
+              drive: { ...DRIVE, error: "drive_access_revoked" },
+            }),
+          ),
+        }),
+      ).toEqual(["backup_target_error:gdrive:danger", "backup_not_configured:backup:info"]);
     });
     test("failed → danger, partial → warning, stale/never → warning, running → none", () => {
       const b = (over: Partial<BackupStatus>) => ids({ backup: ok(backup(over)) });
