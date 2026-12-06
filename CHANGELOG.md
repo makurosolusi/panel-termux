@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0] - 2026-12-06
+
+Notable: new installs back up to Google Drive by default (free, no credit card). S3-compatible storage (R2, Backblaze B2) moves under **Advanced**, and existing S3 setups keep working and stay on S3.
 
 ### Added
 
@@ -19,12 +21,16 @@
 
 ### Changed
 
-- S3-compatible storage (R2, Backblaze B2) moved under **Advanced** in Settings → Backup, collapsed unless S3 is in use. Existing S3 installs keep working and stay on S3.
+- Backups default to Google Drive for new installs. S3-compatible storage (R2, Backblaze B2) moved under **Advanced** in Settings → Backup, collapsed unless S3 is in use. Existing S3 installs keep working and stay on S3.
 - The Google sign-in guide (`panel docs google`, README) now says to press **Publish app** under Audience instead of listing Test users, and mentions that Drive backups stop after 7 days while the app is in Testing.
 - Setup card, landing page and README describe Google Drive as the default backup place.
 - The Termux:Boot step of `panel docs android` now describes the boot log and what a missing line means.
-- `panel init` is the only installer; the separate server-termux repo is retired. A phone set up with server-termux needs nothing undone: run `panel init`.
+- `panel init` is now the only installer, with the phone guides. A phone set up with server-termux needs nothing undone: run `panel init`.
 - The boot script removes sshd's `down` file (an openssh upgrade puts it back) when `panel init --ssh-key` set up key-only login, so ssh still starts after a reboot.
+
+### Removed
+
+- The separate server-termux repo and installer are retired. Use `panel init`.
 
 ## [0.7.0] - 2026-12-06
 
