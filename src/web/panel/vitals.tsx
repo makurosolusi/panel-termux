@@ -39,11 +39,18 @@ export function healthView(health: string | null | undefined): { text: string; t
   return { text, tone: health === "GOOD" ? "success" : HEALTH_DANGER.has(health) ? "danger" : "warning" };
 }
 
-/** Value + tone of the tunnel tile: no Cloudflare connection is a danger; errors in the last minute a warning. */
-export function tunnelView(tn: TunnelMetrics): { value: string; tone: StatusTone | undefined } {
+/**
+ * Value (+ small unit line) and tone of the tunnel tile: no Cloudflare connection is a danger; errors in the last
+ * minute a warning.
+ */
+export function tunnelView(tn: TunnelMetrics): { value: string; unit?: string; tone: StatusTone | undefined } {
   if (tn.haConnections === 0) return { value: v.tunnelNone, tone: "danger" };
   if (tn.reqPerMin === null) return { value: t.waiting, tone: undefined };
-  return { value: v.tunnelValue(formatNumber(tn.reqPerMin, 1)), tone: (tn.errPerMin ?? 0) > 0 ? "warning" : undefined };
+  return {
+    value: formatNumber(tn.reqPerMin, 1),
+    unit: v.tunnelUnit,
+    tone: (tn.errPerMin ?? 0) > 0 ? "warning" : undefined,
+  };
 }
 
 /** Site/service detail link of a consumer. */
@@ -51,6 +58,7 @@ export const consumerHref = (p: Pick<ProcessUsage, "kind" | "name">): string =>
   p.kind === "site" ? `/panel/sites/${encodeURIComponent(p.name)}#usage` : "/panel/services";
 
 function Tile(props: {
+  className?: string;
   label: string;
   help?: string;
   value: ReactNode;
@@ -59,7 +67,12 @@ function Tile(props: {
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card px-4 py-3 shadow-xs max-md:gap-0.5 max-md:py-2.5">
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1 rounded-lg border bg-card px-4 py-3 shadow-xs max-md:gap-0.5 max-md:py-2.5",
+        props.className,
+      )}
+    >
       <span className="flex min-h-6 items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
         {props.label}
         {props.help && <InfoTip label={t.aboutThis(props.label)} text={props.help} />}
@@ -96,7 +109,8 @@ function CoreBars({ cores }: { cores: readonly CpuCore[] }) {
 
 const off = (m: LiveMetrics, s: MetricsSection) => m.unavailable.includes(s);
 
-function VitalTiles({ m }: { m: LiveMetrics }) {
+/** The five live tiles; a section the phone can't read shows "–" and "Not available on this phone". */
+export function VitalTiles({ m }: { m: LiveMetrics }) {
   const cpu = off(m, "cpu") ? null : m.cpu;
   const battery: Battery | null = off(m, "battery") ? null : m.battery;
   const tunnel = off(m, "tunnel") ? null : m.tunnel;
@@ -140,10 +154,21 @@ function VitalTiles({ m }: { m: LiveMetrics }) {
           )
         }
       />
+      {/* Fifth tile: spans the phone's 2-column row instead of sitting alone at half width. */}
       <Tile
+        className="max-lg:col-span-2"
         label={v.tunnel}
         help={v.tunnelHelp}
-        value={tn?.value ?? DASH}
+        value={
+          tn?.unit ? (
+            <>
+              {tn.value}
+              <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground">{tn.unit}</span>
+            </>
+          ) : (
+            (tn?.value ?? DASH)
+          )
+        }
         tone={tn?.tone}
         hint={
           tunnel ? (
@@ -186,15 +211,16 @@ export function TopConsumers({ list, unavailable }: { list: readonly ProcessUsag
             const ram = p.rssMb === null ? DASH : formatMegabytes(p.rssMb);
             return (
               <li key={`${p.kind}:${p.name}`} className="flex flex-col gap-1.5 px-4 py-2.5">
-                <div className="flex min-w-0 items-baseline justify-between gap-3 text-sm">
+                {/* Phone: name gets the full line, details go below it; wider screens: one line. */}
+                <div className="flex min-w-0 flex-col gap-0.5 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                   <Link
                     to={consumerHref(p)}
-                    className="min-w-0 truncate font-mono underline-offset-4 hover:underline"
+                    className="min-w-0 truncate font-mono underline-offset-4 hover:underline sm:shrink"
                     aria-label={t.top.row(p.name, cpu, ram)}
                   >
                     {p.name}
                   </Link>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  <span className="text-xs text-muted-foreground tabular-nums sm:shrink-0">
                     {t.top.kind[p.kind]} · {t.top.cpu} {cpu} · {t.top.ram} {ram}
                   </span>
                 </div>

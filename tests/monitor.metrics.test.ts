@@ -154,3 +154,32 @@ describe("history", () => {
     expect(metricSeries(db, "24h", t).points).toEqual([]);
   });
 });
+
+describe("fake scenario: sections switched off", () => {
+  test("unavailable in .panel-fake.json makes each section unreadable", async () => {
+    const { writeFileSync } = await import("node:fs");
+    const { createFakeSystem, FAKE_SCENARIO_FILE } = await import("@/server/system/system.fake");
+    const home = mkdtempSync(join(tmpdir(), "panel-fake-off-"));
+    try {
+      writeFileSync(
+        join(home, FAKE_SCENARIO_FILE),
+        JSON.stringify({ unavailable: ["battery", "cpu", "processes", "tunnel", "postgres"] }),
+      );
+      const sys = createFakeSystem({ home });
+      const collector = createMetricsCollector({ metrics: sys.metrics, postgres: sys.postgres });
+      const reading = await collector.read([]);
+      const device = await sys.device.read();
+      expect(device.battery).toBeNull();
+      expect(liveMetrics(reading, device).unavailable).toEqual(["battery", "cpu", "processes", "tunnel", "postgres"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("without the switch every section reads", async () => {
+    const sys = createFakeMetrics(async () => [1000]);
+    expect((await sys.cpuFreqs()).length).toBeGreaterThan(0);
+    const off = createFakeMetrics(async () => [1000], Date.now, new Set(["tunnel"] as const));
+    await expect(off.tunnel()).rejects.toThrow("tunnel");
+  });
+});

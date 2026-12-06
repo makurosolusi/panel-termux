@@ -14,6 +14,13 @@ export const RANGES: readonly MetricRange[] = ["24h", "7d"];
 /** The sampler writes every minute and buckets are ≥ 15 min, so a 5 min poll is plenty for history charts. */
 export const HISTORY_REFRESH_MS = 300_000;
 
+/** Samples with a value a chart needs before it is drawn (fewer reads as a stray dot, not a trend). */
+export const MIN_CHART_POINTS = 3;
+
+/** Whether a series has at least MIN_CHART_POINTS samples with a value at distinct times. */
+export const hasEnoughPoints = (points: readonly SparkPoint[]): boolean =>
+  new Set(points.flatMap((p) => (p.v === null ? [] : [p.t]))).size >= MIN_CHART_POINTS;
+
 /** Index of the point with a value closest in time to `frac` (0 = first, 1 = last point); null when none has one. */
 export function nearestIndex(points: readonly SparkPoint[], frac: number): number | null {
   const first = points[0];
@@ -150,7 +157,8 @@ export function ChartCard(props: {
   domain?: readonly [number, number];
   help?: string;
 }) {
-  const st = seriesStats(props.points);
+  const enough = hasEnoughPoints(props.points);
+  const st = enough ? seriesStats(props.points) : null;
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card px-4 py-3 shadow-xs">
       <div className="flex min-h-6 items-center justify-between gap-2 text-xs">
@@ -159,16 +167,21 @@ export function ChartCard(props: {
           {props.help && <InfoTip label={tMetrics.aboutThis(props.label)} text={props.help} />}
         </span>
         <span className="text-muted-foreground tabular-nums">
-          {st ? th.minMax(props.fmt(st.min), props.fmt(st.max)) : th.noData}
+          {!st ? null : st.min === st.max ? props.fmt(st.min) : th.minMax(props.fmt(st.min), props.fmt(st.max))}
         </span>
       </div>
-      <MetricChart
-        points={props.points}
-        bucketSec={props.bucketSec}
-        domain={props.domain}
-        fmt={props.fmt}
-        label={sparklineSummary(props.label, props.range, props.points, props.fmt)}
-      />
+      {enough ? (
+        // A constant series draws as a flat line through the middle (sparklinePath) with its one value above.
+        <MetricChart
+          points={props.points}
+          bucketSec={props.bucketSec}
+          domain={props.domain}
+          fmt={props.fmt}
+          label={sparklineSummary(props.label, props.range, props.points, props.fmt)}
+        />
+      ) : (
+        <p className="flex h-8 items-center text-xs text-muted-foreground">{tMetrics.chart.notEnough}</p>
+      )}
     </div>
   );
 }

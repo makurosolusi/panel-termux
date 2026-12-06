@@ -7,6 +7,7 @@ export const tMetrics = msg("metrics", {
   aboutThis: (what: string) => `About ${what}`,
   chart: {
     hint: "Hover or tap the chart to see a value.",
+    notEnough: "Not enough data yet",
     keys: "(use the left and right arrow keys to read values)",
     at: (value: string, time: string) => `${value} at ${time}`,
   },
@@ -39,7 +40,7 @@ export const tMetrics = msg("metrics", {
       UNKNOWN: "Unknown",
     } as Record<string, string>,
     tunnel: "Internet traffic",
-    tunnelValue: (req: string) => `${req} requests/min`,
+    tunnelUnit: "requests per minute",
     tunnelErrors: (err: string) => `${err} errors/min`,
     tunnelLinks: (n: number) => `${n} ${n === 1 ? "connection" : "connections"} to Cloudflare`,
     tunnelHelp:

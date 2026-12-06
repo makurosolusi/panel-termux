@@ -1,6 +1,7 @@
 // Fake metrics adapter: deterministic readings that grow with time so CPU% and tunnel rates come out non-zero.
+import type { MetricsSection } from "../../shared/metrics.types";
 import type { PromSample } from "./metrics.parse";
-import type { MetricsAdapter } from "./system.types";
+import { type MetricsAdapter, SystemError } from "./system.types";
 
 const TICKS_PER_SEC = 100;
 const MS_PER_SEC = 1000;
@@ -14,13 +15,27 @@ const FAKE_CORES = [
   { curMhz: 1100, maxMhz: 3000 },
 ];
 
-/** Fake adapter over the pids the fake runit/apps report (`pids`); `now` is injectable for tests. */
-export function createFakeMetrics(pids: () => Promise<number[]>, now: () => number = Date.now): MetricsAdapter {
+/**
+ * Fake adapter over the pids the fake runit/apps report (`pids`); `now` is injectable for tests. A section in
+ * `unavailable` (cpu, processes, tunnel) fails like a phone that cannot read it (demo of the "not available" states).
+ */
+export function createFakeMetrics(
+  pids: () => Promise<number[]>,
+  now: () => number = Date.now,
+  unavailable: ReadonlySet<MetricsSection> = new Set<MetricsSection>(),
+): MetricsAdapter {
   const t0 = now();
   const elapsedSec = () => (now() - t0) / MS_PER_SEC;
+  const guard = (s: MetricsSection) => {
+    if (unavailable.has(s)) throw new SystemError(`fake metrics: ${s} switched off by the fake scenario`);
+  };
   return {
-    cpuFreqs: async () => FAKE_CORES.map((c) => ({ ...c })),
+    async cpuFreqs() {
+      guard("cpu");
+      return FAKE_CORES.map((c) => ({ ...c }));
+    },
     async procs() {
+      guard("processes");
       const out = [];
       for (const pid of await pids()) {
         // share of one core: 5–35 % for the main process, a fifth of it for its helper child
@@ -32,6 +47,7 @@ export function createFakeMetrics(pids: () => Promise<number[]>, now: () => numb
       return out;
     },
     async tunnel(): Promise<PromSample[]> {
+      guard("tunnel");
       const total = Math.floor(1_000 + elapsedSec() * 2);
       const s = (name: string, value: number, labels: Record<string, string> = {}) => ({ name, labels, value });
       return [

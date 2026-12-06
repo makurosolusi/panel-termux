@@ -3,7 +3,7 @@ import type { ProcessUsage, ResponseTime, TunnelMetrics } from "@/shared/metrics
 import type { MetricSeries } from "@/shared/monitor.types";
 import type { Service } from "@/shared/panel.types";
 import { connectionsTone } from "@/web/panel/databases.server";
-import { nearestIndex, stepIndex } from "@/web/panel/metric.chart";
+import { hasEnoughPoints, nearestIndex, stepIndex } from "@/web/panel/metric.chart";
 import { visibleTrends } from "@/web/panel/metric.trends";
 import { withUsage } from "@/web/panel/services.page";
 import { toSparkPoints } from "@/web/panel/sparkline";
@@ -91,7 +91,7 @@ describe("live vitals", () => {
       reqPerMin: 12.5,
       errPerMin: 0,
     };
-    expect(tunnelView(tn)).toEqual({ value: "12.5 requests/min", tone: undefined });
+    expect(tunnelView(tn)).toEqual({ value: "12.5", unit: "requests per minute", tone: undefined });
     expect(tunnelView({ ...tn, errPerMin: 2 }).tone).toBe("warning");
     expect(tunnelView({ ...tn, reqPerMin: null, errPerMin: null })).toEqual({
       value: "Shows after the next check",
@@ -136,5 +136,19 @@ describe("per-unit usage", () => {
     expect(connectionsTone({ connections: 80, maxConnections: 100 })).toBe("warning");
     expect(connectionsTone({ connections: 96, maxConnections: 100 })).toBe("danger");
     expect(connectionsTone({ connections: 5, maxConnections: 0 })).toBeUndefined();
+  });
+});
+
+describe("chart data threshold", () => {
+  test("needs 3 samples with a value at distinct times", () => {
+    expect(hasEnoughPoints(pts)).toBe(true);
+    expect(hasEnoughPoints(pts.slice(0, 3))).toBe(false); // one of the three is null
+    expect(
+      hasEnoughPoints([
+        { t: 5, v: 70 },
+        { t: 5, v: 70 },
+        { t: 6, v: 70 },
+      ]),
+    ).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MetricsSection } from "../../shared/metrics.types";
 import type { Battery, ControlAction, DatabaseInfo } from "../../shared/panel.types";
 import { sitesDirPath } from "../sites/site.files";
 import { createFakeAndroid, type FakeAndroid } from "./android.fake";
@@ -11,7 +12,13 @@ import { createOfflineClients } from "./external.fake";
 import { FAKE_INTEGRATIONS, type FakeIntegration, writeFakeIntegration } from "./fake.integration";
 import { createFakeMetrics } from "./metrics.fake";
 import { createFakePostgres } from "./postgres.fake";
-import { DnsRecordExistsError, type RunitControlOptions, type RunitService, type SystemAdapters } from "./system.types";
+import {
+  DnsRecordExistsError,
+  type RunitControlOptions,
+  type RunitService,
+  type SystemAdapters,
+  SystemError,
+} from "./system.types";
 
 /**
  * Options for the fake adapters. `delayMs` slows control actions (lets tests overlap two clicks);
@@ -51,7 +58,7 @@ ingress:
 export const FAKE_HOME_DIR = "fake-home";
 /**
  * Optional JSON in the fake HOME that overrides demo readings: `{ battery?: Partial<Battery>, databases?,
- * integration?: FakeIntegration }`.
+ * integration?: FakeIntegration, unavailable?: MetricsSection[] }` (`unavailable` = sections the phone "cannot read").
  */
 export const FAKE_SCENARIO_FILE = ".panel-fake.json";
 /** Shape of FAKE_SCENARIO_FILE. */
@@ -60,7 +67,11 @@ export type FakeScenario = {
   databases?: DatabaseInfo[];
   integration?: FakeIntegration;
   androidProps?: Record<string, string>;
+  unavailable?: MetricsSection[];
 };
+
+/** Error of a section the fake scenario switched off. */
+const offError = (s: MetricsSection) => new SystemError(`fake: ${s} switched off by the fake scenario`);
 
 /** Zone of the fake cloudflared cert.pem: `route dns` of a hostname outside it lands under it (dns_wrong_zone). */
 export const FAKE_DNS_ZONE = "contoh.com";
@@ -148,6 +159,8 @@ export function createFakeSystem({
   const setup = scenario.integration ?? integration ?? "ready";
   seedSandbox(home, setup);
   const cloudflared = createTermuxCloudflared(join(home, ".cloudflared", "config.yml"));
+  const off = new Set(scenario.unavailable ?? []);
+  const postgres = createFakePostgres(scenario.databases);
   const t0 = Date.now();
   let pid = 4000;
   const nextPid = () => pid++;
@@ -235,20 +248,22 @@ export function createFakeSystem({
         return parseRouteDns(out, hostname);
       },
     },
-    postgres: createFakePostgres(scenario.databases),
+    postgres: off.has("postgres") ? { ...postgres, stats: () => Promise.reject(offError("postgres")) } : postgres,
     android: createFakeAndroid({ ...androidProps, ...scenario.androidProps }),
     device: {
       read: async () => ({
-        battery: {
-          percent: 81,
-          charging: false,
-          status: "discharging",
-          plugged: "unplugged",
-          temperatureC: 31.5,
-          health: "GOOD",
-          currentMa: -420,
-          ...scenario.battery,
-        },
+        battery: off.has("battery")
+          ? null
+          : {
+              percent: 81,
+              charging: false,
+              status: "discharging",
+              plugged: "unplugged",
+              temperatureC: 31.5,
+              health: "GOOD",
+              currentMa: -420,
+              ...scenario.battery,
+            },
         cpuCores: 8,
         memory: { totalMb: 11_776, availableMb: 3_788 },
         disk: { freeBytes: 182 * GB, totalBytes: 249 * GB },
@@ -256,10 +271,13 @@ export function createFakeSystem({
         uptimeSec: Math.floor((Date.now() - t0) / MS_PER_SEC) + 86_400,
       }),
     },
-    metrics: createFakeMetrics(async () =>
-      [...svcs.map((s) => svcView(s).pid), ...(await hooks.apps.procs()).map((a) => a.pid)].filter(
-        (p): p is number => p !== null,
-      ),
+    metrics: createFakeMetrics(
+      async () =>
+        [...svcs.map((s) => svcView(s).pid), ...(await hooks.apps.procs()).map((a) => a.pid)].filter(
+          (p): p is number => p !== null,
+        ),
+      Date.now,
+      off,
     ),
     // Real tar on the host (macOS/Linux); site archives are small in tests.
     archive: createTarArchive(Bun.which("tar") ?? "/usr/bin/tar"),

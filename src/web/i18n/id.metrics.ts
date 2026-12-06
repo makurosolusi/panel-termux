@@ -8,6 +8,7 @@ export const idMetrics: Messages<typeof tMetrics> = {
   aboutThis: (what: string) => `Tentang ${what}`,
   chart: {
     hint: "Arahkan atau ketuk grafik untuk melihat nilai.",
+    notEnough: "Belum cukup data",
     keys: "(pakai tombol panah kiri dan kanan untuk membaca nilai)",
     at: (value: string, time: string) => `${value} pada ${time}`,
   },
@@ -40,7 +41,7 @@ export const idMetrics: Messages<typeof tMetrics> = {
       UNKNOWN: "Tidak diketahui",
     },
     tunnel: "Lalu lintas internet",
-    tunnelValue: (req: string) => `${req} permintaan/menit`,
+    tunnelUnit: "permintaan per menit",
     tunnelErrors: (err: string) => `${err} galat/menit`,
     tunnelLinks: (n: number) => `${n} koneksi ke Cloudflare`,
     tunnelHelp:
