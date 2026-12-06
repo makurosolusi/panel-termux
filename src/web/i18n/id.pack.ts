@@ -7,6 +7,7 @@ import type { tAccount } from "./en.account";
 import type { tAndroid } from "./en.android";
 import type { tApp } from "./en.app";
 import type { tBackup } from "./en.backup";
+import type { tBackupDrive } from "./en.backup.drive";
 import type { tCommon } from "./en.common";
 import type { tDeploy } from "./en.deploy";
 import type { tDev } from "./en.dev";
@@ -34,6 +35,7 @@ import { idAccount } from "./id.account";
 import { idAndroid } from "./id.android";
 import { idApp } from "./id.app";
 import { idBackup } from "./id.backup";
+import { idBackupDrive } from "./id.backup.drive";
 import { idCommon } from "./id.common";
 import { idDeploy } from "./id.deploy";
 import { idDev } from "./id.dev";
@@ -64,6 +66,7 @@ export type Domains = {
   android: typeof tAndroid;
   app: typeof tApp;
   backup: typeof tBackup;
+  "backup.drive": typeof tBackupDrive;
   common: typeof tCommon;
   deploy: typeof tDeploy;
   "dev.audit": typeof tDevAudit;
@@ -100,6 +103,7 @@ const idPack: OverlayPack = {
   android: idAndroid,
   app: idApp,
   backup: idBackup,
+  "backup.drive": idBackupDrive,
   common: idCommon,
   deploy: idDeploy,
   "dev.audit": idDevAudit,

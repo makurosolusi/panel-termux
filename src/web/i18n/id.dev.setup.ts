@@ -35,7 +35,7 @@ export const idDevSetup: Messages<typeof tDevSetup> = {
       action: "Unduh kunci data",
     },
     backup: {
-      title: "Atur cadangan ke R2 atau S3",
+      title: "Atur cadangan ke Google Drive",
       body: "Cadangan harian dikirim ke luar HP. Selesai setelah cadangan pertama berhasil.",
       action: "Atur cadangan",
     },

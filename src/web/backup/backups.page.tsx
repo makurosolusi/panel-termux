@@ -18,6 +18,7 @@ import { useMe } from "@/web/session/use-me";
 import { runApiAction } from "@/web/shared/api.action";
 import { useApiQuery } from "@/web/shared/use-api-query";
 import { BACKUP_ERROR_CODES, backupUrl, startBackupRun } from "./backup.api";
+import { targetHeader } from "./backup.drive.state";
 import { LastGoodSection } from "./backup.last-good";
 import { RestoresSection } from "./backup.restores";
 import { BackupRunRow } from "./backup.runs";
@@ -26,6 +27,12 @@ import { BackupBanners, BackupStatusSection } from "./backup.status";
 import { backupHeadline } from "./backup.status-key";
 
 const t = tBackup;
+
+/** "Backups go to Google Drive (you@gmail.com) · 3.1 GB of 15 GB used", or the S3 bucket. */
+function TargetLine({ status }: { status: BackupStatus }) {
+  const text = targetHeader(status);
+  return text ? <p className="text-sm text-muted-foreground">{text}</p> : null;
+}
 
 /** Newest restores shown in "Uji pemulihan" (older ones stay in the audit log). */
 const RESTORES_SHOWN = 10;
@@ -79,7 +86,11 @@ export function BackupsPage() {
   const s = status.data;
   const block = s ? runBlock(s) : null;
   const headline = s && backupHeadline(s);
-  const access = { keyMismatch: Boolean(s?.keyMismatch), superAdmin };
+  const access = {
+    keyMismatch: Boolean(s?.keyMismatch),
+    superAdmin,
+    driveFolder: s?.target === "gdrive" ? s.drive.folderPath : undefined,
+  };
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
@@ -134,6 +145,7 @@ export function BackupsPage() {
               status={st}
               superAdmin={superAdmin}
             />
+            <TargetLine status={st} />
             <BackupStatusSection status={st} />
             <LastGoodSection
               status={st}

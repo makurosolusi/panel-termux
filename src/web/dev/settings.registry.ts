@@ -61,6 +61,7 @@ export const SETTING_FIELDS = {
   "backup.s3_access_key_id": { group: "backup", control: "secret", required: true, helpUrl: R2_TOKEN_HELP },
   "backup.s3_secret_access_key": { group: "backup", control: "secret", required: true },
   "backup.prefix": { group: "backup", control: "text" },
+  "backup.target": { group: "backup", control: "select", choices: ["gdrive", "s3"] },
   "backup.hour": { group: "backup", control: "select", choices: HOURS },
   "backup.retention_days": { group: "backup", control: "number" },
   "backup.keep_min_runs": { group: "backup", control: "number" },
@@ -97,3 +98,13 @@ export const CONNECTION_KEYS: Partial<Record<SettingGroup, readonly SettingKey[]
 
 /** True when a key is known to the web registry (GET may carry 0.2.x free keys until W7). */
 export const isRegisteredKey = (key: string): key is SettingKey => key in SETTING_FIELDS;
+
+/** Keys shown under "Advanced: S3-compatible storage" (collapsed unless S3 is the destination). */
+export const S3_FIELD_KEYS: ReadonlySet<SettingKey> = new Set([
+  "backup.s3_endpoint",
+  "backup.s3_bucket",
+  "backup.s3_region",
+  "backup.s3_access_key_id",
+  "backup.s3_secret_access_key",
+  "backup.prefix",
+]);

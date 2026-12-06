@@ -105,6 +105,10 @@ const SENTENCES = {
   "backup.prune": (c) => s.backupPrune(c.a),
   "backup.restore": (c) => s.backupRestore(c.a, c.target),
   "backup.restore_drop": (c) => s.backupRestoreDrop(c.a, c.target),
+  "backup.drive_connect": (c) => s.driveConnect(c.a),
+  "backup.drive_disconnect": (c) => s.driveDisconnect(c.a),
+  "backup.drive_test": (c) => s.driveTest(c.a, c.m.ok === false ? t.failed : t.ok),
+  "backup.panel_restore": (c) => s.panelRestore(c.a),
   "session.revoke": sessionRevoke,
   "session.revoke_all": (c) => s.sessionAll(c.a, num(c.m.count)),
   "secret.mismatch": (c) => s.secretMismatch(num(c.m.unreadable)),
@@ -129,6 +133,7 @@ const TONES: Partial<Record<AuditAction, StatusTone>> = {
   "session.revoke_all": "warning",
   "site.delete": "warning",
   "backup.restore": "warning",
+  "backup.panel_restore": "danger",
   "integration.restore": "warning",
 };
 

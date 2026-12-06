@@ -8,7 +8,10 @@ Buat client-nya dulu (boleh dari browser HP), lalu tempel saat ditanya.
 
 1. Buka console.cloud.google.com, pilih atau buat project.
 2. Buka APIs & Services → OAuth consent screen. Isi nama aplikasi dan email kamu.
-   Selama aplikasi berstatus Testing, tambahkan email setiap orang yang boleh login di Test users.
+   Lalu buka Audience dan tekan **Publish app** (konfirmasi). Aplikasi hanya meminta izin dasar,
+   jadi Google tidak memeriksanya. Ini juga membuat siapa pun dengan akun Google bisa login
+   (akun baru tetap berperan `user`). Test users opsional selama kamu hanya mencoba panel.
+   Aplikasi yang tetap berstatus Testing membuat cadangan Google Drive berhenti setelah 7 hari.
 3. Buka APIs & Services → Credentials → Create credentials → OAuth client ID.
 4. Application type: Web application. Nama bebas, mis. Panel Termux.
 5. Di Authorized redirect URIs, tambahkan alamat ini (persis, tanpa garis miring di akhir):
@@ -34,6 +37,13 @@ SUPER_ADMIN_EMAILS=kamu@example.com
 
 8. Mulai ulang panel: `sv restart panel`.
 
+## Cadangan Google Drive (opsional)
+
+Cadangan bisa dikirim ke Google Drive milikmu sendiri. Di project yang sama, aktifkan
+Google Drive API (`https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com`),
+pastikan aplikasi sudah diterbitkan (langkah 2), lalu tekan Hubungkan Google Drive di panel
+pada Pengaturan → Cadangan.
+
 ## Penting
 
 - `APP_BASE_URL` harus sama persis dengan awal redirect URI: http/https, domain, dan port.
@@ -46,4 +56,7 @@ SUPER_ADMIN_EMAILS=kamu@example.com
 - `redirect_uri_mismatch`: redirect URI di Google berbeda dengan `APP_BASE_URL`.
   Samakan, simpan, tunggu beberapa menit, lalu coba lagi.
 - `access_denied` saat status Testing: email belum ada di Test users.
+  Terbitkan aplikasi (langkah 2) untuk menghapus batas ini.
+- Cadangan Drive berhenti setelah sekitar 7 hari ("masih Testing"): terbitkan aplikasi,
+  lalu tekan Hubungkan ulang di Pengaturan → Cadangan.
 - Template `.env` kosong: `panel env > .env.new`. Pemeriksaan isi `.env`: `panel doctor`.

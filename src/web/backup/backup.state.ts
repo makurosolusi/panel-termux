@@ -31,14 +31,22 @@ export const isBackupBusy = (s: BackupStatus | undefined): boolean => Boolean(s?
 export const isPageBusy = (s: BackupStatus | undefined, rows: readonly { status: string }[] | undefined): boolean =>
   isBackupBusy(s) || (rows ?? []).some((r) => r.status === "running");
 
-/** Top-of-page notices, most urgent first (PLAN/04 §5.1 item 2). `noKeyCopy` needs the super_admin data key state. */
-export type BackupBanner = "key_mismatch" | "not_configured" | "secrets_included" | "no_key_copy";
+/** Top-of-page notices, most urgent first (PLAN/04 §5.1 item 2, PLAN/10 §5). `noKeyCopy` needs the super_admin data key state. */
+export type BackupBanner =
+  | "key_mismatch"
+  | "drive_error"
+  | "not_configured"
+  | "panel_restored"
+  | "secrets_included"
+  | "no_key_copy";
 
 /** Which notices apply. `keyExportedAt` is undefined when unknown (admin role or still loading): no `no_key_copy`. */
 export function backupBanners(s: BackupStatus, keyExportedAt: string | null | undefined): BackupBanner[] {
   const out: BackupBanner[] = [];
   if (s.keyMismatch) out.push("key_mismatch");
+  if (s.target === "gdrive" && s.drive.error && s.drive.error !== "drive_not_connected") out.push("drive_error");
   if (!s.configured) out.push("not_configured");
+  if (s.panelRestore) out.push("panel_restored");
   if (s.includeSecrets) out.push("secrets_included");
   else if (keyExportedAt === null) out.push("no_key_copy");
   return out;
@@ -82,7 +90,12 @@ export function findItem(runs: readonly BackupRun[], runId: string, index: numbe
 }
 
 /** Who may download what on this page. */
-export type DownloadAccess = { keyMismatch: boolean; superAdmin: boolean };
+export type DownloadAccess = {
+  keyMismatch: boolean;
+  superAdmin: boolean;
+  /** Drive folder of this panel, to tell where a Drive item can be downloaded by hand. */
+  driveFolder?: string;
+};
 
 /** Download is offered for ok, non-pruned items while the key matches; `secrets` only for super_admin (F4). */
 export function canDownload(item: Pick<BackupItem, "kind" | "ok" | "pruned">, access: DownloadAccess): boolean {

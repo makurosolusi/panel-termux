@@ -36,7 +36,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 
 ![Wizard buat situs](README_ASSETS/06-situs-baru.png)
 
-**Cadangan harian ke S3/R2 dengan uji pemulihan.** Database Postgres, folder situs, konfigurasi tunnel, dan `panel.db` diunggah tiap hari dengan checksum dan retensi. **Pulihkan ke database baru** membuktikan cadangan bisa dipulihkan tanpa menyentuh database asli. Lihat [Cadangan dan pemulihan](#cadangan-dan-pemulihan).
+**Cadangan harian ke Google Drive (atau S3/R2) dengan uji pemulihan.** Database Postgres, folder situs, konfigurasi tunnel, dan `panel.db` diunggah tiap hari dengan checksum dan retensi. **Pulihkan ke database baru** membuktikan cadangan bisa dipulihkan tanpa menyentuh database asli. Lihat [Cadangan dan pemulihan](#cadangan-dan-pemulihan).
 
 ![Halaman Cadangan](README_ASSETS/07-cadangan.png)
 
@@ -70,7 +70,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 - **HP bekas jadi server tanpa root dan tanpa Docker.** Aplikasi Bun di-compile jadi satu binary dan dijalankan runit di Termux, masing-masing sebagai layanan sendiri; domain publik lewat Cloudflare Tunnel, tanpa IP publik atau port forwarding.
 - **Tidak perlu menghafal perintah Termux.** Pemasangan satu baris; sesudahnya layanan, situs, domain, dan database dikelola dari browser. Masalah setup diperbaiki dengan tombol **Perbaiki**, bukan dengan mengedit file.
 - **Deploy tidak membuat situs mati.** Binary lama disimpan, kesehatan aplikasi dicek, dan versi yang gagal dikembalikan otomatis.
-- **Data tidak hilang bila HP rusak atau dicuri.** Cadangan harian ke S3/R2 dengan runbook [Pulihkan ke HP baru](#pulihkan-ke-hp-baru).
+- **Data tidak hilang bila HP rusak atau dicuri.** Cadangan harian ke Google Drive (atau S3/R2) dengan runbook [Pulihkan ke HP baru](#pulihkan-ke-hp-baru).
 - **Tahu saat ada yang rusak.** Ringkasan, riwayat masalah, dan notifikasi Telegram untuk baterai, layanan mati, aplikasi crash, domain tidak menjawab, dan cadangan basi.
 - **Upgrade tanpa merusak HP.** `pkg upgrade` tidak pernah dijalankan saat data PostgreSQL ada, `cloudflared` dan `postgresql` ditahan, dan panel bisa di-[rollback](#rollback).
 
@@ -196,6 +196,8 @@ Build lokal tidak punya tag rilis sehingga tidak bisa dicek dengan `SHA256SUMS`,
    - `${APP_BASE_URL}/api/auth/callback/google`, mis. `https://panel.contoh.com/api/auth/callback/google`
    - untuk development lokal: `http://localhost:3200/api/auth/callback/google` (sesuaikan port)
 3. Salin Client ID dan Client secret ke `.env` (atau jawab pertanyaan `panel init`).
+4. Buka **Google Auth Platform → Audience** dan tekan **Publish app**. Aplikasimu hanya meminta izin dasar, jadi Google tidak memeriksanya. Selama masih Testing, hanya Test users yang bisa masuk dan Google menghentikan cadangan Drive setelah 7 hari.
+5. Untuk cadangan Google Drive, aktifkan juga Google Drive API di proyek yang sama: `https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com` (panel menampilkan link ini dengan tombol **Periksa** di Pengaturan → Cadangan).
 
 Google hanya menerima domain https publik atau `localhost`; IP Tailscale/LAN tidak bisa dipakai sebagai `APP_BASE_URL`. Panduan offline: `panel docs google`.
 
@@ -228,6 +230,7 @@ Semua pengaturan lain diisi di **Administrasi → Pengaturan** (`/dev/settings`)
 | ------------------- | ------------------------------ | ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cloudflare          | `cloudflare.api_token`         | Token API Cloudflare            | –                                 | Rahasia. Izin **Zone:Read** dan **DNS:Edit** (mencari zone dan membuat CNAME site ke tunnel). Tanpa token, langkah DNS dilewati dan record dibuat manual. Bisa diuji sebelum disimpan. |
 | Cloudflare          | `cloudflare.account_id`        | ID akun Cloudflare              | –                                 | 32 hex. Perlu untuk memverifikasi token milik akun (account-owned token).                                                                                                              |
+| Cadangan            | `backup.target`                | Tujuan cadangan                 | `gdrive`                          | `gdrive` atau `s3`. Diganti lewat tombol di kartu Cadangan; menghubungkan Google Drive menyetel `gdrive`.                                                                              |
 | Cadangan            | `backup.s3_endpoint`           | Endpoint S3                     | –                                 | Path-style, mis. `https://<account>.r2.cloudflarestorage.com`.                                                                                                                         |
 | Cadangan            | `backup.s3_bucket`             | Nama bucket                     | –                                 | Bucket tujuan.                                                                                                                                                                         |
 | Cadangan            | `backup.s3_region`             | Region                          | `auto`                            | R2 memakai `auto`.                                                                                                                                                                     |
@@ -408,7 +411,19 @@ Aplikasi di `apps.json` yang belum dikelola panel muncul di bagian **Belum dikel
 
 ## Cadangan dan pemulihan
 
-Isi grup **Cadangan** di Pengaturan, tekan **Uji koneksi**, lalu cadangan berjalan tiap hari pada `backup.hour` (atau **Cadangkan sekarang** di **Cadangan**). Satu run mengunggah, di bawah `<prefix><yyyy-mm-dd>/<HHMMSS>-`:
+Cadangan dikirim ke **Google Drive milikmu sendiri** (gratis, tanpa kartu kredit, tanpa bucket) atau, di bagian **Lanjutan**, ke penyimpanan kompatibel S3 (Cloudflare R2, Backblaze B2). Instalasi yang sudah memakai S3/R2 tetap memakai S3 setelah upgrade; tidak perlu melakukan apa pun.
+
+**Google Drive (bawaan).** Buka **Pengaturan → Cadangan** dan ikuti kartu Google Drive:
+
+1. **Aktifkan Google Drive API**: tekan tombolnya (membuka halaman Google Cloud yang tepat), tekan Enable, lalu **Periksa**.
+2. **Terbitkan aplikasi Google-mu** (Audience → Publish app), lalu tekan **Sudah saya lakukan**. Tanpa ini, Google menghentikan akses setelah 7 hari.
+3. Tekan **Hubungkan Google Drive**, pilih akun Google, dan izinkan satu izin itu (hanya file yang dibuat panel). Panel membuat folder `Panel Termux backups/<host panel>` di Drive-mu.
+
+Kartu lalu menampilkan akun, penyimpanan yang terpakai (misalnya 3,1 GB dari 15 GB, beserta bagian panel), dan tombol **Tes**, **Buka folder di Drive**, **Cadangkan sekarang**, dan **Putuskan**. Kegagalan menyebut langkah yang kurang dengan satu tombol (API mati, aplikasi masih Testing, akses dicabut, Drive hampir penuh). Cadangan dilewati saat Drive sudah 90% penuh supaya Gmail tetap jalan. Unduhan dari halaman Cadangan lewat panel. Menghubungkan butuh sesi segar (masuk ulang bila diminta).
+
+**Penyimpanan kompatibel S3 (Lanjutan).** Isi endpoint, bucket, region, dan kunci, tekan **Uji koneksi**, lalu **Pakai S3 untuk cadangan**. Cloudflare R2 meminta metode pembayaran; Backblaze B2 tidak.
+
+Cadangan berjalan tiap hari pada `backup.hour` (atau **Cadangkan sekarang** di **Cadangan**). Satu run mengunggah, ke S3 di bawah `<prefix><yyyy-mm-dd>/<HHMMSS>-` dan ke Drive di folder di atas:
 
 | File                 | Isi                                                                                                                        |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -435,7 +450,9 @@ Menghapus situs yang punya database ditolak selama cadangan sedang berjalan.
 
 `PANEL_DATA_DIR/secret` mengenkripsi pengaturan rahasia (token Cloudflare, kunci S3, token Telegram). File ini **tidak** ikut cadangan kecuali `backup.include_secrets` dinyalakan. Unduh salinannya di **Kesehatan sistem → Kunci data** (butuh sesi segar; nama filenya `panel-termux-data-key-<tanggal>.txt`, isinya berbahasa Inggris) dan simpan di tempat aman. Bila file ini hilang atau tertukar, panel tetap menyala dengan kunci baru, menandai "Kunci data tidak cocok", dan menolak menyimpan pengaturan rahasia sampai file lama dikembalikan atau kamu memilih "Hapus pengaturan rahasia lama" (ketik `hapus` untuk konfirmasi) lalu mengisinya ulang.
 
-Pulihkan `panel.db` di HP yang sama:
+**Pulihkan `panel.db` dari halaman Cadangan.** Super admin dengan sesi segar bisa menekan **Pulihkan panel.db** pada run yang punya database panel. Ketik alamat panel untuk mengonfirmasi. Panel mengunduh filenya, memeriksa checksum dan keutuhannya, menyimpan salinan database sekarang di `data/snapshots/panel.db.before-restore.<waktu>`, lalu memulai ulang sendiri. Setelahnya kamu kemungkinan keluar akun. Cadangan harus dibuat dengan kunci data HP ini (`data/secret`); kalau tidak, panel memberi peringatan dulu dan rahasia tersimpan di cadangan tetap tidak terbaca sampai file kunci lama dipulihkan atau diisi ulang. Google Drive perlu dihubungkan lagi setelah pemulihan seperti itu.
+
+Pulihkan `panel.db` di HP yang sama secara manual:
 
 ```sh
 sv down panel
@@ -447,6 +464,8 @@ sv up panel
 ### Pulihkan ke HP baru
 
 Asumsi: HP baru bersih, kamu punya akun Cloudflare (dashboard + R2), akun Google Cloud (OAuth client), satu laptop atau HP lain untuk login web, dan **tidak** punya file dari HP lama kecuali yang ada di bucket (`include_secrets=off`, tanpa file kunci data). Variabel contoh: bucket `BUCKET`, prefix `panel-termux/`. Setiap blok dijalankan di Termux HP baru kecuali disebut lain.
+
+**Cadangan di Google Drive:** di langkah 3 dan 4 lewati `rclone`. Buka drive.google.com (perangkat apa pun), masuk ke `Panel Termux backups/<host panel>`, unduh folder run terbaru (Drive membuat zip), salin ke `~/pulih` di HP (`termux-setup-storage`, lalu `~/storage/downloads`), ekstrak, dan lanjut dengan `sha256sum -c`. Panel baru hanya bisa menampilkan run lama sendiri bila memakai proyek Google Cloud yang sama (Client ID yang sama), jadi pakai nilai yang sama bila bisa.
 
 <details>
 <summary>Runbook lengkap (langkah 0 sampai 15)</summary>

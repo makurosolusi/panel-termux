@@ -16,7 +16,8 @@ export const idSettings: Messages<typeof tSettings> = {
     },
     backup: {
       title: "Cadangan",
-      description: "Penyimpanan R2 atau S3 tujuan cadangan harian, jadwal, dan berapa lama cadangan disimpan.",
+      description:
+        "Tujuan cadangan harian (Google Drive atau penyimpanan S3), jadwalnya, dan berapa lama cadangan disimpan.",
     },
     alerts: {
       title: "Notifikasi Telegram",
@@ -83,6 +84,11 @@ export const idSettings: Messages<typeof tSettings> = {
       help: "Folder di dalam bucket tempat cadangan disimpan. Pakai awalan berbeda bila satu bucket dipakai beberapa HP.",
       placeholder: "panel-termux/",
       invalid: "Isi awalan relatif dari huruf, angka, `. _ - /`, diakhiri `/`, tanpa `//` atau `..`.",
+    },
+    "backup.target": {
+      label: "Tujuan cadangan",
+      help: "Ke mana cadangan dikirim: Google Drive atau penyimpanan S3. Diganti lewat tombol di kartu cadangan.",
+      invalid: "Pilih Google Drive atau S3.",
     },
     "backup.hour": {
       label: "Jam cadangan harian",

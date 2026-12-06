@@ -14,10 +14,11 @@ import type { RunBlock } from "@/web/backup/backup.state";
 export const tBackup = msg("backup", {
   section: "Backup",
   title: "Backups",
-  subtitle: "Daily backup of databases, the panel, and site files to R2/S3 storage.",
+  subtitle: "Daily backup of databases, the panel, and site files to Google Drive (or S3 storage).",
   errorCodes: {
     busy: "Another backup is running. Wait for it to finish and try again.",
-    not_configured: "Backup isn't set up yet. Fill in the R2/S3 storage settings in Administration → Settings.",
+    not_configured:
+      "Backup isn't set up yet. Connect Google Drive (or fill in the S3 settings) in Administration → Settings.",
     key_mismatch:
       "The panel's data key doesn't match, so the storage key can't be read. Check the Data key in Administration → System health.",
     pruned: "This file was already deleted by retention.",
@@ -29,6 +30,12 @@ export const tBackup = msg("backup", {
     already_dropped: "This test database was already deleted. Reload the page to see the latest list.",
     restore_running: "This restore is still running. Wait for it to finish, then delete it.",
     not_found: "This backup or restore test no longer exists. Reload the page to see the latest list.",
+    target_not_configured:
+      "This backup is stored somewhere that isn't set up now. Connect Google Drive, or fill in the S3 settings under Advanced, in Administration → Settings.",
+    forbidden: "Only a Super Admin can do this.",
+    integrity_failed: "The backup file is damaged, so nothing was changed.",
+    checksum_mismatch: "The backup file's content differs from when it was made. Don't use this backup.",
+    download_failed: "The backup file couldn't be downloaded from storage.",
   },
   headline: {
     running: "Backing up",
@@ -38,9 +45,9 @@ export const tBackup = msg("backup", {
   banner: {
     keyMismatchAdmin: "Ask a Super Admin to fix the Data key in Administration → System health.",
     keyLink: "Open Data key",
-    notConfigured: "Backup isn't set up yet. Missing settings:",
-    settingsLink: "Open Administration → Settings",
-    askSuperAdmin: "Ask a Super Admin to fill in these settings in Administration → Settings.",
+    notConfigured: "Backup isn't set up yet. Still missing:",
+    settingsLink: "Open backup settings",
+    askSuperAdmin: "Ask a Super Admin to set up backups in Administration → Settings.",
   },
   status: {
     title: "Status",
@@ -60,7 +67,7 @@ export const tBackup = msg("backup", {
     none: "–",
     keyMismatch: "The data key doesn't match. Backups are paused until the key is fixed.",
     secretsIncluded:
-      "Backups include the panel's secret keys (data key, panel .env, tunnel credentials). Anyone who can read the bucket can take over this panel. Restrict access to the bucket.",
+      "Backups include the panel's secret keys (data key, panel .env, tunnel credentials). Anyone who can open the backup files can take over this panel. Keep access to them private.",
     noKeyCopy:
       "Secret keys aren't backed up and the data key was never downloaded. Without a copy, the Cloudflare token, storage keys, and Telegram token must be entered again after moving to a new phone.",
   },
@@ -119,6 +126,8 @@ export const tBackup = msg("backup", {
     upload_failed: "Upload to storage failed.",
     upload_mismatch: "The file size in storage doesn't match the original.",
     key_mismatch: "The data key doesn't match.",
+    quota_low: "Skipped because Google Drive is almost full, so Gmail keeps working.",
+    drive_error: "Google Drive refused the upload. Check Settings → Backup → Google Drive.",
   } satisfies Record<BackupItemErrorCode, string>,
   itemFailed: "This file failed to back up.",
   itemWarnings: {
