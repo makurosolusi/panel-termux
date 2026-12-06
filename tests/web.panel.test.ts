@@ -184,6 +184,7 @@ test("every ProblemCode has a title and a detail", () => {
     apps_unavailable: true,
     child_process_restrictions: true,
     app_crash_loop: true,
+    site_hung: true,
     domain_unreachable: true,
     domain_http_error: true,
     internet_down: true,

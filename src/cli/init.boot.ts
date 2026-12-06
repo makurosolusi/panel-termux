@@ -1,34 +1,86 @@
 // Init step 9 "boot" (PLAN/07 §4.1 row 9, m4, m11): a Termux:Boot script that keeps Termux awake and starts runit
 // (every service) after the phone powers on, then `termux-wake-lock` now (Android asks about the battery). A boot
-// script that already starts the services (POCO: start-services) means nothing is written.
+// script that already starts the services (POCO: start-services) means nothing is written; an outdated one of ours is
+// rewritten by the watchdog step (it runs in every mode). What keeps Termux:Boot from running it at all
+// (github.com/termux/termux-boot README: the app must be opened once; Android's battery limits) is said as manual
+// steps; doctor reports a boot that left no log line (boot.log.ts). Termux:Boot makes the file executable itself
+// (BootReceiver.ensureFileReadableAndExecutable), so the mode is not a cause.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { childProcessStateOf } from "../server/android/restriction.service";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import { writeAtomic } from "../server/sites/site.files";
 import type { ChildProcessState } from "../shared/android.types";
+import { BOOT_LOG_MAX_BYTES, BOOT_SCRIPT, bootLogPath } from "./boot.log";
 import { type CliHost, type CliPaths, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { ANDROID_APPS, BOOT_STARTS_SERVICES } from "./doctor.probe";
 import { defineStep, type PlanLine } from "./init.types";
 
-/** File name init writes under ~/.termux/boot. */
-export const BOOT_SCRIPT = "panel-termux";
+export { BOOT_SCRIPT } from "./boot.log";
+
 const CMD = "/system/bin/cmd";
 const CMD_TIMEOUT_MS = 5000;
+/** Limits inside the boot script: the wake lock only asks the Termux app, service-daemon only spawns runsvdir, the
+ * watchdog waits at most ~10 s for runsvdir. */
+const WAKE_LOCK_TIMEOUT_SEC = 10;
+const DAEMON_TIMEOUT_SEC = 30;
+const WATCHDOG_TIMEOUT_SEC = 60;
 const docsHint = () => tr("see: panel docs android", "lihat: panel docs android");
 
+/** The watchdog init installs next to the binary (init.watchdog.ts); the boot script runs it once. */
+export const watchdogFile = (p: CliPaths) => join(p.panelDir, "panel-watchdog");
+
 /**
- * Boot script text: absolute tool paths (Termux:Boot starts it with a bare environment), SVDIR + LOGDIR (m4). Its
- * comment is English for every locale: a file on the phone, not CLI output.
+ * Boot script text: absolute tool paths (Termux:Boot starts it with a bare environment), SVDIR + LOGDIR (m4). It logs
+ * one line per boot (boot.log.ts, read by doctor), then keeps Termux awake, starts runit and runs the watchdog once,
+ * each under `timeout` so nothing can hang the boot. Its comment is English for every locale: a file on the phone,
+ * not CLI output.
  */
-export const bootScript = (p: CliPaths) =>
+export const bootScript = (p: CliPaths) => {
+  const bin = `${p.prefix}/bin`;
+  return `#!${bin}/sh
+# Written by panel init: when the phone boots, Termux is kept awake, runit starts every service and the panel
+# watchdog checks once that runit is up. One line per boot goes to the log (panel doctor reads it).
+LOG="${bootLogPath(p)}"
+${bin}/mkdir -p "${p.logdir}"
+if [ -f "$LOG" ] && [ "$(($(${bin}/wc -c < "$LOG")))" -gt ${BOOT_LOG_MAX_BYTES} ]; then ${bin}/mv -f "$LOG" "$LOG.1"; fi
+echo "$(${bin}/date +%s) $(${bin}/date '+%F %T') boot: $(/system/bin/uptime 2>&1)" >> "$LOG"
+${bin}/timeout -k 2 ${WAKE_LOCK_TIMEOUT_SEC} ${bin}/termux-wake-lock </dev/null >/dev/null 2>&1
+export SVDIR="${p.svdir}" LOGDIR="${p.logdir}"
+${bin}/timeout -k 2 ${DAEMON_TIMEOUT_SEC} ${bin}/service-daemon start </dev/null >/dev/null 2>&1
+W="${watchdogFile(p)}"
+if [ -x "$W" ]; then ${bin}/timeout -k 2 ${WATCHDOG_TIMEOUT_SEC} "$W" </dev/null >/dev/null 2>&1; fi
+exit 0
+`;
+};
+
+/**
+ * Comment lines of earlier shipped boot scripts (0.5.1; 0.6.0 up to 0.7.0): the rest of those scripts was the same.
+ * A file equal to one of them, rendered with this phone's paths, is ours and outdated: init rewrites it (watchdog
+ * step); anything else that is not the current text is left alone. A release that changes bootScript adds the
+ * previous comment here (or the whole previous text when more than the comment changed).
+ */
+const OLD_BOOT_COMMENTS = [
+  "# Ditulis oleh panel init: saat HP menyala, Termux dijaga tetap hidup dan runit menyalakan semua layanan.",
+  "# Written by panel init: when the phone boots, Termux is kept awake and runit starts every service.",
+];
+const oldBootScript = (p: CliPaths, comment: string) =>
   `#!${p.prefix}/bin/sh
-# Written by panel init: when the phone boots, Termux is kept awake and runit starts every service.
+${comment}
 ${p.prefix}/bin/termux-wake-lock
 export SVDIR="${p.svdir}" LOGDIR="${p.logdir}"
 exec ${p.prefix}/bin/service-daemon start
 `;
+
+/** ~/.termux/boot/panel-termux: absent, the current text, a known older one of ours, or anything else. */
+export function classifyBootScript(p: CliPaths): { file: string; kind: "missing" | "current" | "old" | "custom" } {
+  const file = join(probePaths(p).bootDir, BOOT_SCRIPT);
+  if (!existsSync(file)) return { file, kind: "missing" };
+  const text = readFileSync(file, "utf8");
+  if (text === bootScript(p)) return { file, kind: "current" };
+  return { file, kind: OLD_BOOT_COMMENTS.some((c) => text === oldBootScript(p, c)) ? "old" : "custom" };
+}
 
 /** What step 9 found: boot scripts that start the services, and whether the Termux:Boot app is installed (null = unknown). */
 export type BootState = { starters: string[]; app: boolean | null; restriction?: ChildProcessState };
@@ -37,6 +89,13 @@ const restrictionHint = () =>
   tr(
     "Android will kill the server: turn on Developer options → Disable child process restrictions (panel docs android)",
     "Android akan mematikan server: nyalakan Opsi pengembang → Disable child process restrictions (panel docs android)",
+  );
+
+/** Android starts no boot script of an app that was never opened (termux-boot README). */
+const openBootOnce = () =>
+  tr(
+    "Open the Termux:Boot app once: until then Android does not run the boot script",
+    "Buka aplikasi Termux:Boot sekali: sebelum itu Android tidak menjalankan skrip boot",
   );
 
 async function bootApp(host: CliHost): Promise<boolean | null> {
@@ -109,6 +168,7 @@ export const bootStep = defineStep<BootState>({
           "Pasang aplikasi Termux:Boot dari sumber yang sama dengan Termux (F-Droid), lalu buka sekali",
         ),
       );
+    else if (ctx.mode === "fresh") ctx.state.manual.push(openBootOnce());
     if (s.restriction === "required") ctx.state.manual.push(restrictionHint());
     // Battery optimisation is an Android setting init cannot change (m11); said once, on a new phone.
     if (ctx.mode === "fresh")

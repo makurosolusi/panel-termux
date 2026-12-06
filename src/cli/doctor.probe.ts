@@ -1,11 +1,13 @@
 // Doctor facts (PLAN/07 §3.1, §3.3): everything doctor and (0.5.1) init need to know about the phone, gathered
 // read-only through CliHost + SystemAdapters. No file is created or written here (K12); `.env` values stay in memory.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { uptime } from "node:os";
 import { join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
 import { pm2Present } from "../server/system/apps.runit.state";
 import { type SuperviseState, SystemError } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
+import { type BootLogState, bootLogState } from "./boot.log";
 import { type CliExecOptions, type CliHost, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
 
@@ -75,6 +77,8 @@ export type DoctorProbe = {
   publicHost: string | null;
   publicStatus: number | null;
   bootScript: boolean;
+  /** Whether the last boot left a line in the boot log (boot.log.ts). */
+  bootLog: BootLogState;
 };
 
 // Missing file, or a folder where a file was expected (a boot dir entry): no content.
@@ -270,5 +274,6 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     publicHost,
     publicStatus: pub?.status ?? null,
     bootScript: listOrEmpty(p.bootDir).some((n) => BOOT_STARTS_SERVICES.test(readOrNull(join(p.bootDir, n)) ?? "")),
+    bootLog: bootLogState(paths, Date.now() - uptime() * 1000),
   };
 }

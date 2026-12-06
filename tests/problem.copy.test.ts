@@ -27,6 +27,7 @@ const CODES = {
   apps_unavailable: 1,
   child_process_restrictions: 1,
   app_crash_loop: 1,
+  site_hung: 1,
   domain_unreachable: 1,
   domain_http_error: 1,
   internet_down: 1,

@@ -93,6 +93,13 @@ export const tProblem = msg("problem", {
       detail: (_target: string, params: ProblemParams) =>
         `${n0(params.restarts10m)}× in the last 10 min. Check the app log.`,
     },
+    site_hung: {
+      title: (target: string) => `Site ${target} stopped answering`,
+      detail: (_target: string, params: ProblemParams) =>
+        params.restarted === true
+          ? `Its app runs but gave no answer to ${n0(params.ticks)} checks in a row, so the panel restarted it. Check the app log if it happens again.`
+          : `Its app runs but gave no answer to ${n0(params.ticks)} checks in a row. The panel restarts it by itself at most once per 30 min: restart it or check the app log.`,
+    },
     domain_unreachable: { title: (target: string) => `${target} is unreachable`, detail: domainReason },
     domain_http_error: {
       title: (target: string, params: ProblemParams) => `${target} answers HTTP ${str(params.status)}`,

@@ -2,8 +2,9 @@
 // with termux-job-scheduler every 15 minutes. Runs in every mode, so phones that already have the panel get it too. A job
 // that starts runsvdir on its own (ensure-services) is cancelled: two starters would race. A missing or slow Termux:API
 // is a warning, never a failure: the phone still works, it only does not heal itself after Android kills runsvdir.
+// It also rewrites ~/.termux/boot/panel-termux when that is a known older text of ours (classifyBootScript): the new
+// one logs each boot and runs this watchdog once, and existing phones only get it here (boot is not run on upgrade).
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 // @ts-expect-error TS2307: Bun embeds the shipped script as text (`type: "text"`); tsc has no module for it.
 import WATCHDOG from "../../deploy/watchdog/panel-watchdog" with { type: "text" };
 import { TermuxExecError } from "../server/exec/termux.exec";
@@ -11,6 +12,7 @@ import { writeAtomic } from "../server/sites/site.files";
 import type { CliHost } from "./cli.host";
 import { tr } from "./cli.locale";
 import { BOOT_STARTS_SERVICES } from "./doctor.probe";
+import { bootScript, classifyBootScript, watchdogFile } from "./init.boot";
 import { defineStep, type InitContext, type PlanLine } from "./init.types";
 
 /** Embedded deploy/watchdog/panel-watchdog. */
@@ -23,7 +25,7 @@ export const WATCHDOG_PERIOD_MS = 900_000;
 export const SCHEDULER_TIMEOUT_MS = 10_000;
 const TOOL = "termux-job-scheduler";
 
-export const watchdogPath = (host: CliHost) => join(host.paths.panelDir, "panel-watchdog");
+export const watchdogPath = (host: CliHost) => watchdogFile(host.paths);
 
 /** What the step found. `pending` null = the scheduler did not answer (no Termux:API or it hangs). */
 export type WatchdogState = {
@@ -35,6 +37,8 @@ export type WatchdogState = {
   scheduled: boolean;
   /** Other jobs whose script starts runsvdir: id + the script's path. */
   stale: { id: number; script: string }[];
+  /** ~/.termux/boot/panel-termux is an outdated script of ours: its path, else null. */
+  oldBoot: string | null;
 };
 
 /**
@@ -86,7 +90,9 @@ async function detect(ctx: InitContext): Promise<WatchdogState> {
       if (script !== null) stale.push({ id, script });
     }
   }
+  const boot = classifyBootScript(ctx.host.paths);
   return {
+    oldBoot: boot.kind === "old" ? boot.file : null,
     file,
     fileCurrent: existsSync(file) && readFileSync(file, "utf8") === WATCHDOG_TEMPLATE,
     pending,
@@ -123,6 +129,14 @@ function plan(_ctx: InitContext, s: WatchdogState): PlanLine[] {
         "Memasang watchdog yang menyalakan lagi runit bila dimatikan Android (tiap 15 menit)",
       ),
     });
+  if (s.oldBoot)
+    lines.push({
+      kind: "action",
+      text: tr(
+        "Updating the boot script (it now logs each boot and runs the watchdog once)",
+        "Memperbarui skrip boot (kini mencatat tiap boot dan menjalankan watchdog sekali)",
+      ),
+    });
   if (s.pending === null) lines.push({ kind: "warning", text: noApi(), hint: "panel docs android" });
   if (s.unknown) lines.push({ kind: "warning", text: unreadable(), hint: "panel docs android" });
   return lines;
@@ -142,6 +156,10 @@ async function apply(ctx: InitContext, s: WatchdogState): Promise<void> {
     mkdirSync(ctx.host.paths.panelDir, { recursive: true });
     writeAtomic(s.file, WATCHDOG_TEMPLATE, { mode: 0o755 });
     ctx.state.changed.push(s.file);
+  }
+  if (s.oldBoot) {
+    writeAtomic(s.oldBoot, bootScript(ctx.host.paths), { mode: 0o755 });
+    ctx.state.changed.push(s.oldBoot);
   }
   if (s.pending === null) {
     ctx.out.check("warning", noApi(), "panel docs android");

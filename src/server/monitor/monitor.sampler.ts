@@ -44,7 +44,8 @@ export type SamplerDeps = {
   connectivity: () => Promise<boolean>;
   /** `monitor.sample_interval_sec`, re-read each tick. */
   intervalSec: () => number;
-  context: (intervalSec: number) => ProblemContext | Promise<ProblemContext>;
+  /** Per-tick context; gets this tick's snapshot (the hung-site probe reads its apps). */
+  context: (intervalSec: number, snap: MonitorSnapshot) => ProblemContext | Promise<ProblemContext>;
   commit: (tick: TickResult) => Promise<void>;
   now?: () => number;
   timers?: Timers;
@@ -123,7 +124,7 @@ export function createSampler(deps: SamplerDeps) {
     deps.state.internetDown = allSilent ? !(await deps.connectivity().catch(() => false)) : false;
     const t = now();
     observe(deps.state, snap, t, intervalSec);
-    const result = computeProblems(snap, deps.state, await deps.context(intervalSec), t);
+    const result = computeProblems(snap, deps.state, await deps.context(intervalSec, snap), t);
     await deps.commit({ snap, result, checks, now: t });
     sampledAt = t;
     lastTickMs = now() - started;

@@ -169,6 +169,29 @@ function packageChecks(p: DoctorProbe): DoctorCheck[] {
   return out;
 }
 
+/** Whether the last boot ran our boot script (no row when that cannot be told yet, boot.log.ts). */
+function bootLogChecks(p: DoctorProbe): DoctorCheck[] {
+  if (p.bootLog === null) return [];
+  return [
+    group("boot")(
+      "termux_boot_ran",
+      p.bootLog === "ran",
+      tr("The last boot ran the boot script", "Boot terakhir menjalankan skrip boot"),
+      [
+        "warning",
+        tr(
+          "The last boot left no line in the boot log: Termux:Boot did not run the boot script",
+          "Boot terakhir tidak meninggalkan baris di log boot: Termux:Boot tidak menjalankan skrip boot",
+        ),
+        tr(
+          "open the Termux:Boot app once and set Termux and Termux:Boot battery to Unrestricted (panel docs android)",
+          "buka aplikasi Termux:Boot sekali dan atur baterai Termux dan Termux:Boot ke Tidak dibatasi (panel docs android)",
+        ),
+      ],
+    ),
+  ];
+}
+
 /** Bootstrap checks for `p` in print order; the caller adds the `situs` group. */
 export function bootstrapChecks(p: DoctorProbe): DoctorCheck[] {
   return [
@@ -187,6 +210,7 @@ export function bootstrapChecks(p: DoctorProbe): DoctorCheck[] {
         "panel docs android",
       ],
     ),
+    ...bootLogChecks(p),
     // Android killed runit (a runsv or an orphan outlived runsvdir): the setting is no longer a reminder but the cause.
     // Stale `stat` files alone (runit not started yet, or stopped) never escalate it.
     p.daemonKilled || p.unsupervised.some((u) => u.orphan)

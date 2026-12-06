@@ -12,10 +12,10 @@ the same source as Termux, because their signatures must match. Do not mix F-Dro
 ## 2. Termux:Boot (starts the services when the phone boots)
 
 1. Install the Termux:Boot app (`com.termux.boot`).
-2. Open Termux:Boot once from the app drawer. Android does not run it after a restart until it
-   has been opened once.
-3. `panel init` writes the script `~/.termux/boot/panel-termux`, which runs every time the
-   phone starts: it calls `termux-wake-lock` and starts the runit services (`termux-services`).
+2. Open Termux:Boot once from the app drawer: until then Android does not run its scripts.
+3. `panel init` writes `~/.termux/boot/panel-termux`: on every boot it logs one line to
+   `$PREFIX/var/log/panel-boot.log`, then starts runit and the watchdog, each time-limited.
+   No line after a restart (`panel doctor` warns): step 2 or section 4 is missing.
 
 ## 3. Termux:API (battery, wake-lock, opening links)
 

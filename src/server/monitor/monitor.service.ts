@@ -19,6 +19,7 @@ import { SITE_PREFIX } from "../system/apps.runit.state";
 import type { SystemAdapters } from "../system/system.types";
 import type { Monitor, MonitorState, ProblemResult } from "./monitor.contract";
 import * as history from "./monitor.history";
+import { createSiteHungWatch } from "./monitor.hung";
 import { createSampler, httpReachable, type TickResult, type Timers } from "./monitor.sampler";
 import { createSnapshotCache } from "./monitor.snapshot";
 import { bootNotices, isProbeFailure, recordProbe } from "./monitor.state";
@@ -42,6 +43,8 @@ export type MonitorDeps = SettingsDeps & {
   /** Newest first. */
   jobs: () => ProblemContext["jobs"];
   adminSeenSinceBoot: () => boolean;
+  /** A site job runs now: no automatic restart of a hung site. */
+  jobBusy?: () => boolean;
   appBaseUrl: string;
   panelPort: number;
   bootNotice: { cleanShutdown: boolean; uptimeSec: number };
@@ -185,6 +188,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
     }
   }
 
+  const hung = createSiteHungWatch({ db, system, state, jobBusy: deps.jobBusy, now });
   const sampler = createSampler({
     snapshot,
     state,
@@ -195,7 +199,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       ? async () => true
       : () => httpReachable(deps.connectivityUrl ?? CONNECTIVITY_PROBE_URL),
     intervalSec: () => intSetting(deps, "monitor.sample_interval_sec", 60),
-    context: async (intervalSec) => {
+    context: async (intervalSec, snap) => {
       const warn = getSetting(deps, "monitor.battery_warn_percent");
       return {
         intervalSec,
@@ -204,6 +208,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
         alertsFailing: engine.failing(),
         adminSeenSinceBoot: deps.adminSeenSinceBoot(),
         childProcess: (await childProcessStatus({ db, system })).state,
+        hung: snap.apps.ok ? await hung.check(snap.apps.value) : [],
       };
     },
     commit,

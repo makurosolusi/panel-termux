@@ -28,6 +28,8 @@ export type ProblemCode =
   // Developer options → Disable child process restrictions is off: Android kills Termux children (sshd, runit, sites)
   | "child_process_restrictions"
   | "app_crash_loop"
+  // PLAN/11 §4: the site's app runs but stopped answering local HTTP (params.restarted = the panel restarted it)
+  | "site_hung"
   | "domain_unreachable"
   | "domain_http_error"
   | "internet_down"
