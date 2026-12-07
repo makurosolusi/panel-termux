@@ -11,7 +11,7 @@ import type { SiteCtx } from "./site.checks";
 /** Deletes half-built service folders, then installs and starts the missing services one by one; a failure is logged and does not stop the others. */
 export async function reconcileSites(ctx: SiteCtx): Promise<string[]> {
   const { apps } = ctx.system;
-  const svdir = join(ctx.system.prefix ?? termuxPrefix(), "var", "service");
+  const svdir = join(ctx.system.varDir ?? join(ctx.system.prefix ?? termuxPrefix(), "var"), "service");
   cleanSiteLeftovers(svdir);
   const started: string[] = [];
   const known = new Set((await apps.list()).map((a) => a.name));

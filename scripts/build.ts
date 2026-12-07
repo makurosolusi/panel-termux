@@ -21,6 +21,9 @@ if (releaseTag && !/^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(releaseTag)) {
 
 const compileTarget = target === "local" ? undefined : (`${target}-v${Bun.version}` as Bun.Build.CompileTarget);
 
+// Plain Linux targets (bun-linux-x64, bun-linux-arm64, ...) run without Termux; the android target and local stay Termux.
+const platform = target.startsWith("bun-linux-") && !target.includes("-android") ? "linux" : "termux";
+
 const result = await Bun.build({
   // PLAN/07 K1: thin entry; CLI commands load lazily and never evaluate the server bundle (lab L5)
   entrypoints: ["./src/server/main.ts"],
@@ -37,6 +40,7 @@ const result = await Bun.build({
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
     __PANEL_RELEASE_TAG__: JSON.stringify(releaseTag),
+    __PANEL_PLATFORM__: JSON.stringify(platform),
   },
 });
 
@@ -50,4 +54,6 @@ if (!Buffer.from(await Bun.file(outfile).arrayBuffer()).includes(marker)) {
   console.error(`build ${outfile}: embedded runtime is not bun ${Bun.version} ("${marker}" not found)`);
   process.exit(1);
 }
-console.info(`built ${outfile} (${target}, bun ${Bun.version}, tag ${releaseTag || "none: local build"})`);
+console.info(
+  `built ${outfile} (${target}, bun ${Bun.version}, tag ${releaseTag || "none: local build"}, platform ${platform})`,
+);

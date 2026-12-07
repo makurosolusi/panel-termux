@@ -162,11 +162,15 @@ async function readOptional(path: string, binary?: true): Promise<string | Buffe
 }
 
 /**
- * Real runit adapter: `sv` with SVDIR=$PREFIX/var/service, logs from $PREFIX/var/log/sv/<name>/current; process
+ * Real runit adapter: `sv` with SVDIR=<varDir>/service, logs from <varDir>/log/sv/<name>/current (varDir defaults to $PREFIX/var); process
  * start times come from `procRoot` (tests pass a fake one).
  */
-export function createTermuxRunit(prefix = termuxPrefix(), procRoot = "/proc"): RunitAdapter {
-  const svdir = join(prefix, "var", "service");
+export function createTermuxRunit(
+  prefix = termuxPrefix(),
+  procRoot = "/proc",
+  varDir = join(prefix, "var"),
+): RunitAdapter {
+  const svdir = join(varDir, "service");
   const env = { ...process.env, SVDIR: svdir };
   const exists = (name: string) => existsSync(join(svdir, name));
 
@@ -240,7 +244,7 @@ export function createTermuxRunit(prefix = termuxPrefix(), procRoot = "/proc"): 
     },
     async readLog(name: string, lines: number) {
       if (!exists(name)) return null;
-      return (await tailFile(join(prefix, "var", "log", "sv", name, "current"), lines)) ?? [];
+      return (await tailFile(join(varDir, "log", "sv", name, "current"), lines)) ?? [];
     },
   };
 }

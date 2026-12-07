@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveArgv, runTermux, TermuxExecError } from "@/server/exec/termux.exec";
+import { resolveArgv, runitVarDir, runTermux, TermuxExecError, termuxPrefix } from "@/server/exec/termux.exec";
 import { createTarArchive } from "@/server/system/archive.tar";
 import { httpStatus } from "@/server/system/net.termux";
 import { createTermuxPostgres } from "@/server/system/postgres.termux";
@@ -152,5 +152,22 @@ describe("tar archive", () => {
     writeFileSync(join(prefix, "bad.tgz"), "not a tar");
     await expect(tar.list(join(prefix, "bad.tgz"))).rejects.toThrow("tar list");
     await expect(tar.create(file, src, [])).rejects.toThrow("no entries");
+  });
+});
+
+describe("platform prefix", () => {
+  test("linux prefix is /usr and ignores env PREFIX; termux honours it", () => {
+    const saved = process.env.PREFIX;
+    process.env.PREFIX = "/custom/prefix";
+    try {
+      expect(termuxPrefix("linux")).toBe("/usr");
+      expect(termuxPrefix("termux")).toBe("/custom/prefix");
+      expect(termuxPrefix()).toBe("/custom/prefix"); // unbuilt = termux
+      expect(runitVarDir("/home/u", "linux")).toBe("/home/u/panel/var");
+      expect(runitVarDir("/home/u", "termux")).toBe("/custom/prefix/var");
+    } finally {
+      if (saved === undefined) delete process.env.PREFIX;
+      else process.env.PREFIX = saved;
+    }
   });
 });

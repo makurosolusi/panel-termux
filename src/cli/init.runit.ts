@@ -5,11 +5,11 @@ import { join } from "node:path";
 // @ts-expect-error TS2307: Bun embeds the shipped script as text (`type: "text"`); tsc has no module for it.
 import LOG_RUN from "../../deploy/sv/log/run" with { type: "text" };
 import { installServiceDir as installDir, type ServiceFile } from "../server/system/service.dir";
-import { type CliHost, probePaths } from "./cli.host";
+import { type CliHost, hostPlatform, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { orphanFix, unsupervisedLabel } from "./doctor.checks.services";
-import { type UnsupervisedService, unsupervisedServices } from "./doctor.probe";
+import { daemonAlive as probeDaemonAlive, type UnsupervisedService, unsupervisedServices } from "./doctor.probe";
 import { defineStep, INIT_EXIT, type InitContext } from "./init.types";
 
 /** Waits of the service steps; tests pass small values. */
@@ -36,12 +36,7 @@ export async function waitFor(check: () => boolean | Promise<boolean>, ms: numbe
 }
 
 /** runsvdir is alive: its service-daemon pidfile names a live pid. */
-export function daemonAlive(host: CliHost): boolean {
-  const file = probePaths(host.paths).daemonPid;
-  if (!existsSync(file)) return false;
-  const pid = Number(readFileSync(file, "utf8").trim());
-  return Number.isInteger(pid) && pid > 0 && host.proc.alive(pid);
-}
+export const daemonAlive = (host: CliHost): boolean => probeDaemonAlive(host, probePaths(host.paths).daemonPid);
 
 /**
  * `sv <args>` (SVDIR/LOGDIR explicit through CliHost.exec), retried while runsv does not supervise the folder yet;
@@ -80,8 +75,28 @@ export function removeDown(ctx: InitContext, name: string): void {
 /** termux-services' logger; `log/run` of our services links to it (output lands in $LOGDIR/sv/<name>/current). */
 export const svloggerPath = (host: CliHost) => join(host.paths.prefix, "share", "termux-services", "svlogger");
 
-/** log/run of panel and cloudflared: svlogd, or draining while an orphan svlogd holds the log lock (PLAN/11 §7). */
+/** log/run of panel and cloudflared: svlogd, or draining while an orphan svlogd holds the log lock (PLAN/11 §7). Termux paths; see logRun. */
 export const SERVICE_LOG_RUN = LOG_RUN as string;
+
+/** Termux literals of the shipped deploy/sv scripts (the only host-specific text in them). */
+const TERMUX_PREFIX = "/data/data/com.termux/files/usr";
+const TERMUX_HOME = "/data/data/com.termux/files/home";
+
+/** Plain-Linux host (runit under `~/panel/var`, no termux-services). */
+export const isLinuxHost = (host: CliHost) => hostPlatform(host) === "linux";
+
+/** A shipped deploy/sv script with this host's paths; Termux layout returns `text` unchanged (byte for byte). */
+export function renderTemplate(text: string, host: CliHost): string {
+  if (!isLinuxHost(host)) return text;
+  const { prefix, home, logdir } = host.paths;
+  return text
+    .replaceAll(`${TERMUX_PREFIX}/var/log`, logdir)
+    .replaceAll(TERMUX_HOME, home)
+    .replaceAll(TERMUX_PREFIX, prefix);
+}
+
+/** log/run for this host. */
+export const logRun = (host: CliHost) => renderTemplate(SERVICE_LOG_RUN, host);
 
 /**
  * Builds `<svdir>/.<name>.new` (run 755, `files` or log/run → svlogger, optional `down`) and renames it to `<svdir>/<name>`,
@@ -92,7 +107,12 @@ export function installServiceDir(
   name: string,
   run: string,
   down: boolean,
-  files: ServiceFile[] = [{ path: "log/run", link: svloggerPath(ctx.host) }],
+  files: ServiceFile[] = [
+    // Linux has no svlogger package file: the log/run is written out
+    isLinuxHost(ctx.host)
+      ? { path: "log/run", mode: 0o755, data: logRun(ctx.host) }
+      : { path: "log/run", link: svloggerPath(ctx.host) },
+  ],
 ): void {
   const svdir = ctx.host.paths.svdir;
   installDir(svdir, name, [{ path: "run", mode: 0o755, data: run }, ...files], { down });

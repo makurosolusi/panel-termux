@@ -23,7 +23,7 @@ export const idPanel: Messages<typeof tPanel> = {
     system_error: "Perintah sistem di HP gagal. Coba lagi; bila terus gagal, lihat log layanannya di halaman Layanan.",
   },
   fakeMode: "Mode demo",
-  fakeModeHelp: "Data di halaman ini contoh, karena panel tidak berjalan di Termux.",
+  fakeModeHelp: "Data di halaman ini contoh, karena panel tidak berjalan di HP (Termux) atau server Linux.",
   /** Labels of an app status still read by the site list (site.card.tsx) until it maps to StatusKey (W7 cleanup). */
   appStatuses: {
     online: "Berjalan",
@@ -68,7 +68,7 @@ export const idPanel: Messages<typeof tPanel> = {
       body: "Menyambung ulang. Halaman ini kembali sendiri begitu panel siap.",
       failedTitle: "Panel belum tersambung lagi",
       failed:
-        "Tunggu sebentar lalu tekan Coba lagi. Bila tetap gagal, pastikan HP menyala, terhubung ke internet, dan Termux masih terbuka. Bila kamu memakai Cloudflare Access, muat ulang halaman untuk login lagi.",
+        "Tunggu sebentar lalu tekan Coba lagi. Bila tetap gagal, pastikan HP atau server menyala dan terhubung ke internet, dan (di Termux) Termux masih terbuka. Bila kamu memakai Cloudflare Access, muat ulang halaman untuk login lagi.",
       back: "panel dimulai ulang.",
     },
     cloudflared: {

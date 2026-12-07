@@ -11,7 +11,7 @@ import PANEL_FINISH from "../../deploy/sv/panel/finish" with { type: "text" };
 import PANEL_RUN from "../../deploy/sv/panel/run" with { type: "text" };
 import { writeAtomic } from "../server/sites/site.files";
 import { tr } from "./cli.locale";
-import { installServiceDir, SERVICE_LOG_RUN, svloggerPath } from "./init.runit";
+import { installServiceDir, logRun, renderTemplate, svloggerPath } from "./init.runit";
 import { defineStep, type InitContext, type PlanLine } from "./init.types";
 
 /** Current template (embedded at build). */
@@ -59,6 +59,9 @@ function extras(ctx: InitContext, dir: string): Pick<PanelSvState, "finishMissin
   };
 }
 
+/** Run script of this host (Termux: the template itself). */
+const panelRun = (ctx: InitContext) => renderTemplate(PANEL_RUN_TEMPLATE, ctx.host);
+
 /** Reads `$SVDIR/panel/run` and classifies it. */
 export function classifyPanelRun(ctx: InitContext): PanelSvState {
   const dir = join(ctx.host.paths.svdir, "panel");
@@ -66,7 +69,7 @@ export function classifyPanelRun(ctx: InitContext): PanelSvState {
   if (!existsSync(dir)) return { dir, kind: "missing" };
   if (!existsSync(run)) return { dir, kind: "custom" };
   const bytes = readFileSync(run);
-  if (bytes.equals(Buffer.from(PANEL_RUN_TEMPLATE))) return { dir, kind: "current", ...extras(ctx, dir) };
+  if (bytes.equals(Buffer.from(panelRun(ctx)))) return { dir, kind: "current", ...extras(ctx, dir) };
   const oldVersion = OLD_PANEL_RUN_MD5[md5(bytes)];
   return oldVersion ? { dir, kind: "old", oldVersion, ...extras(ctx, dir) } : { dir, kind: "custom" };
 }
@@ -136,9 +139,9 @@ export const panelSvStep = defineStep<PanelSvState>({
   async apply(ctx, s) {
     if (s.kind === "missing") {
       // `down` until step 10 checked .env and starts it, so runsv never starts a half-configured panel.
-      installServiceDir(ctx, "panel", PANEL_RUN_TEMPLATE, true, [
-        { path: "finish", mode: 0o755, data: PANEL_FINISH as string },
-        { path: "log/run", mode: 0o755, data: SERVICE_LOG_RUN },
+      installServiceDir(ctx, "panel", panelRun(ctx), true, [
+        { path: "finish", mode: 0o755, data: renderTemplate(PANEL_FINISH as string, ctx.host) },
+        { path: "log/run", mode: 0o755, data: logRun(ctx.host) },
       ]);
       ctx.out.check(
         "ok",
@@ -150,18 +153,18 @@ export const panelSvStep = defineStep<PanelSvState>({
       return;
     }
     if (s.finishMissing) {
-      writeAtomic(join(s.dir, "finish"), PANEL_FINISH as string, { mode: 0o755 });
+      writeAtomic(join(s.dir, "finish"), renderTemplate(PANEL_FINISH as string, ctx.host), { mode: 0o755 });
       ctx.state.changed.push(join(s.dir, "finish"));
     }
     for (const log of s.logLinks ?? []) {
-      writeAtomic(log, SERVICE_LOG_RUN, { mode: 0o755 }); // rename: the link's target (a package file) stays untouched
+      writeAtomic(log, logRun(ctx.host), { mode: 0o755 }); // rename: the link's target (a package file) stays untouched
       ctx.state.changed.push(log);
     }
     if (s.kind !== "old") return;
     const run = join(s.dir, "run");
     const bak = `${run}.bak-${s.oldVersion}`;
     writeAtomic(bak, readFileSync(run), { mode: 0o755 });
-    writeAtomic(run, PANEL_RUN_TEMPLATE, { mode: 0o755 });
+    writeAtomic(run, panelRun(ctx), { mode: 0o755 });
     ctx.state.changed.push(run, bak);
     ctx.out.check(
       "ok",

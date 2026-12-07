@@ -7,12 +7,17 @@ import { TermuxExecError } from "../server/exec/termux.exec";
 import { pm2Present } from "../server/system/apps.runit.state";
 import { type SuperviseState, SystemError } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
+import type { Platform } from "../shared/platform";
 import { type BootLogState, bootLogState } from "./boot.log";
-import { type CliExecOptions, type CliHost, type ProcInfo, probePaths } from "./cli.host";
+import { type CliExecOptions, type CliHost, hostPlatform, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
 
 /** dpkg packages doctor asks about. */
 export const PROBED_PACKAGES = ["termux-services", "util-linux", "cloudflared", "postgresql", "termux-api"] as const;
+/** dpkg packages doctor asks about on plain Linux (`runit` is reported in `linux.runit`). */
+const LINUX_PACKAGES = ["util-linux", "cloudflared", "postgresql", "runit"] as const;
+/** systemd unit that runs runsvdir on plain Linux. */
+export const SYSTEMD_UNIT = "panel-termux";
 /** dpkg state of a package: `broken` = present but not fully installed (half-installed, unpacked, …). */
 export type PackageState = "installed" | "broken" | "missing";
 /** Packages that must be held (`apt-mark hold`, C15). */
@@ -22,7 +27,14 @@ export const ANDROID_APPS = { boot: "com.termux.boot", api: "com.termux.api" } a
 /** runit services doctor reports. */
 export const SERVICES = ["panel", "cloudflared", "postgres"] as const;
 /** Binary names that are a panel server process (PLAN/07 §3.1 `panel_instances`). */
-const PANEL_BINARIES = new Set(["panel", "panel.prev", "panel.new", "panel-android-arm64"]);
+const PANEL_BINARIES = new Set([
+  "panel",
+  "panel.prev",
+  "panel.new",
+  "panel-android-arm64",
+  "panel-linux-arm64",
+  "panel-linux-x64",
+]);
 /** CLI subcommands: a process running one of them is not a server. */
 const CLI_COMMANDS = new Set(["doctor", "docs", "env", "rollback", "init", "upgrade", "help"]);
 /** Bun loads these from the cwd and they override `.env` (debate D8). */
@@ -40,6 +52,15 @@ const DEFAULT_DATA_DIR = ENV_VARS.find((v) => v.name === "PANEL_DATA_DIR")?.defa
 /** Everything doctor checks, as plain facts (null = could not be determined). */
 export type DoctorProbe = {
   mode: CliHost["mode"];
+  /** Path layout in use (a fake host may be mode "fake" with the linux layout); decides which checks apply. */
+  platform: Platform;
+  /** Plain-Linux facts; null on Termux. `enabled` null = systemctl missing, `active` likewise. */
+  linux: {
+    runit: PackageState;
+    enabled: "enabled" | "disabled" | "missing" | null;
+    active: boolean | null;
+    root: boolean;
+  } | null;
   arch: string;
   termuxEnv: CliHost["termuxEnv"];
   isTermux: boolean;
@@ -118,6 +139,19 @@ export async function dpkgState(host: CliHost, pkg: string): Promise<PackageStat
   return status[2] === "ok" && status[3] === "installed" ? "installed" : "broken";
 }
 
+/** `systemctl is-enabled panel-termux`: stdout is the state; an unknown unit prints only to stderr. */
+async function unitEnabled(host: CliHost): Promise<NonNullable<DoctorProbe["linux"]>["enabled"]> {
+  const r = await tryExec(host, "systemctl", ["is-enabled", SYSTEMD_UNIT]);
+  if (!r) return null;
+  if (r.code === 0) return "enabled";
+  return r.stdout.trim() ? "disabled" : "missing";
+}
+
+async function unitActive(host: CliHost): Promise<boolean | null> {
+  const r = await tryExec(host, "systemctl", ["is-active", SYSTEMD_UNIT]);
+  return r ? r.code === 0 : null;
+}
+
 async function androidApp(host: CliHost, id: string): Promise<boolean | null> {
   const r = await tryExec(host, CMD, ["package", "list", "packages", id], { timeoutMs: CMD_TIMEOUT_MS });
   if (r?.code !== 0) return null;
@@ -138,9 +172,13 @@ function panelProcs(host: CliHost): ProcInfo[] {
   });
 }
 
-function daemonAlive(host: CliHost, pidFile: string): boolean {
+const RUNSVDIR_COMM = "runsvdir";
+
+/** runsvdir is alive: its pidfile names a live pid (on Linux also a process called runsvdir: pids are reused after a reboot). */
+export function daemonAlive(host: CliHost, pidFile: string): boolean {
   const pid = Number(readOrNull(pidFile)?.trim());
-  return Number.isInteger(pid) && pid > 0 && host.proc.alive(pid);
+  if (!Number.isInteger(pid) || pid <= 0 || !host.proc.alive(pid)) return false;
+  return hostPlatform(host) !== "linux" || host.proc.comm(pid) === RUNSVDIR_COMM;
 }
 
 /** A runit service whose runsv is gone; `orphan` = its process still runs without runsv. */
@@ -213,22 +251,33 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
   const port = Number(env?.PORT?.trim() || DEFAULT_PORT);
   const svc = (name: string) => join(paths.svdir, name);
   const publicHost = publicHostOf(env?.APP_BASE_URL);
-  const [packages, held, boot, api, binMajor, services, health, pub, sshd] = await Promise.all([
-    Promise.all(PROBED_PACKAGES.map(async (k) => [k, await dpkgState(host, k)] as const)),
+  // varDir is $PREFIX/var on Termux and ~/panel/var on Linux (pathsFrom): that, not host.mode, tells the layout (fake hosts)
+  const platform: Platform = paths.varDir === join(paths.prefix, "var") ? "termux" : "linux";
+  const linux = platform === "linux";
+  const names: readonly (typeof PROBED_PACKAGES)[number][] = linux
+    ? LINUX_PACKAGES.filter((n) => n !== "runit")
+    : PROBED_PACKAGES;
+  const [packages, held, boot, api, binMajor, services, health, pub, sshd, linuxFacts] = await Promise.all([
+    Promise.all(names.map(async (k) => [k, await dpkgState(host, k)] as const)),
     tryExec(host, "apt-mark", ["showhold"]),
-    androidApp(host, ANDROID_APPS.boot),
-    androidApp(host, ANDROID_APPS.api),
+    linux ? null : androidApp(host, ANDROID_APPS.boot),
+    linux ? null : androidApp(host, ANDROID_APPS.api),
     pgBinMajor(host),
     Promise.all(SERVICES.map(async (s) => [s, await system.runit.supervise(s)] as const)),
     Number.isInteger(port) ? system.net.httpStatus(port, "/api/health", PANEL_HEALTH_TIMEOUT_MS) : null,
     publicHost ? system.cloudflared.probe(publicHost) : null,
     system.runit.supervise("sshd"),
+    linux ? Promise.all([dpkgState(host, "runit"), unitEnabled(host), unitActive(host)]) : null,
   ]);
   const dataDir = resolve(paths.panelDir, env?.PANEL_DATA_DIR?.trim() || DEFAULT_DATA_DIR);
   const alive = daemonAlive(host, p.daemonPid);
   const unsupervised = await unsupervisedServices(host);
   return {
     mode: host.mode,
+    platform,
+    linux: linuxFacts
+      ? { runit: linuxFacts[0], enabled: linuxFacts[1], active: linuxFacts[2], root: host.proc.uid === 0 }
+      : null,
     arch: host.arch,
     termuxEnv: host.termuxEnv,
     isTermux: existsSync(p.pkg) || existsSync(p.apt) || Boolean(host.termuxEnv.TERMUX_VERSION),
@@ -239,7 +288,11 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
       binary: existsSync(p.binary),
       cfCert: existsSync(join(p.cloudflaredDir, "cert.pem")),
     },
-    packages: Object.fromEntries(packages) as DoctorProbe["packages"],
+    packages: {
+      "termux-services": "missing",
+      "termux-api": "missing",
+      ...Object.fromEntries(packages),
+    } as DoctorProbe["packages"],
     held:
       held?.code === 0
         ? held.stdout
@@ -248,14 +301,17 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
             .filter(Boolean)
         : null,
     apps: { boot, api },
-    pgDataMajor: readOrNull(p.pgVersion)?.trim().split(".")[0] || null,
+    pgDataMajor: linux ? null : readOrNull(p.pgVersion)?.trim().split(".")[0] || null,
     pgBinMajor: binMajor,
-    daemonAlive: alive,
-    daemonKilled: daemonKilled(
-      alive,
-      unsupervised.some((u) => u.orphan),
-      [...services.map(([, s]) => s), sshd],
-    ),
+    // Linux: systemd runs runsvdir (no pidfile); there is no Android killer to blame
+    daemonAlive: alive || linuxFacts?.[2] === true,
+    daemonKilled:
+      !linux &&
+      daemonKilled(
+        alive,
+        unsupervised.some((u) => u.orphan),
+        [...services.map(([, s]) => s), sshd],
+      ),
     unsupervised,
     pm2Present: pm2Present(paths.svdir),
     sites: siteServices(paths.svdir, unsupervised),

@@ -7,6 +7,7 @@ import {
   confirmAnswer,
   createTermuxHost,
   detectCliHost,
+  detectLinuxHost,
   FakeScenarioError,
   NotTermuxError,
   pathsFrom,
@@ -393,5 +394,38 @@ describe("readEnvFile (K11a)", () => {
       'APP_BASE_URL=https://a.test\nexport PORT="3300"\nOTHER=x\nAPP_BASE_URL=https://b.test # c\nGOOGLE_CLIENT_ID=\n',
     );
     expect(readEnvFile(file)).toEqual({ APP_BASE_URL: "https://b.test", PORT: "3300", GOOGLE_CLIENT_ID: "" });
+  });
+});
+
+describe("linux platform", () => {
+  test("pathsFrom linux: var under ~/panel, tmp under var, bin in ~/.local/bin", () => {
+    const p = pathsFrom("/home/u", "/usr", {}, "linux");
+    expect(p).toMatchObject({
+      varDir: "/home/u/panel/var",
+      tmpDir: "/home/u/panel/var/tmp",
+      binDir: "/home/u/.local/bin",
+      svdir: "/home/u/panel/var/service",
+      logdir: "/home/u/panel/var/log",
+      panelDir: "/home/u/panel",
+    });
+    expect(probePaths(p).daemonPid).toBe("/home/u/panel/var/run/service-daemon.pid");
+  });
+
+  test("pathsFrom termux keeps the $PREFIX layout", () => {
+    const p = pathsFrom("/h", "/pfx");
+    expect([p.varDir, p.tmpDir, p.binDir, p.svdir]).toEqual(["/pfx/var", "/pfx/tmp", "/pfx/bin", "/pfx/var/service"]);
+  });
+
+  test("detectLinuxHost: no apt-get is a clear error, with apt-get a linux host", () => {
+    expect(() => detectLinuxHost("/nonexistent/apt-get")).toThrow("Debian/Ubuntu (apt) is required");
+    const host = detectLinuxHost(process.execPath);
+    expect(host.mode).toBe("linux");
+    expect(host.paths.prefix).toBe("/usr");
+  });
+
+  test("fake host with platform linux uses the linux layout", () => {
+    const h = createFakeHost("fresh", { platform: "linux" });
+    expect(h.paths.svdir).toBe(join(h.paths.home, "panel", "var", "service"));
+    expect(h.paths.binDir).toBe(join(h.paths.home, ".local", "bin"));
   });
 });

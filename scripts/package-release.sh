@@ -2,7 +2,8 @@
 # Packages the release assets (run by .github/workflows/release.yml, or locally).
 # Usage: sh scripts/package-release.sh <binary> <outdir> <tag>
 # Writes into <outdir> (PLAN/07 §8.2): panel (the raw android-arm64 binary), install.sh (install-release.sh with the
-# tag baked in), panel-termux-android-arm64.tar.gz and SHA256SUMS covering all three.
+# tag baked in), panel-termux-android-arm64.tar.gz and SHA256SUMS covering all three. A panel-linux-arm64 and/or
+# panel-linux-x64 next to <binary> (plain-Linux builds) are copied in too and covered by SHA256SUMS.
 # install.sh and the tarball stay through 0.6.x and go away in 0.7.0.
 set -eu
 
@@ -48,5 +49,15 @@ grep -q '^PANEL_VERSION_DEFAULT=""$' "$ROOT/scripts/install-release.sh" ||
   die "scripts/install-release.sh lost its PANEL_VERSION_DEFAULT=\"\" line"
 sed "s/^PANEL_VERSION_DEFAULT=\"\"\$/PANEL_VERSION_DEFAULT=\"$TAG\"/" "$ROOT/scripts/install-release.sh" >"$OUT/install.sh"
 
-(cd "$OUT" && sha256sum panel "$TARBALL" install.sh >SHA256SUMS)
-echo "packaged $TAG into $OUT: panel $TARBALL install.sh SHA256SUMS"
+EXTRAS=""
+for name in panel-linux-arm64 panel-linux-x64; do
+  if [ -f "$(dirname "$BIN")/$name" ]; then
+    cp "$(dirname "$BIN")/$name" "$OUT/$name"
+    chmod 755 "$OUT/$name"
+    EXTRAS="$EXTRAS $name"
+  fi
+done
+
+# shellcheck disable=SC2086 # EXTRAS is a fixed list of file names without spaces
+(cd "$OUT" && sha256sum panel $EXTRAS "$TARBALL" install.sh >SHA256SUMS)
+echo "packaged $TAG into $OUT: panel$EXTRAS $TARBALL install.sh SHA256SUMS"

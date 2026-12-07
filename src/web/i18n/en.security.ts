@@ -92,7 +92,7 @@ export const tSecurity = msg("security", {
     keyOnly: "Keys only",
     keyOnlyHelp: "Password sign-in is off, so SSH works only with one of these keys.",
     passwordOn: "Password sign-in on",
-    passwordOnHelp: "SSH also accepts the Termux password.",
+    passwordOnHelp: "SSH also accepts the account password (Termux or Linux user).",
     empty: "No SSH keys yet.",
     symlink: "~/.ssh/authorized_keys is a link to another file, so the panel only shows it and won't change it.",
     tooLarge: "~/.ssh/authorized_keys is too large for the panel to show. Use a terminal.",
@@ -109,7 +109,7 @@ export const tSecurity = msg("security", {
     removeBody: (name: string, fp: string) =>
       `${name} (${fp}) will no longer be able to sign in over SSH. If this is your own key, make sure you have another way in first.`,
     removeLastBody: (name: string, fp: string) =>
-      `${name} (${fp}) is the last key. After removing it, SSH accepts only the Termux password.`,
+      `${name} (${fp}) is the last key. After removing it, SSH accepts only the account password (Termux or Linux user).`,
     lastKeyBlocked: "This is the last key and SSH accepts keys only, so it can't be removed. Add another key first.",
     lastUsableBlocked:
       "This is the only key that can open a shell (the others are limited by command=, from=, no-pty or restrict), and SSH accepts keys only, so it can't be removed. Add another key first.",

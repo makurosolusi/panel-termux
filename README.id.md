@@ -11,6 +11,7 @@ Jadikan HP Android bekas server untuk aplikasi Bun: panel web untuk mengelola la
 - [Fitur unggulan](#fitur-unggulan)
 - [Masalah yang diselesaikan](#masalah-yang-diselesaikan)
 - [Instal di HP](#instal-di-hp)
+- [Instal di Linux (Debian/Ubuntu)](#instal-di-linux-debianubuntu)
 - [Kebutuhan dan konfigurasi](#kebutuhan-dan-konfigurasi)
 - [Bahasa](#bahasa)
 - [Perintah CLI](#perintah-cli)
@@ -179,6 +180,16 @@ rsync --partial dist/panel-android-arm64 poco: && ssh poco 'PANEL_DEV_INSTALL=1 
 ```
 
 Build lokal tidak punya tag rilis sehingga tidak bisa dicek dengan `SHA256SUMS`, jadi `init` menolaknya kecuali `PANEL_DEV_INSTALL=1` diset. `--yes` menyetujui rencana dan restart panel tanpa terminal; pertanyaan `.env` yang belum terisi tetap kosong dan panel ditahan dengan file `down` sampai kamu menjalankan `init` di terminal.
+
+## Instal di Linux (Debian/Ubuntu)
+
+Panel juga berjalan di server Linux biasa (Debian 12+ atau Ubuntu 22.04+, arm64 atau x64, systemd), sebagai pengguna biasa dengan `sudo`. Container, sistem non-Debian, dan sistem tanpa systemd tidak didukung. Pilih `arm64` atau `x64`:
+
+```sh
+cd && curl -fLo panel https://github.com/makurosolusi/panel-termux/releases/latest/download/panel-linux-<arch> && chmod +x panel && ./panel init
+```
+
+`panel init` memasang binary ke `~/panel/panel`, memasang runit, util-linux, PostgreSQL, dan cloudflared lewat apt, menyimpan folder runit di `~/panel/var`, dan memasang unit systemd `panel-termux.service`. Restart semuanya dengan `sudo systemctl restart panel-termux`. Selengkapnya: `panel docs linux` atau [docs/cli/id/linux.md](docs/cli/id/linux.md). Langkah OAuth client Google dan Cloudflare Access sama seperti di HP.
 
 ## Kebutuhan dan konfigurasi
 

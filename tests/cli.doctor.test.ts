@@ -158,7 +158,16 @@ describe("bootstrap checks", () => {
 
   test("postgres_major: PG_VERSION major differs from postgres --version (D11)", async () => {
     const h = host("ready", (r) => {
-      const f = probePaths({ home: r, prefix: join(r, "usr"), svdir: "", logdir: "", panelDir: "" }).pgVersion;
+      const f = probePaths({
+        home: r,
+        prefix: join(r, "usr"),
+        varDir: join(r, "usr/var"),
+        tmpDir: "",
+        binDir: "",
+        svdir: "",
+        logdir: "",
+        panelDir: "",
+      }).pgVersion;
       mkdirSync(join(f, ".."), { recursive: true });
       writeFileSync(f, "16\n");
     });

@@ -94,7 +94,7 @@ export const idSecurity: Messages<typeof tSecurity> = {
     keyOnly: "Hanya kunci",
     keyOnlyHelp: "Masuk dengan kata sandi mati, jadi SSH hanya bisa dengan salah satu kunci ini.",
     passwordOn: "Kata sandi aktif",
-    passwordOnHelp: "SSH juga menerima kata sandi Termux.",
+    passwordOnHelp: "SSH juga menerima kata sandi akun (Termux atau pengguna Linux).",
     empty: "Belum ada kunci SSH.",
     symlink: "~/.ssh/authorized_keys adalah tautan ke file lain, jadi panel hanya menampilkan dan tidak mengubahnya.",
     tooLarge: "~/.ssh/authorized_keys terlalu besar untuk ditampilkan panel. Pakai terminal.",
@@ -110,7 +110,7 @@ export const idSecurity: Messages<typeof tSecurity> = {
     removeBody: (name: string, fp: string) =>
       `${name} (${fp}) tidak bisa lagi masuk lewat SSH. Bila ini kuncimu sendiri, pastikan kamu punya jalan masuk lain dulu.`,
     removeLastBody: (name: string, fp: string) =>
-      `${name} (${fp}) adalah kunci terakhir. Setelah dihapus, SSH hanya menerima kata sandi Termux.`,
+      `${name} (${fp}) adalah kunci terakhir. Setelah dihapus, SSH hanya menerima kata sandi akun (Termux atau pengguna Linux).`,
     lastKeyBlocked: "Ini kunci terakhir dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",
     lastUsableBlocked:
       "Ini satu-satunya kunci yang bisa membuka shell (kunci lain dibatasi command=, from=, no-pty atau restrict), dan SSH hanya menerima kunci, jadi tidak bisa dihapus. Tambah kunci lain dulu.",

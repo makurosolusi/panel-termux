@@ -2,6 +2,7 @@
 // matched against the `panel` line of SHA256SUMS of the release tag embedded at build time, fetched over HTTPS.
 // Proves the download is intact, not where it came from (D12); `gh attestation verify` on a computer proves origin.
 import type { DoctorState } from "../shared/doctor.types";
+import { type CliHost, hostPlatform } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { releaseTag, sha256File } from "./init.mode";
@@ -9,8 +10,12 @@ import { INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
 /** Release downloads of this repo; `<tag>/SHA256SUMS` lives under it (PLAN/07 §8.2). */
 export const RELEASE_DOWNLOAD_URL = "https://github.com/makurosolusi/panel-termux/releases/download";
-/** Asset name of the raw binary in SHA256SUMS (§8.2). */
+/** Asset name of the raw Termux binary in SHA256SUMS (§8.2). */
 export const RELEASE_ASSET = "panel";
+
+/** Asset name of this host's binary in SHA256SUMS: `panel` on Termux, `panel-linux-x64|arm64` on Linux. */
+export const releaseAsset = (host: CliHost): string =>
+  hostPlatform(host) === "linux" ? `panel-linux-${host.arch === "x64" ? "x64" : "arm64"}` : RELEASE_ASSET;
 const FETCH_TIMEOUT_MS = 30_000;
 const HTTP_NOT_FOUND = 404;
 const VERIFY_CMD = "gh attestation verify panel --repo makurosolusi/panel-termux";
@@ -50,7 +55,7 @@ export function sumFor(sums: string, asset: string): string | null {
   return null;
 }
 
-/** Fetches SHA256SUMS of `tag` and compares the `panel` line with `file`'s hash. Never throws for network/HTTP. */
+/** Fetches SHA256SUMS of `tag` and compares the release asset line (releaseAsset) with `file`'s hash. Never throws for network/HTTP. */
 export async function checkRelease(ctx: InitContext, file: string, tag = releaseTag()): Promise<VerifyOutcome> {
   if (!tag) return { kind: "local" };
   const url = `${RELEASE_DOWNLOAD_URL}/${tag}/SHA256SUMS`;
@@ -63,8 +68,9 @@ export async function checkRelease(ctx: InitContext, file: string, tag = release
   } catch (e) {
     return { kind: "offline", tag, detail: (e as Error).message };
   }
-  const want = sumFor(sums, RELEASE_ASSET);
-  if (want === null) return { kind: "missing", tag, detail: url };
+  const asset = releaseAsset(ctx.host);
+  const want = sumFor(sums, asset);
+  if (want === null) return { kind: "missing", tag, detail: asset };
   const got = await sha256File(file);
   return got === want ? { kind: "ok", tag } : { kind: "mismatch", tag, detail: `${got} ≠ ${want}` };
 }
@@ -99,8 +105,8 @@ export function verifyLine(o: VerifyOutcome): CheckLine {
       return {
         kind: "error",
         text: tr(
-          `SHA256SUMS of release ${o.tag} has no "${RELEASE_ASSET}" line`,
-          `SHA256SUMS rilis ${o.tag} tidak memuat baris "${RELEASE_ASSET}"`,
+          `SHA256SUMS of release ${o.tag} has no "${o.detail}" line`,
+          `SHA256SUMS rilis ${o.tag} tidak memuat baris "${o.detail}"`,
         ),
         hint: redownloadHint(),
       };
