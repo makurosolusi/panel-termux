@@ -98,7 +98,7 @@ jobs:
           # doctor exits 1 on the tunnel rows (no Cloudflare account here); nothing else may be an error
           ~/panel/panel doctor --json >"$RUNNER_TEMP/doctor.json" || true
           jq -r '.checks[] | select(.state == "error") | "error: \(.key) \(.label)"' "$RUNNER_TEMP/doctor.json"
-          jq -e '[.checks[] | select(.state == "error") | .key] - ["cf_cert", "cf_config", "svc_cloudflared"] | length == 0' "$RUNNER_TEMP/doctor.json"
+          jq -e '[.checks[] | select(.state == "error") | .key] - ["cf_cert", "cf_config", "svc_cloudflared", "tunnel"] | length == 0' "$RUNNER_TEMP/doctor.json"
           jq -e '.checks[] | select(.key == "pkg_cloudflared") | .state == "ok"' "$RUNNER_TEMP/doctor.json"
 
       - name: Second init is idempotent
