@@ -104,7 +104,8 @@ jobs:
       - name: Second init is idempotent
         run: |
           rc=0
-          PANEL_DEV_INSTALL=1 ./panel init --yes || rc=$?
+          # the first init moved the download to ~/panel/panel and deleted ./panel
+          PANEL_DEV_INSTALL=1 ~/panel/panel init --yes || rc=$?
           [ "$rc" -eq 3 ]
 
       - name: Restart through systemd
