@@ -68,10 +68,19 @@ describe("detectRuntimeBuffer on linux", () => {
   });
 
   test("the Android linker is refused with a build hint for the host arch", () => {
-    const run = () => detectRuntimeBuffer(fakeElf(), "linux", "x64");
+    const run = () => detectRuntimeBuffer(fakeElf({ machine: EM_X86_64 }), "linux", "x64");
     expect(run).toThrow(BinaryError);
     expect(run).toThrow(/bun-linux-x64/);
     expect(() => detectRuntimeBuffer(fakeElf(), "linux", "arm64")).toThrow(/bun-linux-arm64/);
+  });
+
+  test("a binary of the other CPU is refused with the build target for this host", () => {
+    const x64OnArm = () => detectRuntimeBuffer(fakeElf({ machine: EM_X86_64, interp: X86_GLIBC }), "linux", "arm64");
+    expect(x64OnArm).toThrow(BinaryError);
+    expect(x64OnArm).toThrow(/does not match this aarch64 host.*bun-linux-arm64/);
+    expect(() => detectRuntimeBuffer(fakeElf({ interp: GLIBC_LINKER }), "linux", "x64")).toThrow(
+      /does not match this x86_64 host.*bun-linux-x64/,
+    );
   });
 
   test("termux still rejects x86_64", () => {

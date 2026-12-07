@@ -2,6 +2,7 @@
 // to read its part of the phone (detect), say what it would do (plan) and do it (apply). Whether it may run in this
 // mode / with this TTY (§4 mode table, K9, K21, C22, C23) is decided in init.command.ts, never in the step.
 import type { DoctorState } from "../shared/doctor.types";
+import type { Platform } from "../shared/platform";
 import type { CliHost } from "./cli.host";
 import { tr } from "./cli.locale";
 import type { CliOut } from "./cli.output";
@@ -123,7 +124,7 @@ export type InitStepId = (typeof INIT_STEP_IDS)[number];
 
 const STEP_TITLES: Record<InitStepId, [en: string, id: string]> = {
   binary: ["panel binary", "binary panel"],
-  packages: ["system packages", "paket sistem"],
+  packages: ["Termux packages", "paket Termux"],
   runit: ["runit", "runit"],
   ssh: ["SSH", "SSH"],
   postgres: ["PostgreSQL", "PostgreSQL"],
@@ -137,8 +138,11 @@ const STEP_TITLES: Record<InitStepId, [en: string, id: string]> = {
   start: ["starting the panel", "menyalakan panel"],
 };
 
+const LINUX_PACKAGES_TITLE: [en: string, id: string] = ["system packages", "paket sistem"];
+
 /** Step title in the active CLI locale: lowercase name used in "Already complete: …" and as the run header. */
-export const stepTitle = (id: InitStepId): string => tr(...STEP_TITLES[id]);
+export const stepTitle = (id: InitStepId, platform: Platform = "termux"): string =>
+  tr(...(id === "packages" && platform === "linux" ? LINUX_PACKAGES_TITLE : STEP_TITLES[id]));
 
 /**
  * One init step. `detect` and `plan` never write anything and start no child that changes the phone (`--dry-run`

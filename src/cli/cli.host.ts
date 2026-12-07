@@ -8,7 +8,7 @@ import { createTermuxSystem } from "../server/system/system.select";
 import type { SystemAdapters } from "../server/system/system.types";
 import type { LinkFn } from "../shared/file.link";
 import { BUILD_PLATFORM, type Platform } from "../shared/platform";
-import { listProcs, localHealth, pidAlive, procExeId } from "./cli.host.proc";
+import { listProcs, localHealth, pidAlive, procComm, procExeId } from "./cli.host.proc";
 import { childEnv, confirmOnTty, FakeScenarioError, fakeAnswers, runVisible } from "./cli.host.run";
 import { tr } from "./cli.locale";
 import { ttyAsk, ttySecret } from "./cli.prompt";
@@ -122,6 +122,8 @@ export interface CliHost {
     alive: (pid: number) => boolean;
     /** dev+ino of /proc/<pid>/exe's target; null when unreadable or gone (K21, C21). */
     exeId: (pid: number) => FileId | null;
+    /** /proc/<pid>/comm (process name), trimmed; null when unreadable or gone. */
+    comm: (pid: number) => string | null;
   };
 }
 
@@ -228,6 +230,7 @@ export function createTermuxHost(platform: Platform = "termux"): CliHost {
       list: listProcs,
       alive: pidAlive,
       exeId: procExeId,
+      comm: procComm,
     },
   };
 }

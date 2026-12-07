@@ -66,3 +66,13 @@ export function procExeId(pid: number): FileId | null {
     throw new Error(`stat ${PROC}/${pid}/exe failed: ${(e as Error).message}`, { cause: e });
   }
 }
+
+/** /proc/<pid>/comm trimmed (a runsvdir pid file that outlived a reboot names another process); null when gone. */
+export function procComm(pid: number): string | null {
+  try {
+    return readFileSync(join(PROC, String(pid), "comm"), "utf8").trim();
+  } catch (e) {
+    if (GONE.has((e as NodeJS.ErrnoException).code ?? "")) return null;
+    throw new Error(`read ${PROC}/${pid}/comm failed: ${(e as Error).message}`, { cause: e });
+  }
+}

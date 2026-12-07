@@ -4,7 +4,7 @@
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { dpkgState } from "./doctor.probe";
-import { installRootFile, runAsRoot } from "./init.linux.root";
+import { installRootFile, runAsRoot, sudoBlocker } from "./init.linux.root";
 import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
 /** Cloudflare's apt repo: signing key (binary gpg), keyring path and sources entry. */
@@ -14,7 +14,14 @@ export const CLOUDFLARE_LIST = "/etc/apt/sources.list.d/cloudflared.list";
 export const CLOUDFLARE_LIST_LINE = `deb [signed-by=${CLOUDFLARE_KEYRING}] https://pkg.cloudflare.com/cloudflared any main\n`;
 
 /** What the step found: distro packages missing, and whether cloudflared (with its repo) is wanted/ready. */
-export type LinuxPackagesState = { missing: string[]; cloudflared: boolean; keyring: boolean; list: boolean };
+export type LinuxPackagesState = {
+  /** Why root commands cannot run (no sudo, or it asks for a password); null = they can. */
+  blocker: string | null;
+  missing: string[];
+  cloudflared: boolean;
+  keyring: boolean;
+  list: boolean;
+};
 
 const fileExists = async (ctx: InitContext, file: string) => (await ctx.host.exec("test", ["-f", file])).code === 0;
 
@@ -49,11 +56,14 @@ async function addCloudflareRepo(ctx: InitContext, s: LinuxPackagesState): Promi
 export const linuxPackagesStep = defineStep<LinuxPackagesState>({
   id: "packages",
   async detect(ctx) {
+    const blocker = await sudoBlocker(ctx.host);
+    if (blocker) return { blocker, missing: [], cloudflared: false, keyring: false, list: false };
     const want = ["runit", "util-linux", ...(ctx.args.skip.has("postgres") ? [] : ["postgresql"])];
     const missing: string[] = [];
     for (const n of want) if ((await dpkgState(ctx.host, n)) !== "installed") missing.push(n);
     const cloudflared = !ctx.args.skip.has("tunnel") && (await dpkgState(ctx.host, "cloudflared")) !== "installed";
     return {
+      blocker: null,
       missing,
       cloudflared,
       keyring: cloudflared && (await fileExists(ctx, CLOUDFLARE_KEYRING)),
@@ -61,6 +71,21 @@ export const linuxPackagesStep = defineStep<LinuxPackagesState>({
     };
   },
   plan(_ctx, s): PlanLine[] {
+    if (s.blocker)
+      return [
+        {
+          kind: "error",
+          text: tr(
+            `Root access is needed for apt and systemd, but ${s.blocker}`,
+            `Akses root dibutuhkan untuk apt dan systemd, tetapi ${s.blocker}`,
+          ),
+          hint: tr(
+            "set up passwordless sudo, run `sudo -v` first in a terminal, or run init as root",
+            "siapkan sudo tanpa kata sandi, jalankan `sudo -v` dulu di terminal, atau jalankan init sebagai root",
+          ),
+          blocks: true,
+        },
+      ];
     const lines: PlanLine[] = [];
     if (s.missing.length > 0)
       lines.push({

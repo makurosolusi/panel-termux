@@ -18,3 +18,6 @@ spike/
 *.pfx
 credentials.json
 service-account*.json
+
+# Test artifact: a path built from an undefined prefix
+/undefined/

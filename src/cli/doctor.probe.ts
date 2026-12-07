@@ -9,7 +9,7 @@ import { type SuperviseState, SystemError } from "../server/system/system.types"
 import { ENV_VARS } from "../shared/env.schema";
 import type { Platform } from "../shared/platform";
 import { type BootLogState, bootLogState } from "./boot.log";
-import { type CliExecOptions, type CliHost, type ProcInfo, probePaths } from "./cli.host";
+import { type CliExecOptions, type CliHost, hostPlatform, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
 
 /** dpkg packages doctor asks about. */
@@ -172,9 +172,13 @@ function panelProcs(host: CliHost): ProcInfo[] {
   });
 }
 
-function daemonAlive(host: CliHost, pidFile: string): boolean {
+const RUNSVDIR_COMM = "runsvdir";
+
+/** runsvdir is alive: its pidfile names a live pid (on Linux also a process called runsvdir: pids are reused after a reboot). */
+export function daemonAlive(host: CliHost, pidFile: string): boolean {
   const pid = Number(readOrNull(pidFile)?.trim());
-  return Number.isInteger(pid) && pid > 0 && host.proc.alive(pid);
+  if (!Number.isInteger(pid) || pid <= 0 || !host.proc.alive(pid)) return false;
+  return hostPlatform(host) !== "linux" || host.proc.comm(pid) === RUNSVDIR_COMM;
 }
 
 /** A runit service whose runsv is gone; `orphan` = its process still runs without runsv. */

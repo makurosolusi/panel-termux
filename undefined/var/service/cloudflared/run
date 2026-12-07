@@ -1,2 +1,0 @@
-#!/data/data/com.termux/files/usr/bin/sh
-exec cloudflared tunnel --no-autoupdate run poco

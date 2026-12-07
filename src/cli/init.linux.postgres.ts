@@ -3,11 +3,9 @@
 import { userInfo } from "node:os";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
-import { asRoot } from "./init.linux.root";
+import { asPostgres, asRoot, assertSafeUser } from "./init.linux.root";
 import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
-/** OS user names that are safe as an unquoted PostgreSQL identifier and inside a SQL string literal. */
-const SAFE_USER = /^[a-z_][a-z0-9_-]{0,62}$/;
 const UNIT = "postgresql";
 
 /** What the step found: service enabled and active, role and database of the user present. */
@@ -15,7 +13,7 @@ export type LinuxPostgresState = { user: string; service: boolean; role: boolean
 
 /** `psql -tAc <sql>` as the postgres OS user; stdout trimmed ("" when psql fails, e.g. server down). */
 async function query(ctx: InitContext, sql: string): Promise<string> {
-  const r = await asRoot(ctx.host, "runuser", ["-u", "postgres", "--", "psql", "-X", "-tAc", sql]);
+  const r = await asPostgres(ctx.host, "psql", ["-X", "-tAc", sql]);
   return r.code === 0 ? r.stdout.trim() : "";
 }
 
@@ -31,18 +29,7 @@ export const linuxPostgresStep = defineStep<LinuxPostgresState>({
   id: "postgres",
   async detect(ctx) {
     const user = userInfo().username;
-    if (!SAFE_USER.test(user))
-      throw new CliExit(
-        INIT_EXIT.failed,
-        tr(
-          `The user name "${user}" cannot be a PostgreSQL role name here.`,
-          `Nama pengguna "${user}" tidak bisa jadi nama role PostgreSQL di sini.`,
-        ),
-        tr(
-          "run init as a user with a plain lowercase name",
-          "jalankan init sebagai pengguna dengan nama huruf kecil biasa",
-        ),
-      );
+    assertSafeUser(user);
     const active = (await ctx.host.exec("systemctl", ["is-active", UNIT])).code === 0;
     const enabled = (await ctx.host.exec("systemctl", ["is-enabled", UNIT])).code === 0;
     return {
@@ -76,8 +63,7 @@ export const linuxPostgresStep = defineStep<LinuxPostgresState>({
       const r = await asRoot(ctx.host, "systemctl", ["enable", "--now", UNIT]);
       if (r.code !== 0) throw fail(`systemctl enable --now ${UNIT}`, r.code);
     }
-    // `-u postgres`: peer auth maps the OS user postgres to the superuser role postgres
-    const asPg = (tool: string, args: string[]) => asRoot(ctx.host, "runuser", ["-u", "postgres", "--", tool, ...args]);
+    const asPg = (tool: string, args: string[]) => asPostgres(ctx.host, tool, args);
     if (!s.role) {
       const r = await asPg("createuser", ["--superuser", s.user]);
       if (r.code !== 0) throw fail(`createuser ${s.user}`, r.code);

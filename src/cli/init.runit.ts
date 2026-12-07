@@ -9,7 +9,7 @@ import { type CliHost, hostPlatform, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import { orphanFix, unsupervisedLabel } from "./doctor.checks.services";
-import { type UnsupervisedService, unsupervisedServices } from "./doctor.probe";
+import { daemonAlive as probeDaemonAlive, type UnsupervisedService, unsupervisedServices } from "./doctor.probe";
 import { defineStep, INIT_EXIT, type InitContext } from "./init.types";
 
 /** Waits of the service steps; tests pass small values. */
@@ -36,12 +36,7 @@ export async function waitFor(check: () => boolean | Promise<boolean>, ms: numbe
 }
 
 /** runsvdir is alive: its service-daemon pidfile names a live pid. */
-export function daemonAlive(host: CliHost): boolean {
-  const file = probePaths(host.paths).daemonPid;
-  if (!existsSync(file)) return false;
-  const pid = Number(readFileSync(file, "utf8").trim());
-  return Number.isInteger(pid) && pid > 0 && host.proc.alive(pid);
-}
+export const daemonAlive = (host: CliHost): boolean => probeDaemonAlive(host, probePaths(host.paths).daemonPid);
 
 /**
  * `sv <args>` (SVDIR/LOGDIR explicit through CliHost.exec), retried while runsv does not supervise the folder yet;

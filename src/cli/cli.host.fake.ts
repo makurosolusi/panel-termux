@@ -415,6 +415,7 @@ export function createFakeHost(scenario: FakeScenarioName, opts: FakeHostOptions
         ...(f.services ? [panelProc(FAKE_PANEL_PID, ["./panel"])] : []),
         panelProc(process.pid, ["./panel", "doctor"]),
       ],
+      comm: (pid) => (alive.has(pid) || (pid === FAKE_DAEMON_PID && existsSync(daemonPid)) ? "runsvdir" : null),
       alive: (pid) => alive.has(pid) || (pid === FAKE_DAEMON_PID && existsSync(daemonPid)),
       exeId: (pid) => {
         if (pid !== FAKE_PANEL_PID || !f.services || !existsSync(binary)) return null;

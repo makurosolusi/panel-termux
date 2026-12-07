@@ -1,6 +1,6 @@
 // What `panel init` prints around its steps (PLAN/07 §4.1): the mode line, the numbered plan with checked facts and
 // blocked actions, and the closing summary. Pure output: nothing here reads or changes the phone.
-import type { CliHost } from "./cli.host";
+import { type CliHost, hostPlatform } from "./cli.host";
 import { tr } from "./cli.locale";
 import type { CliOut } from "./cli.output";
 import { SELF_VERSION } from "./init.mode";
@@ -112,7 +112,7 @@ export function printPlan(ctx: InitContext, planned: Planned[]): void {
       else blocked.push(`${l.text} (${why})`);
     }
     if (!lines.some((l) => l.kind === "action" || l.kind === "warning" || l.kind === "error"))
-      complete.push(stepTitle(step.id));
+      complete.push(stepTitle(step.id, hostPlatform(ctx.host)));
   }
   if (n === 0) out.line(tr("  (nothing)", "  (tidak ada)"));
   for (const { lines } of planned)

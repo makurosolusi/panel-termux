@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExecResult } from "../server/exec/termux.exec";
 import type { CliExecOptions, CliHost, RunOptions } from "./cli.host";
+import { tr } from "./cli.locale";
+import { CliExit } from "./cli.output";
+import { INIT_EXIT } from "./init.types";
 
 const ROOT_UID = 0;
 
@@ -53,4 +56,50 @@ export async function installRootFile(
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** OS user names that are safe as an unquoted PostgreSQL identifier, inside a SQL string literal and in a systemd unit. */
+const SAFE_USER = /^[a-z_][a-z0-9_-]{0,62}$/;
+
+/** Stops (exit 1) before anything is written when the OS user name cannot be a role name or a unit's User=. */
+export function assertSafeUser(user: string): void {
+  if (SAFE_USER.test(user)) return;
+  throw new CliExit(
+    INIT_EXIT.failed,
+    tr(
+      `The user name "${user}" cannot be a PostgreSQL role name here.`,
+      `Nama pengguna "${user}" tidak bisa jadi nama role PostgreSQL di sini.`,
+    ),
+    tr(
+      "run init as a user with a plain lowercase name",
+      "jalankan init sebagai pengguna dengan nama huruf kecil biasa",
+    ),
+  );
+}
+
+/** Why root commands cannot run (null = they can): not root, and no `sudo` or one that would ask for a password. */
+export async function sudoBlocker(host: CliHost): Promise<string | null> {
+  if (host.proc.uid === ROOT_UID) return null;
+  try {
+    if ((await host.exec("sudo", ["-n", "true"])).code === 0) return null;
+  } catch {
+    // exec throws when the binary does not exist: reported below
+    return tr("sudo is not installed", "sudo tidak terpasang");
+  }
+  return tr("sudo needs a password here", "sudo meminta kata sandi di sini");
+}
+
+/** runuser lives in /usr/sbin (Ubuntu 24.04), /sbin (22.04) or /usr/bin (newer util-linux); never rely on PATH or one. */
+const RUNUSER_PATHS = ["/usr/sbin/runuser", "/sbin/runuser", "/usr/bin/runuser"];
+
+/**
+ * Runs `tool` as the OS user postgres (peer auth maps it to the superuser role postgres): as root through runuser at
+ * an absolute path, else `sudo -n -u postgres`. A root host without runuser gets code 127 (not found).
+ */
+export async function asPostgres(host: CliHost, tool: string, args: readonly string[] = []): Promise<ExecResult> {
+  if (host.proc.uid !== ROOT_UID) return host.exec("sudo", ["-n", "-u", "postgres", tool, ...args]);
+  for (const runuser of RUNUSER_PATHS)
+    if ((await host.exec("test", ["-x", runuser])).code === 0)
+      return host.exec(runuser, ["-u", "postgres", "--", tool, ...args]);
+  return { code: 127, stdout: "", stderr: "runuser not found" };
 }

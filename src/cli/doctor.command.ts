@@ -144,7 +144,8 @@ async function siteChecks(host: CliHost, dataDir: string, out: CliOut): Promise<
 export async function runDoctor(host: CliHost, out: CliOut): Promise<DoctorReport> {
   const probe = await collectDoctorProbe(host);
   const checks = bootstrapChecks(probe);
-  if (checks.some((c) => c.key === "termux_prefix" && c.state === "ok"))
+  // Termux: only inside Termux; Linux has no such row and its sites checks need nothing the other groups report
+  if (probe.platform === "linux" || checks.some((c) => c.key === "termux_prefix" && c.state === "ok"))
     checks.push(...(await siteChecks(host, probe.dataDir, out)));
   checks.sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
   const summary: Record<DoctorState, number> = { ok: 0, warning: 0, error: 0, info: 0 };

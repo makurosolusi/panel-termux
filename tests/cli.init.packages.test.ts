@@ -216,7 +216,7 @@ describe("packages step (K7, K8, D9, C20)", () => {
     const h = phone("poco");
     const r = await init(h, { yes: true });
     expect(r.code).toBe(0);
-    expect(r.text).toContain("Already complete: system packages.");
+    expect(r.text).toContain("Already complete: Termux packages.");
     expect(runs(h)).toEqual([]);
     expect(h.records.some((x) => x.argv[0] === "apt-get")).toBe(false);
   });

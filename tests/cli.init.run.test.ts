@@ -178,7 +178,7 @@ describe("dispatcher", () => {
       // runCli set the locale for this run; runInit (the harness) keeps it
       const r = await init(host("fresh"), { yes: true, lang: "id" }, stubs(new Set(["packages"])).steps);
       expect(r.code).toBe(0);
-      expect(r.stdout).toContain("\nPaket sistem\n");
+      expect(r.stdout).toContain("\nPaket Termux\n");
       expect(r.stdout).toContain("Sudah lengkap: binary panel, runit, PostgreSQL");
       expect(r.stdout).toContain("✅ panel init selesai.");
     } finally {

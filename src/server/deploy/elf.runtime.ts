@@ -36,8 +36,8 @@ export class BinaryError extends Error {
 
 /**
  * How to run the binary whose first bytes are `head` (the start of the file, e.g. upload chunk 0).
- * Termux: Android linker (or static) → "native", glibc linker → "grun". Linux: aarch64 or x86_64 with a glibc/musl
- * linker (or static) → "native", the Android linker is refused. Throws BinaryError otherwise.
+ * Termux: Android linker (or static) → "native", glibc linker → "grun". Linux: the host's own CPU (x64 or arm64, from
+ * `arch`) with a glibc/musl linker (or static) → "native", the Android linker is refused. Throws BinaryError otherwise.
  */
 export function detectRuntimeBuffer(
   head: Uint8Array,
@@ -58,11 +58,13 @@ export function detectRuntimeBuffer(
     throw new BinaryError("not_64le", "not a 64-bit little-endian ELF");
   }
   const machine = b.readUInt16LE(18);
-  if (machine !== EM_AARCH64 && !(linux && machine === EM_X86_64)) {
+  // Linux runs the binary on this very CPU, so only its own machine is fine; Termux is always aarch64
+  const want = linux ? (arch === "x64" ? EM_X86_64 : EM_AARCH64) : EM_AARCH64;
+  if (machine !== want) {
     throw new BinaryError(
       "not_aarch64",
       linux
-        ? `ELF machine ${machine} is not aarch64 or x86_64; build with --target=bun-linux-${arch === "arm64" ? "arm64" : "x64"}`
+        ? `ELF machine ${machine} does not match this ${arch === "x64" ? "x86_64" : "aarch64"} host; build with --target=bun-linux-${arch === "x64" ? "x64" : "arm64"}`
         : `ELF machine ${machine} is not aarch64; build with --target=bun-linux-arm64-android`,
     );
   }

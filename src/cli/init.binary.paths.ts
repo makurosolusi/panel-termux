@@ -6,8 +6,8 @@ import { SELF_VERSION } from "./init.mode";
 
 const VERSION_DIR = /^v[0-9]/;
 const SEMVER_DIR = /^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
-/** Names our download has (README: ~/panel-termux; install.sh shim: the raw `panel` asset). */
-const DOWNLOAD_NAMES = new Set(["panel-termux", "panel"]);
+/** Names our download has (README: ~/panel-termux; install.sh shim: the raw `panel` asset; Linux release assets panel-linux-<arch>). */
+const DOWNLOAD_NAMES = new Set(["panel-termux", "panel", "panel-linux-x64", "panel-linux-arm64"]);
 /** ~/panel-src, where old downloads were unpacked. */
 export const srcDir = (host: CliHost) => join(host.paths.home, "panel-src");
 

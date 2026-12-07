@@ -41,7 +41,8 @@ jobs:
           if [ -f scripts/bundle-report.ts ]; then bun run bundle:check; else echo "scripts/bundle-report.ts not present yet"; fi
 
   # Plain-Linux mode end to end on real Debian/Ubuntu runners (systemd, apt, PostgreSQL, runit): init, health, a second
-  # init (idempotent), restart. The tunnel step is skipped (no Cloudflare account in CI).
+  # init (idempotent), restart. No Cloudflare account in CI: the tunnel step postpones itself (init exit 3, the other steps
+  # still run) after the packages step installed cloudflared from the Cloudflare apt repo, which is what is proved here.
   linux-e2e:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -81,8 +82,12 @@ jobs:
           ENVEOF
           chmod 600 ~/panel/.env
 
+      # exit 3 = only the tunnel needs a person (no browser login, no Cloudflare hostname): anything else fails the job
       - name: panel init
-        run: PANEL_DEV_INSTALL=1 ./panel init --yes --skip tunnel
+        run: |
+          rc=0
+          PANEL_DEV_INSTALL=1 ./panel init --yes || rc=$?
+          [ "$rc" -eq 3 ]
 
       - name: Checks
         run: |
@@ -90,10 +95,17 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused --retry-delay 3 127.0.0.1:3200/api/health
           cloudflared --version
           psql -d postgres -c 'select 1'
-          ~/panel/panel doctor
+          # doctor exits 1 on the tunnel rows (no Cloudflare account here); nothing else may be an error
+          ~/panel/panel doctor --json >"$RUNNER_TEMP/doctor.json" || true
+          jq -r '.checks[] | select(.state == "error") | "error: \(.key) \(.label)"' "$RUNNER_TEMP/doctor.json"
+          jq -e '[.checks[] | select(.state == "error") | .key] - ["cf_cert", "cf_config", "svc_cloudflared"] | length == 0' "$RUNNER_TEMP/doctor.json"
+          jq -e '.checks[] | select(.key == "pkg_cloudflared") | .state == "ok"' "$RUNNER_TEMP/doctor.json"
 
       - name: Second init is idempotent
-        run: PANEL_DEV_INSTALL=1 ./panel init --yes --skip tunnel
+        run: |
+          rc=0
+          PANEL_DEV_INSTALL=1 ./panel init --yes || rc=$?
+          [ "$rc" -eq 3 ]
 
       - name: Restart through systemd
         run: |

@@ -330,7 +330,7 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
       const state = await step.detect(ctx); // fresh: an earlier step may have done part of it
       if (!hasAction(step.plan(ctx, state))) continue;
       out.line();
-      const title = stepTitle(step.id);
+      const title = stepTitle(step.id, hostPlatform(host));
       out.line(`${title.charAt(0).toUpperCase()}${title.slice(1)}`);
       try {
         await step.apply(ctx, state);

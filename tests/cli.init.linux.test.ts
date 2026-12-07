@@ -10,6 +10,7 @@ import {
   CLOUDFLARE_KEYRING,
   CLOUDFLARE_LIST,
   CLOUDFLARE_LIST_LINE,
+  type LinuxPackagesState,
   linuxPackagesStep,
 } from "@/cli/init.linux.packages";
 import { linuxPostgresStep } from "@/cli/init.linux.postgres";
@@ -50,7 +51,7 @@ function linuxBox(opts: { systemd?: boolean } = {}) {
         enabled.add(rest.at(-1) as string);
         if (rest.at(-1) === "panel-termux.service") writeDaemonPid(h);
       }
-      if (cmd === "runuser") {
+      if (cmd === "-u") {
         const sql = rest.at(-1) ?? "";
         const name = /'([^']+)'/.exec(sql)?.[1] ?? "";
         if (rest.includes("psql")) {
@@ -155,7 +156,13 @@ describe("linux packages step", () => {
     h.proc.uid = 0;
     const ctx = { ...ctxOf(h), args: parseInitArgs({ yes: true, skip: ["postgres", "tunnel"] }) };
     const { s } = await plan(linuxPackagesStep, ctx);
-    expect(s).toEqual({ missing: ["runit", "util-linux"], cloudflared: false, keyring: false, list: false });
+    expect(s).toEqual({
+      blocker: null,
+      missing: ["runit", "util-linux"],
+      cloudflared: false,
+      keyring: false,
+      list: false,
+    });
     await linuxPackagesStep.apply(ctx, s);
     expect(argvs(h)).toContain(
       "env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends runit util-linux",
@@ -164,8 +171,63 @@ describe("linux packages step", () => {
   });
 });
 
+describe("sudo check (finding: clear error before any apt)", () => {
+  const blockedPlan = async (box: ReturnType<typeof linuxBox>) => plan(linuxPackagesStep, ctxOf(box.h));
+
+  test("sudo asks for a password: blocking error with a hint, nothing installed", async () => {
+    const box = linuxBox();
+    const answer = box.h.exec;
+    box.h.exec = async (tool, args = [], o) =>
+      tool === "sudo" && args.join(" ") === "-n true" ? { code: 1, stdout: "", stderr: "" } : answer(tool, args, o);
+    const { lines } = await blockedPlan(box);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.kind).toBe("error");
+    expect(lines[0]?.blocks).toBe(true);
+    expect(lines[0]?.text).toContain("sudo needs a password");
+    expect(lines[0]?.hint).toContain("sudo -v");
+    expect(argvs(box.h).some((c) => c.includes("apt-get"))).toBe(false);
+  });
+
+  test("no sudo binary: same blocking error", async () => {
+    const box = linuxBox();
+    box.h.exec = async (tool) => {
+      throw new Error(`exec ${tool} failed: not found`);
+    };
+    const { lines } = await blockedPlan(box);
+    expect(lines[0]?.blocks).toBe(true);
+    expect(lines[0]?.text).toContain("sudo is not installed");
+  });
+
+  test("root needs no sudo", async () => {
+    const box = linuxBox();
+    box.h.proc.uid = 0;
+    expect(((await blockedPlan(box)).s as LinuxPackagesState).blocker).toBeNull();
+  });
+});
+
 describe("linux runit step", () => {
   const step = createLinuxRunitStep(FAST);
+
+  test("root: the plan warns that the panel and sites run as root", async () => {
+    const { h } = linuxBox();
+    h.proc.uid = 0;
+    const { lines } = await plan(step, ctxOf(h));
+    expect(lines.find((l) => l.kind === "warning")?.text).toContain("run as root");
+  });
+
+  test("not root: no root warning", async () => {
+    const { h } = linuxBox();
+    expect((await plan(step, ctxOf(h))).lines.some((l) => l.kind === "warning")).toBe(false);
+  });
+
+  test("renderUnit refuses a bad user name or a home with space, %, quote or newline before anything is written", () => {
+    const h = createFakeHost("fresh", { platform: "linux" });
+    expect(() => renderUnit(h, "Alice Smith")).toThrow("cannot be a PostgreSQL role name");
+    for (const bad of ["/home/a b", "/home/100%", '/home/"x"', "/home/it's", "/home/a\nb", "/home/$x"]) {
+      const odd = { ...h, paths: { ...h.paths, home: bad } } as FakeHost;
+      expect(() => renderUnit(odd, "alice")).toThrow("systemd unit cannot hold");
+    }
+  });
 
   test("unit text: user, env, escaped ExecStart, restart policy", () => {
     const h = createFakeHost("fresh", { platform: "linux" });
@@ -230,13 +292,37 @@ describe("linux postgres step", () => {
     await linuxPostgresStep.apply(ctx, first.s);
     const cmds = argvs(h);
     expect(cmds).toContain("sudo -n systemctl enable --now postgresql");
-    expect(cmds).toContain(`sudo -n runuser -u postgres -- createuser --superuser ${USER}`);
-    expect(cmds).toContain(`sudo -n runuser -u postgres -- createdb -O ${USER} ${USER}`);
+    expect(cmds).toContain(`sudo -n -u postgres createuser --superuser ${USER}`);
+    expect(cmds).toContain(`sudo -n -u postgres createdb -O ${USER} ${USER}`);
     expect(roles.has(USER)).toBe(true);
     expect(dbs.has(USER)).toBe(true);
 
     h.records.length = 0;
     expect((await plan(linuxPostgresStep, ctx)).lines).toEqual([]);
     expect(argvs(h).some((c) => c.includes("createuser") || c.includes("createdb"))).toBe(false);
+  });
+
+  test("as root runuser is probed by absolute path (/usr/sbin on 24.04, /sbin on 22.04), never PATH", async () => {
+    const { h } = linuxBox();
+    h.proc.uid = 0;
+    const seen: string[] = [];
+    const answer = h.exec;
+    h.exec = async (tool, args = [], o) => {
+      seen.push([tool, ...args].join(" "));
+      return (tool === "test" && args[1] === "/sbin/runuser") || tool === "/sbin/runuser"
+        ? { code: 0, stdout: "", stderr: "" }
+        : answer(tool, args, o);
+    };
+    await linuxPostgresStep.apply(ctxOf(h), { user: "alice", service: true, role: false, db: true });
+    expect(seen).toContain("/sbin/runuser -u postgres -- createuser --superuser alice");
+    expect(seen.some((c) => c.startsWith("runuser ") || c.startsWith("sudo"))).toBe(false);
+  });
+
+  test("root without any runuser fails with context, not a silent skip", async () => {
+    const { h } = linuxBox();
+    h.proc.uid = 0;
+    await expect(
+      linuxPostgresStep.apply(ctxOf(h), { user: "alice", service: true, role: false, db: true }),
+    ).rejects.toThrow("createuser alice failed (code 127)");
   });
 });

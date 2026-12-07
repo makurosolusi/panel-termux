@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { CliHost } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
-import { asRoot, installRootFile } from "./init.linux.root";
+import { asRoot, assertSafeUser, installRootFile } from "./init.linux.root";
 import { daemonAlive, INIT_TIMING, type InitTiming, waitFor } from "./init.runit";
 import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
@@ -17,13 +17,34 @@ export const UNIT_PATH = `/etc/systemd/system/${UNIT_NAME}`;
 const SYSTEMD_RUN_DIR = "/run/systemd/system";
 const SH = "/usr/bin/sh";
 
+/** Characters that systemd would expand, split or quote inside Environment= and ExecStart= (specifiers, `$`, quotes). */
+const UNSAFE_UNIT_PATH = /[\s%$"'\\]/;
+
+/** Refuses a path the unit cannot carry verbatim (exit 1, before any file is written). */
+function assertUnitSafePath(path: string): void {
+  if (!UNSAFE_UNIT_PATH.test(path)) return;
+  throw new CliExit(
+    INIT_EXIT.failed,
+    tr(
+      `The path ${JSON.stringify(path)} has a space, quote, backslash, $ or % that the systemd unit cannot hold.`,
+      `Path ${JSON.stringify(path)} punya spasi, kutip, backslash, $ atau % yang tidak bisa dimuat unit systemd.`,
+    ),
+    tr(
+      "run init as a user whose home folder has a plain path",
+      "jalankan init sebagai pengguna dengan folder home berpath biasa",
+    ),
+  );
+}
+
 /**
  * Unit text for `user`. systemd expands `$VAR` and turns `$$` into `$` in ExecStart, so the shell's `$$`, `$0`, `$1` are
  * written `$$$$`, `$$0`, `$$1`. The shell records its pid (it becomes runsvdir's through exec) for daemonAlive.
  * runsvdir is found through systemd's default PATH (Debian keeps it in /usr/bin or /usr/sbin by release).
  */
 export function renderUnit(host: CliHost, user: string): string {
+  assertSafeUser(user);
   const { home, varDir, svdir, logdir } = host.paths;
+  for (const path of [home, varDir, svdir, logdir]) assertUnitSafePath(path);
   const pidFile = join(varDir, "run", "service-daemon.pid");
   return `[Unit]
 Description=panel-termux runit supervisor (panel, sites, cloudflared)
@@ -80,7 +101,7 @@ export const createLinuxRunitStep = (timing: InitTiming = INIT_TIMING) =>
         alive: daemonAlive(ctx.host),
       };
     },
-    plan(_ctx, s): PlanLine[] {
+    plan(ctx, s): PlanLine[] {
       if (s.blocker)
         return [
           {
@@ -93,8 +114,25 @@ export const createLinuxRunitStep = (timing: InitTiming = INIT_TIMING) =>
             blocks: true,
           },
         ];
-      if (s.unitSame && s.enabled && s.alive) return [];
+      const root: PlanLine[] =
+        ctx.host.proc.uid === 0
+          ? [
+              {
+                kind: "warning",
+                text: tr(
+                  "Running as root: the panel and every site will run as root",
+                  "Berjalan sebagai root: panel dan semua situs akan berjalan sebagai root",
+                ),
+                hint: tr(
+                  "a normal user is recommended; run init as that user",
+                  "disarankan pengguna biasa; jalankan init sebagai pengguna itu",
+                ),
+              },
+            ]
+          : [];
+      if (s.unitSame && s.enabled && s.alive) return root;
       return [
+        ...root,
         {
           kind: "action",
           text: tr(

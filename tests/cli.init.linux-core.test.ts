@@ -54,7 +54,8 @@ describe("platform of a host", () => {
   });
 
   test("step title is neutral", () => {
-    expect(stepTitle("packages")).toBe("system packages");
+    expect(stepTitle("packages", "linux")).toBe("system packages");
+    expect(stepTitle("packages")).toBe("Termux packages");
   });
 });
 

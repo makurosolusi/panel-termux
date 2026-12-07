@@ -11,7 +11,7 @@ const { tmp, doctor, get } = doctorHarness();
 const ok = (stdout = ""): ExecResult => ({ code: 0, stdout, stderr: "" });
 const fail = (stdout = ""): ExecResult => ({ code: stdout ? 3 : 1, stdout, stderr: "" });
 const DPKG_RUNIT = "Package: runit\nStatus: install ok installed\n";
-type Answers = { unit?: "enabled" | "disabled" | "missing"; active?: boolean; runit?: boolean };
+type Answers = { unit?: "enabled" | "disabled" | "missing"; active?: boolean; runit?: boolean; cloudflared?: boolean };
 
 let n = 0;
 /** Linux-layout fake host with systemd/dpkg answers; `unit` defaults to enabled and active. */
@@ -23,6 +23,7 @@ function linuxHost(a: Answers = {}): FakeHost {
     root,
     platform: "linux",
     execAnswers: (tool, args) => {
+      if (tool === "dpkg" && args[1] === "cloudflared" && a.cloudflared === false) return fail();
       if (tool === "dpkg" && args[1] === "runit") return a.runit === false ? fail() : ok(DPKG_RUNIT);
       if (tool !== "systemctl") return undefined;
       if (args[0] === "is-enabled")
@@ -88,5 +89,15 @@ describe("linux doctor", () => {
     const c = get(await doctor(linuxHost({ runit: false })), "pkg_runit");
     expect(c?.state).toBe("error");
     expect(c?.hint).toBe("run: sudo apt-get install -y runit");
+  });
+
+  test("the sites group runs on linux (it is not gated on a Termux prefix)", async () => {
+    const r = await doctor(linuxHost());
+    expect(r.checks.some((c) => c.group === "situs")).toBe(true);
+  });
+
+  test("a missing cloudflared is an error, exactly as on Termux", async () => {
+    const r = await doctor(linuxHost({ cloudflared: false }));
+    expect(get(r, "pkg_cloudflared")?.state).toBe("error");
   });
 });
