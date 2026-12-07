@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0] - 2026-12-07
+
+### Added
+
+- Plain Linux mode for Debian 12+ and Ubuntu 22.04+ (arm64 and x64, systemd). Download `panel-linux-arm64` or `panel-linux-x64` from the release and run `./panel init` as a normal user with sudo. Init installs runit, util-linux, PostgreSQL and cloudflared (from the Cloudflare apt repository) with apt, and starts the systemd unit `panel-termux.service`. The unit supervises the panel, your sites and the tunnel with runit, and keeps the runit folders under `~/panel/var`. Containers and hosts without systemd are not supported. Guide: `panel docs linux`.
+- Releases include both Linux binaries in `SHA256SUMS`.
+- `panel doctor` checks the Linux packages and the systemd unit, and warns when run as root.
+- `panel init` on Linux stops with a clear message when sudo is missing or needs a password. Running it as root works, with a warning.
+
+### Changed
+
+- Site deploys on Linux accept native glibc, musl and static binaries for the host architecture. Android builds and binaries for the wrong architecture are rejected, with the right `--target` hint.
+- Android-only parts (battery, phantom process setting) are hidden on Linux.
+
 ## [0.9.2] - 2026-12-07
 
 ### Added
