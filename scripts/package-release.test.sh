@@ -54,6 +54,19 @@ grep -q "^PANEL_VERSION_DEFAULT=\"$TAG\"\$" "$OUT/install.sh" || fail "version n
   fail "SHA256SUMS entries"
 (cd "$OUT" && sha256sum -c SHA256SUMS >/dev/null) || fail "SHA256SUMS does not verify"
 
+# 4b. Plain-Linux binaries next to the input binary are shipped and checksummed too; none present = nothing extra.
+mkdir "$T/lx"
+cp "$T/panel-android-arm64" "$T/lx/panel-android-arm64"
+printf 'linux-arm' >"$T/lx/panel-linux-arm64"
+printf 'linux-x64' >"$T/lx/panel-linux-x64"
+sh "$HERE/package-release.sh" "$T/lx/panel-android-arm64" "$T/out-lx" "$TAG" >"$T/log2" 2>&1 || { cat "$T/log2"; fail "package-release.sh with linux binaries failed"; }
+[ "$(cat "$T/out-lx/panel-linux-arm64")" = linux-arm ] || fail "panel-linux-arm64 content"
+[ "$(cat "$T/out-lx/panel-linux-x64")" = linux-x64 ] || fail "panel-linux-x64 content"
+[ -x "$T/out-lx/panel-linux-x64" ] || fail "panel-linux-x64 not executable"
+[ "$(awk '{ print $2 }' "$T/out-lx/SHA256SUMS" | sort | tr '\n' ' ')" = "install.sh panel panel-linux-arm64 panel-linux-x64 panel-termux-android-arm64.tar.gz " ] ||
+  fail "SHA256SUMS entries with linux binaries"
+(cd "$T/out-lx" && sha256sum -c SHA256SUMS >/dev/null) || fail "SHA256SUMS with linux binaries does not verify"
+
 # 5. Bad input is rejected.
 if sh "$HERE/package-release.sh" "$T/panel-android-arm64" "$T/o2" >/dev/null 2>&1; then fail "missing tag accepted"; fi
 if sh "$HERE/package-release.sh" "$T/panel-android-arm64" "$T/o2" 0.3.0 >/dev/null 2>&1; then fail "tag without v accepted"; fi

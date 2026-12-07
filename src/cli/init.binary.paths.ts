@@ -13,13 +13,13 @@ export const srcDir = (host: CliHost) => join(host.paths.home, "panel-src");
 
 /**
  * The download to delete (K24, E10): this file, when it is named like our download, outside ~/panel/ (panel.prev/
- * panel.new never) and outside $PREFIX/bin (an installed tool, not a download). So `bun …/main.ts init` never removes
+ * panel.new never) and outside the bin folder (paths.binDir) (an installed tool, not a download). So `bun …/main.ts init` never removes
  * bun. The fake host only ever deletes inside its sandbox, so `PANEL_CLI_FAKE=… dist/panel` never removes a build.
  */
 export function downloadPath(host: CliHost): string | null {
   if (!existsSync(host.selfPath) || !DOWNLOAD_NAMES.has(basename(host.selfPath))) return null;
   const self = realpathSync(host.selfPath);
-  const bin = join(host.paths.prefix, "bin");
+  const bin = host.paths.binDir;
   const realBin = existsSync(bin) ? realpathSync(bin) : bin;
   if (dirname(host.selfPath) === bin || dirname(self) === realBin) return null;
   const panelDir = existsSync(host.paths.panelDir) ? realpathSync(host.paths.panelDir) : host.paths.panelDir;

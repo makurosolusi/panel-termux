@@ -11,6 +11,7 @@ Turn a spare Android phone into a server for Bun apps: a web panel to manage run
 - [Highlights](#highlights)
 - [Problems it solves](#problems-it-solves)
 - [Install on your phone](#install-on-your-phone)
+- [Install on Linux (Debian/Ubuntu)](#install-on-linux-debianubuntu)
 - [Requirements and configuration](#requirements-and-configuration)
 - [Language](#language)
 - [CLI commands](#cli-commands)
@@ -181,6 +182,16 @@ rsync --partial dist/panel-android-arm64 poco: && ssh poco 'PANEL_DEV_INSTALL=1 
 ```
 
 A local build has no release tag, so it cannot be checked against `SHA256SUMS`, and `init` refuses it unless `PANEL_DEV_INSTALL=1` is set. `--yes` approves the plan and the panel restart without a terminal; `.env` questions that are still unanswered stay empty and the panel is held with a `down` file until you run `init` in a terminal.
+
+## Install on Linux (Debian/Ubuntu)
+
+The panel also runs on a plain Linux server (Debian 12+ or Ubuntu 22.04+, arm64 or x64, systemd), as a normal user with `sudo`. Containers, non-Debian systems and systems without systemd are not supported. Pick `arm64` or `x64`:
+
+```sh
+cd && curl -fLo panel https://github.com/makurosolusi/panel-termux/releases/latest/download/panel-linux-<arch> && chmod +x panel && ./panel init
+```
+
+`panel init` installs the binary to `~/panel/panel`, installs runit, util-linux, PostgreSQL and cloudflared with apt, keeps the runit folders in `~/panel/var`, and installs the `panel-termux.service` systemd unit. Restart everything with `sudo systemctl restart panel-termux`. More: `panel docs linux` or [docs/cli/linux.md](docs/cli/linux.md). The Google OAuth client and Cloudflare Access steps are the same as for the phone.
 
 ## Requirements and configuration
 

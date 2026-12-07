@@ -3,6 +3,7 @@
 import type { DoctorBootstrapKey, DoctorCheck, DoctorState } from "../shared/doctor.types";
 import { tr } from "./cli.locale";
 import { group, make } from "./doctor.checks.base";
+import { linuxChecks } from "./doctor.checks.linux";
 import { panelChecks, tunnelChecks } from "./doctor.checks.panel";
 import { childRestrictionsFix, serviceChecks } from "./doctor.checks.services";
 import { type DoctorProbe, HELD_PACKAGES, type PackageState } from "./doctor.probe";
@@ -226,6 +227,7 @@ function bootLogChecks(p: DoctorProbe): DoctorCheck[] {
 
 /** Bootstrap checks for `p` in print order; the caller adds the `situs` group. */
 export function bootstrapChecks(p: DoctorProbe): DoctorCheck[] {
+  if (p.platform === "linux") return linuxChecks(p);
   return [
     ...termuxChecks(p),
     ...packageChecks(p),

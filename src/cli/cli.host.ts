@@ -3,20 +3,13 @@
 import { existsSync, linkSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import {
-  type ExecOptions,
-  type ExecResult,
-  resolveArgv,
-  runitVarDir,
-  runTermux,
-  termuxPrefix,
-} from "../server/exec/termux.exec";
+import { type ExecOptions, type ExecResult, runitVarDir, runTermux, termuxPrefix } from "../server/exec/termux.exec";
 import { createTermuxSystem } from "../server/system/system.select";
 import type { SystemAdapters } from "../server/system/system.types";
-import { ENV_VARS } from "../shared/env.schema";
 import type { LinkFn } from "../shared/file.link";
 import { BUILD_PLATFORM, type Platform } from "../shared/platform";
 import { listProcs, localHealth, pidAlive, procExeId } from "./cli.host.proc";
+import { childEnv, confirmOnTty, FakeScenarioError, fakeAnswers, runVisible } from "./cli.host.run";
 import { tr } from "./cli.locale";
 import { ttyAsk, ttySecret } from "./cli.prompt";
 
@@ -132,10 +125,10 @@ export interface CliHost {
   };
 }
 
+export { childEnv, confirmAnswer, confirmOnTty, FakeScenarioError, RUN_TIMEOUT_EXIT, runVisible } from "./cli.host.run";
+
 /** Thrown when the CLI runs outside Termux without PANEL_CLI_FAKE (exit 1). */
 export class NotTermuxError extends Error {}
-/** Thrown for an unknown PANEL_CLI_FAKE value or a malformed PANEL_CLI_FAKE_ANSWERS (exit 2). */
-export class FakeScenarioError extends Error {}
 
 /** Files the probes and the fake agree on (one place, so the fake answers exactly what doctor reads). */
 export function probePaths(p: CliPaths) {
@@ -144,6 +137,8 @@ export function probePaths(p: CliPaths) {
     apt: join(p.prefix, "bin", "apt"),
     pacman: join(p.prefix, "bin", "pacman"),
     sv: join(p.prefix, "bin", "sv"),
+    // Termux's own cluster. On Linux postgres is the system cluster (/var/lib/postgresql/<major>/main): nothing reads
+    // this path there (doctor drops postgres_initdb and pgDataMajor stays null), it just never points into ~/panel/var
     pgVersion: join(p.prefix, "var", "lib", "postgresql", "PG_VERSION"),
     // termux-services keeps runsvdir's pid here (service-daemon); confirm on POCO in QA §9.3
     daemonPid: join(p.varDir, "run", "service-daemon.pid"),
@@ -154,6 +149,15 @@ export function probePaths(p: CliPaths) {
     cloudflaredDir: join(p.home, ".cloudflared"),
     bootDir: join(p.home, ".termux", "boot"),
   };
+}
+
+/**
+ * Platform of a host: its mode, or for the fake the layout its paths have (the fake keeps mode "fake", so the
+ * `platform` option shows only in `binDir`: ~/.local/bin on Linux).
+ */
+export function hostPlatform(host: CliHost): Platform {
+  if (host.mode !== "fake") return host.mode;
+  return host.paths.binDir === join(host.paths.home, ".local", "bin") ? "linux" : "termux";
 }
 
 /** Base paths from the environment: HOME, PREFIX, SVDIR/LOGDIR as termux-services sets them. */
@@ -175,85 +179,6 @@ export function pathsFrom(
     logdir: env.LOGDIR || join(varDir, "log"),
     panelDir: join(home, "panel"),
   };
-}
-
-/** y/ya/yes = yes, n/no/tidak = no, empty line = `defaultYes`; anything else (or EOF) = no. */
-export function confirmAnswer(answer: string | null, defaultYes = false): boolean {
-  const a = answer?.trim() ?? null;
-  if (a === "") return defaultYes;
-  return /^(y|ya|yes)$/i.test(a ?? "");
-}
-
-/** Asks on the terminal with `[Y/n]` or `[y/N]` (the capital letter = what Enter means). */
-export async function confirmOnTty(question: string, defaultYes = false): Promise<boolean> {
-  return confirmAnswer(await ttyAsk(`${question} ${defaultYes ? "[Y/n]" : "[y/N]"}`), defaultYes);
-}
-
-/**
- * Env of every CLI child: `base` (default the already scrubbed process.env) without ENV_VARS keys (K11b, also when
- * a caller passes its own env), SVDIR/LOGDIR from `paths`, and LC_ALL=C when asked.
- */
-export function childEnv(
-  paths: CliPaths,
-  base: Record<string, string | undefined> = process.env,
-  lcAllC = false,
-): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...base, SVDIR: paths.svdir, LOGDIR: paths.logdir };
-  for (const v of ENV_VARS) delete env[v.name];
-  if (lcAllC) env.LC_ALL = "C";
-  return env;
-}
-
-/** Echoes every line of `stream` to our stderr (the user sees it) and hands it to `onLine`; the last one too. */
-async function eachLine(stream: ReadableStream, onLine: (line: string) => void): Promise<void> {
-  let rest = "";
-  const emit = (line: string) => {
-    process.stderr.write(`${line}\n`);
-    onLine(line);
-  };
-  for await (const chunk of stream.pipeThrough(new TextDecoderStream())) {
-    const lines = (rest + chunk).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) emit(line);
-  }
-  if (rest) emit(rest);
-}
-
-/** Exit code `runVisible` returns for a child killed by `timeoutMs` (same as coreutils `timeout`). */
-export const RUN_TIMEOUT_EXIT = 124;
-
-/**
- * Runs a Termux tool with stdio per RunOptions; spawn failure throws with the command name (Rule 11). With `onLine`
- * both stdout and stderr are piped: cloudflared prints its login URL on stderr.
- */
-export async function runVisible(tool: string, args: readonly string[] = [], opts: RunOptions = {}): Promise<number> {
-  const argv = resolveArgv(tool, args);
-  const stdio = opts.stdio ?? "inherit";
-  const out = opts.onLine ? "pipe" : stdio;
-  let proc: Bun.Subprocess;
-  try {
-    proc = Bun.spawn(argv, { env: opts.env ?? process.env, cwd: opts.cwd, stdin: stdio, stdout: out, stderr: out });
-  } catch (e) {
-    throw new Error(`run ${tool} failed to spawn: ${(e as Error).message}`, { cause: e });
-  }
-  let timedOut = false;
-  const timer = opts.timeoutMs
-    ? setTimeout(() => {
-        timedOut = true;
-        proc.kill();
-      }, opts.timeoutMs)
-    : undefined;
-  const { onLine } = opts;
-  try {
-    if (onLine)
-      await Promise.all(
-        [proc.stdout, proc.stderr].map((s) => (s instanceof ReadableStream ? eachLine(s, onLine) : undefined)),
-      );
-    const code = await proc.exited;
-    return timedOut ? RUN_TIMEOUT_EXIT : code;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** Real host: Termux, or plain Linux when `platform` is "linux" (same exec plumbing, other paths). */
@@ -305,29 +230,6 @@ export function createTermuxHost(platform: Platform = "termux"): CliHost {
       exeId: procExeId,
     },
   };
-}
-
-/** PANEL_CLI_FAKE_ANSWERS: a JSON array of strings/booleans/null (FakeAnswer); unset = none, anything else exit 2. */
-function fakeAnswers(json: string | undefined): (string | boolean | null)[] | undefined {
-  if (!json) return undefined;
-  let v: unknown;
-  try {
-    v = JSON.parse(json);
-  } catch (e) {
-    const why = (e as Error).message;
-    throw new FakeScenarioError(
-      tr(`PANEL_CLI_FAKE_ANSWERS is not JSON: ${why}`, `PANEL_CLI_FAKE_ANSWERS bukan JSON: ${why}`),
-    );
-  }
-  const answer = (a: unknown) => a === null || typeof a === "string" || typeof a === "boolean";
-  if (!Array.isArray(v) || !v.every(answer))
-    throw new FakeScenarioError(
-      tr(
-        "PANEL_CLI_FAKE_ANSWERS must be a JSON array of text, true/false or null",
-        "PANEL_CLI_FAKE_ANSWERS harus array JSON berisi teks, true/false atau null",
-      ),
-    );
-  return v;
 }
 
 /**

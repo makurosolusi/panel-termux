@@ -17,6 +17,11 @@ export type DoctorAction = "init" | "ui" | "manual" | "docs" | null;
 /** Bootstrap check keys (PLAN/07 §3.1); `situs` uses IntegrationCheckKey unchanged. */
 export type DoctorBootstrapKey =
   | "arch_arm64"
+  | "arch_supported"
+  | "pkg_runit"
+  | "systemd_unit"
+  | "systemd_active"
+  | "running_as_root"
   | "termux_prefix"
   | "termux_source"
   | "disk_free"

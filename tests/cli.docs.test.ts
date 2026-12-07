@@ -25,11 +25,11 @@ async function run(positionals: string[]) {
   }
 }
 
-const TOPICS = ["google", "cloudflare", "android", "packages", "pm2"];
+const TOPICS = ["google", "cloudflare", "android", "linux", "packages", "pm2"];
 const texts = () => Object.values(DOC_TOPICS).flatMap((d) => LOCALES.map((l) => d.text[l]));
 
 describe("panel docs", () => {
-  test("exactly the 5 topics, none empty, English and Indonesian different", () => {
+  test("exactly the 6 topics, none empty, English and Indonesian different", () => {
     expect(Object.keys(DOC_TOPICS)).toEqual(TOPICS);
     for (const t of TOPICS) {
       for (const l of LOCALES) expect(DOC_TOPICS[t]?.text[l].trim().length).toBeGreaterThan(500);

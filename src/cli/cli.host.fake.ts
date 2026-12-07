@@ -211,7 +211,7 @@ function materialize(scenario: FakeScenarioName, root: string, selfPath: string,
   const p = probePaths(paths);
   seedDpkg(paths, f.packages, f.held);
   if (f.self) installSelf(selfPath, p.binary);
-  const link = join(paths.prefix, "bin", "panel");
+  const link = join(paths.binDir, "panel");
   if (f.link && !existsSync(link)) symlinkSync(p.binary, link);
   if (f.panel) {
     mkdirSync(p.dataDir, { recursive: true });

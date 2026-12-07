@@ -3,7 +3,7 @@
 // Steps (init.types.ts contract) recompute their state from the phone, so a rerun resumes without a state file (m6).
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { type CliHost, probePaths } from "./cli.host";
+import { type CliHost, hostPlatform, probePaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import type { CliIo, Command, ParsedArgs } from "./cli.main";
 import { CliExit } from "./cli.output";
@@ -12,6 +12,7 @@ import { bootStep } from "./init.boot";
 import { docsStep } from "./init.docs";
 import { envStep } from "./init.env";
 import { chooseInitLanguage } from "./init.language";
+import { LINUX_INIT_STEPS } from "./init.linux";
 import { acquireLock, setUnfinished } from "./init.lock";
 import { detectMode, SELF_VERSION } from "./init.mode";
 import { packagesStep } from "./init.packages";
@@ -36,7 +37,7 @@ import {
 } from "./init.types";
 import { watchdogStep } from "./init.watchdog";
 
-/** Test knobs: the step list (default INIT_STEPS). */
+/** Test knobs: the step list (default INIT_STEPS, or LINUX_INIT_STEPS on a linux-platform host, see hostPlatform). */
 export type InitOpts = { steps?: readonly InitStep[] };
 
 /** Steps the flags leave out entirely (not even planned). */
@@ -54,6 +55,9 @@ const LEFT_OUT: Partial<Record<InitStepId, (a: InitArgs) => boolean>> = {
  */
 const DEFERRED_NEEDS_USER: ReadonlySet<InitStepId> = new Set(["tunnel"]);
 
+const TERMUX_ARCHES: readonly string[] = ["arm64"];
+const LINUX_ARCHES: readonly string[] = ["arm64", "x64"];
+
 /** The steps in run order (§4.1). */
 export const INIT_STEPS: readonly InitStep[] = [
   binaryStep,
@@ -70,6 +74,10 @@ export const INIT_STEPS: readonly InitStep[] = [
   watchdogStep,
   startStep,
 ];
+
+/** Steps of a host's platform (Termux: INIT_STEPS; plain Linux, also the fake with the linux layout: LINUX_INIT_STEPS). */
+export const initStepsFor = (host: CliHost): readonly InitStep[] =>
+  hostPlatform(host) === "linux" ? LINUX_INIT_STEPS : INIT_STEPS;
 
 const usage = (message: string) =>
   new CliExit(INIT_EXIT.usage, message, tr("see: panel init --help", "lihat: panel init --help"));
@@ -113,10 +121,10 @@ export function parseInitArgs(values: ParsedArgs["values"]): InitArgs {
   };
 }
 
-/** m8: `panel init` when $PREFIX/bin/panel resolves to ~/panel/panel, else the installed binary, else this file. */
+/** m8: `panel init` when <binDir>/panel resolves to ~/panel/panel, else the installed binary, else this file. */
 function resumeCommand(host: CliHost): string {
   const binary = probePaths(host.paths).binary;
-  const link = join(host.paths.prefix, "bin", "panel");
+  const link = join(host.paths.binDir, "panel");
   if (existsSync(link) && existsSync(binary) && realpathSync(link) === realpathSync(binary)) return "panel init";
   return `${tilde(host, existsSync(binary) ? binary : host.selfPath)} init`;
 }
@@ -134,14 +142,28 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
         "--skip-verify hanya bisa dipakai di terminal (butuh jawaban y), tidak dengan pipa atau ssh tanpa -t",
       ),
     );
-  if (host.arch !== "arm64")
-    throw new CliExit(
-      INIT_EXIT.failed,
+  const linux = hostPlatform(host) === "linux";
+  if (linux && args.sshKey !== null)
+    throw usage(
       tr(
-        `This phone's processor is ${host.arch}; the panel needs arm64 (64-bit).`,
-        `Prosesor HP ini ${host.arch}; panel butuh arm64 (64-bit).`,
+        "--ssh-key is for Termux only: on Linux manage SSH with the system's own sshd",
+        "--ssh-key hanya untuk Termux: di Linux atur SSH lewat sshd sistem",
       ),
     );
+  if (!(linux ? LINUX_ARCHES : TERMUX_ARCHES).includes(host.arch))
+    throw new CliExit(
+      INIT_EXIT.failed,
+      linux
+        ? tr(
+            `This machine's processor is ${host.arch}; the panel needs arm64 or x64 (64-bit).`,
+            `Prosesor mesin ini ${host.arch}; panel butuh arm64 atau x64 (64-bit).`,
+          )
+        : tr(
+            `This phone's processor is ${host.arch}; the panel needs arm64 (64-bit).`,
+            `Prosesor HP ini ${host.arch}; panel butuh arm64 (64-bit).`,
+          ),
+    );
+  const steps = opts.steps ?? initStepsFor(host);
   const release = args.dryRun ? () => {} : acquireLock(host);
   let guarded = 0;
   let warned = false;
@@ -244,13 +266,13 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
       },
     };
     const planned: Planned[] = [];
-    for (const step of opts.steps ?? INIT_STEPS) {
+    for (const step of steps) {
       if (LEFT_OUT[step.id]?.(args)) continue;
       planned.push({ step, policy: POLICY[step.id][mode], lines: step.plan(ctx, await step.detect(ctx)) });
     }
     printPlan(ctx, planned);
     // Without --ssh-key the ssh step is left out, so tell once how to make SSH survive a reboot (when it is in use).
-    if (args.sshKey === null && (opts.steps ?? INIT_STEPS).includes(sshStep) && !(await sshBootReady(ctx)))
+    if (args.sshKey === null && steps.includes(sshStep) && !(await sshBootReady(ctx)))
       out.check(
         "info",
         tr("SSH does not start automatically when the phone boots", "SSH tidak menyala otomatis saat HP hidup"),

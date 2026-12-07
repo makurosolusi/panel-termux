@@ -31,7 +31,7 @@ export type BinaryState = {
   install: boolean;
   /** Old ~/panel/panel becomes panel.prev (C21); false when there is none or it never proved it served. */
   keepPrev: boolean;
-  /** $PREFIX/bin/panel: ours (→ ~/panel/panel), missing (create), or someone else's (left alone). */
+  /** <binDir>/panel: ours (→ ~/panel/panel), missing (create), or someone else's (left alone). */
   link: "ok" | "create" | "foreign";
   /** The downloaded file to remove after install (K24, E10), or null. */
   download: string | null;
@@ -48,7 +48,7 @@ export type BinaryState = {
 };
 
 const errCode = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
-const binLink = (host: CliHost) => join(host.paths.prefix, "bin", "panel");
+const binLink = (host: CliHost) => join(host.paths.binDir, "panel");
 
 const blockerHint = () =>
   tr("free up space or download the Android release binary", "kosongkan ruang atau unduh binary rilis Android");

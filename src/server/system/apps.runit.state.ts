@@ -22,6 +22,8 @@ export type SiteStateOptions = {
   appsJson: () => string;
   prefix: string;
   procRoot: string;
+  /** runit var folder (service, log); absent = `<prefix>/var`. */
+  varDir?: string;
 };
 
 export const statOrNull = (path: string) => lstatSync(path, { throwIfNoEntry: false }) ?? null;
@@ -95,10 +97,10 @@ export function cleanSiteLeftovers(svdir: string): void {
 }
 
 /** Paths and status of the sites. Status reads files only, it spawns nothing. */
-export function createSiteState({ runit, appsJson, prefix, procRoot }: SiteStateOptions) {
-  const svdir = join(prefix, "var", "service");
+export function createSiteState({ runit, appsJson, prefix, procRoot, varDir = join(prefix, "var") }: SiteStateOptions) {
+  const svdir = join(varDir, "service");
   const dirOf = (name: string) => join(svdir, SITE_PREFIX + name);
-  const logDirOf = (name: string) => join(prefix, "var", "log", "sv", SITE_PREFIX + name);
+  const logDirOf = (name: string) => join(varDir, "log", "sv", SITE_PREFIX + name);
   const exists = (name: string) => SITE_NAME_RE.test(name) && statOrNull(dirOf(name)) !== null;
   const cwdOf = (name: string) => readTextOrNull(join(dirOf(name), "cwd"));
 

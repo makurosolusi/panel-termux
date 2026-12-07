@@ -32,11 +32,11 @@ export const tDeploy = msg("deploy", {
     targets: [
       {
         cmd: "bun build --compile --target=bun-linux-arm64-android ./index.ts --outfile app",
-        note: "Recommended. Runs directly in Termux (Android native).",
+        note: "Recommended in Termux. Runs directly (Android native).",
       },
       {
         cmd: "bun build --compile --target=bun-linux-arm64 ./index.ts --outfile app",
-        note: "glibc binary. Runs through grun (glibc-runner must be installed).",
+        note: "glibc binary. On a Linux server use --target=bun-linux-arm64 or bun-linux-x64 (runs directly). In Termux it runs through grun (glibc-runner must be installed).",
       },
     ],
     pick: "Choose a binary file",

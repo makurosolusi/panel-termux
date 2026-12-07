@@ -19,10 +19,11 @@ import {
 } from "../shared/doctor.types";
 import type { Messages } from "../shared/i18n";
 import type { Locale } from "../shared/locale";
+import type { Platform } from "../shared/platform";
 import type { IntegrationCheck } from "../shared/site.types";
 import { tSiteSetup } from "../web/i18n/en.site.setup";
 import { idSiteSetup } from "../web/i18n/id.site.setup";
-import type { CliHost } from "./cli.host";
+import { type CliHost, hostPlatform } from "./cli.host";
 import { activeCliLocale, tr } from "./cli.locale";
 import type { Command } from "./cli.main";
 import type { CliOut } from "./cli.output";
@@ -158,13 +159,20 @@ export async function runDoctor(host: CliHost, out: CliOut): Promise<DoctorRepor
   };
 }
 
-function print(report: DoctorReport, out: CliOut): void {
-  const groups = GROUPS[activeCliLocale().locale];
+function print(report: DoctorReport, out: CliOut, platform: Platform): void {
+  const groups = { ...GROUPS[activeCliLocale().locale] };
+  const linux = platform === "linux";
+  if (linux) groups.manual = tr("Cannot be checked from the server", "Tidak bisa dicek dari server");
   out.line(
-    tr(
-      `Panel Termux ${report.panelVersion} — phone check (nothing is changed)`,
-      `Panel Termux ${report.panelVersion} — pemeriksaan HP (tidak ada yang diubah)`,
-    ),
+    linux
+      ? tr(
+          `Panel ${report.panelVersion} — Linux check (nothing is changed)`,
+          `Panel ${report.panelVersion} — pemeriksaan Linux (tidak ada yang diubah)`,
+        )
+      : tr(
+          `Panel Termux ${report.panelVersion} — phone check (nothing is changed)`,
+          `Panel Termux ${report.panelVersion} — pemeriksaan HP (tidak ada yang diubah)`,
+        ),
   );
   for (const group of ORDER) {
     const rows = report.checks.filter((c) => c.group === group);
@@ -202,6 +210,6 @@ export const doctorCommand: Command = async (args, io) => {
     console.log = log;
   }
   if (args.values.json) io.out.json(report);
-  else print(report, io.out);
+  else print(report, io.out, hostPlatform(host));
   return report.ok ? 0 : 1;
 };

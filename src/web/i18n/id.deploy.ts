@@ -32,11 +32,11 @@ export const idDeploy: Messages<typeof tDeploy> = {
     targets: [
       {
         cmd: "bun build --compile --target=bun-linux-arm64-android ./index.ts --outfile app",
-        note: "Disarankan. Jalan langsung di Termux (Android native).",
+        note: "Disarankan di Termux. Jalan langsung (Android native).",
       },
       {
         cmd: "bun build --compile --target=bun-linux-arm64 ./index.ts --outfile app",
-        note: "Binary glibc. Dijalankan lewat grun (glibc-runner harus terpasang).",
+        note: "Binary glibc. Di server Linux pakai --target=bun-linux-arm64 atau bun-linux-x64 (jalan langsung). Di Termux dijalankan lewat grun (glibc-runner harus terpasang).",
       },
     ],
     pick: "Pilih file binary",

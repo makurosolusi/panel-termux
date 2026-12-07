@@ -56,7 +56,8 @@ const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
   unsupervised: "no runsv supervises this service",
   pm2_present: "runit service pm2 is not down, refusing to start a second copy",
   foreign_service: "the service was not made by the panel, refusing to touch it",
-  tools_missing: "flock or setsid is missing, install the package util-linux (pkg install util-linux)",
+  tools_missing:
+    "flock or setsid is missing, install the package util-linux (Termux: pkg install util-linux; Linux: apt install util-linux)",
 };
 
 /** What a site's runit service is and runs, with internal fields; never sent to clients as-is. */
@@ -212,6 +213,8 @@ export type SystemAdapters = {
   home: string;
   /** Termux `$PREFIX` to read service files under; the fake's sandbox `<home>/usr`, absent = termuxPrefix(). */
   prefix?: string;
+  /** runit var folder (service, log); absent = `<prefix>/var`. Linux mode: `~/panel/var`. */
+  varDir?: string;
   net: NetAdapter;
   runit: RunitAdapter;
   apps: AppsAdapter;

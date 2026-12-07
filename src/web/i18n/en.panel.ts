@@ -22,7 +22,8 @@ export const tPanel = msg("panel", {
       "A system command on the phone failed. Try again; if it keeps failing, check the service's log on the Services page.",
   },
   fakeMode: "Demo mode",
-  fakeModeHelp: "The data on this page is sample data, because the panel isn't running in Termux.",
+  fakeModeHelp:
+    "The data on this page is sample data, because the panel isn't running on a phone (Termux) or a Linux server.",
   /** Labels of an app status still read by the site list (site.card.tsx) until it maps to StatusKey (W7 cleanup). */
   appStatuses: {
     online: "Running",
@@ -68,7 +69,7 @@ export const tPanel = msg("panel", {
       body: "Reconnecting. This page comes back on its own as soon as the panel is ready.",
       failedTitle: "The panel hasn't reconnected yet",
       failed:
-        "Wait a moment, then press Try again. If it still fails, make sure the phone is on, connected to the internet, and Termux is still open. If you use Cloudflare Access, reload the page to sign in again.",
+        "Wait a moment, then press Try again. If it still fails, make sure the phone or server is on and connected to the internet, and (in Termux) that Termux is still open. If you use Cloudflare Access, reload the page to sign in again.",
       back: "Panel restarted.",
     },
     cloudflared: {

@@ -104,13 +104,14 @@ async function readBattery(): Promise<Battery | null> {
 
 /**
  * Real device adapter. /proc/uptime and /proc/stat are EACCES on Android, so uptime/load come from
- * os.uptime()/os.loadavg(); memory from /proc/meminfo; disk from statfs($HOME).
+ * os.uptime()/os.loadavg(); memory from /proc/meminfo; disk from statfs($HOME). `battery` false (Linux) = never asked.
  */
-export function createTermuxDevice(diskPath = process.env.HOME || homedir()): DeviceAdapter {
-  let battery: { at: number; value: Promise<Battery | null> } | null = null;
+export function createTermuxDevice(diskPath = process.env.HOME || homedir(), battery = true): DeviceAdapter {
+  let cached: { at: number; value: Promise<Battery | null> } | null = null;
   return {
     async read() {
-      if (!battery || Date.now() - battery.at > BATTERY_CACHE_MS) battery = { at: Date.now(), value: readBattery() };
+      if (battery && (!cached || Date.now() - cached.at > BATTERY_CACHE_MS))
+        cached = { at: Date.now(), value: readBattery() };
       let memText: string;
       try {
         memText = await readFile("/proc/meminfo", "utf8");
@@ -120,7 +121,7 @@ export function createTermuxDevice(diskPath = process.env.HOME || homedir()): De
       const fs = statfsSync(diskPath);
       const [l1 = 0, l5 = 0, l15 = 0] = loadavg();
       return {
-        battery: await battery.value,
+        battery: cached ? await cached.value : null,
         cpuCores: availableParallelism(),
         memory: parseMeminfo(memText),
         disk: { freeBytes: fs.bavail * fs.bsize, totalBytes: fs.blocks * fs.bsize },

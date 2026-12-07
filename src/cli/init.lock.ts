@@ -27,9 +27,9 @@ const readLock = (file: string): string | null => {
   }
 };
 
-/** `$PREFIX/tmp/panel-init.lock` (O_EXCL, holds our pid; outside $HOME, C20). Returns an idempotent release. */
+/** `<tmpDir>/panel-init.lock` (Termux $PREFIX/tmp, Linux ~/panel/var/tmp) (O_EXCL, holds our pid; outside $HOME, C20). Returns an idempotent release. */
 export function acquireLock(host: CliHost): () => void {
-  const file = join(host.paths.prefix, "tmp", "panel-init.lock");
+  const file = join(host.paths.tmpDir, "panel-init.lock");
   const own = String(host.proc.selfPid);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -79,8 +79,8 @@ export function acquireLock(host: CliHost): () => void {
   );
 }
 
-/** `$PREFIX/tmp/panel-init.unfinished`: a fresh install started and did not reach its last step (outside $HOME, like the lock). */
-const unfinishedFile = (host: CliHost) => join(host.paths.prefix, "tmp", "panel-init.unfinished");
+/** `<tmpDir>/panel-init.unfinished`: a fresh install started and did not reach its last step (outside $HOME, like the lock). */
+const unfinishedFile = (host: CliHost) => join(host.paths.tmpDir, "panel-init.unfinished");
 
 /** True while an interrupted or failed fresh install waits to be resumed: the next run is "fresh" again, not "repair". */
 export const isUnfinished = (host: CliHost): boolean => existsSync(unfinishedFile(host));

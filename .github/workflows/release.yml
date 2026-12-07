@@ -79,6 +79,13 @@ jobs:
       - run: bun run build
         env:
           PANEL_RELEASE_TAG: ${{ env.TAG }}
+      # Plain-Linux builds (PLAN: Linux mode): package-release.sh picks them up next to the android binary.
+      - name: Build Linux binaries
+        run: |
+          bun scripts/build.ts bun-linux-arm64 dist/panel-linux-arm64
+          bun scripts/build.ts bun-linux-x64 dist/panel-linux-x64
+        env:
+          PANEL_RELEASE_TAG: ${{ env.TAG }}
       - name: CLI shell test (native build, PLAN/07 §9.2)
         run: bun run build:local && sh scripts/cli.test.sh dist/panel
       - name: Package

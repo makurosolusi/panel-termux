@@ -39,3 +39,70 @@ jobs:
       - name: Bundle budget
         run: |
           if [ -f scripts/bundle-report.ts ]; then bun run bundle:check; else echo "scripts/bundle-report.ts not present yet"; fi
+
+  # Plain-Linux mode end to end on real Debian/Ubuntu runners (systemd, apt, PostgreSQL, runit): init, health, a second
+  # init (idempotent), restart. The tunnel step is skipped (no Cloudflare account in CI).
+  linux-e2e:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+      - name: Build the Linux binary
+        run: bun scripts/build.ts bun-linux-${{ matrix.arch }} ./panel
+
+      # test-only: dummy values so init's .env step asks nothing; the panel never talks to Google in this job.
+      - name: Write ~/panel/.env
+        run: |
+          mkdir -p ~/panel
+          cat >~/panel/.env <<'ENVEOF'
+          APP_BASE_URL=http://localhost:3200
+          SUPER_ADMIN_EMAILS=ci@example.org
+          GOOGLE_CLIENT_ID=test-only.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET=test-only-secret
+          ENVEOF
+          chmod 600 ~/panel/.env
+
+      - name: panel init
+        run: PANEL_DEV_INSTALL=1 ./panel init --yes --skip tunnel
+
+      - name: Checks
+        run: |
+          systemctl is-active panel-termux
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 3 127.0.0.1:3200/api/health
+          cloudflared --version
+          psql -d postgres -c 'select 1'
+          ~/panel/panel doctor
+
+      - name: Second init is idempotent
+        run: PANEL_DEV_INSTALL=1 ./panel init --yes --skip tunnel
+
+      - name: Restart through systemd
+        run: |
+          sudo systemctl restart panel-termux
+          systemctl is-active panel-termux
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 3 127.0.0.1:3200/api/health
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u panel-termux --no-pager -n 200 || true
+          for f in ~/panel/var/log/*/current; do echo "== $f"; tail -n 100 "$f" || true; done

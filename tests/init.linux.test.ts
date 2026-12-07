@@ -3,7 +3,7 @@ import { createFakeHost } from "@/cli/cli.host.fake";
 import { asRoot, LINUX_INIT_STEPS, rootCommand } from "@/cli/init.linux";
 
 describe("init.linux", () => {
-  test("step ids in order; unimplemented ones throw", async () => {
+  test("step ids in order, every step is a real one", async () => {
     expect(LINUX_INIT_STEPS.map((s) => s.id)).toEqual([
       "binary",
       "env",
@@ -16,8 +16,11 @@ describe("init.linux", () => {
       "tunnel",
       "start",
     ]);
-    const packages = LINUX_INIT_STEPS.find((s) => s.id === "packages");
-    await expect(packages?.detect({} as never)).rejects.toThrow("not implemented");
+    for (const s of LINUX_INIT_STEPS) {
+      expect(typeof s.detect).toBe("function");
+      expect(typeof s.plan).toBe("function");
+      expect(typeof s.apply).toBe("function");
+    }
   });
 
   test("rootCommand: direct as root, sudo -n otherwise", () => {

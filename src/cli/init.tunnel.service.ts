@@ -9,7 +9,7 @@ import { writeAtomic } from "../server/sites/site.files";
 import { CLOUDFLARED_METRICS_ADDR } from "../server/system/metrics.termux";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
-import { SERVICE_LOG_RUN, svloggerPath } from "./init.runit";
+import { isLinuxHost, logRun, svloggerPath } from "./init.runit";
 import { INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
 /** runit service name of the tunnel (same as the site jobs' CLOUDFLARED_SERVICE). */
@@ -71,7 +71,8 @@ export async function detectService(ctx: InitContext): Promise<ServiceState> {
     dirExists: existsSync(dir),
     down: existsSync(join(dir, "down")),
     installed: dpkg?.code === 0 && /^Status: .* installed$/m.test(dpkg.stdout),
-    held: holds?.stdout.split("\n").includes(CF_SERVICE) ?? false,
+    // Linux: the official apt repo may upgrade cloudflared; the hold is a Termux compatibility measure
+    held: isLinuxHost(ctx.host) || (holds?.stdout.split("\n").includes(CF_SERVICE) ?? false),
     running: sup?.state === "run",
   };
 }
@@ -140,7 +141,7 @@ function createServiceDir(ctx: InitContext, script: string): void {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(join(tmp, "log"), { recursive: true });
   writeAtomic(join(tmp, "run"), script, { mode: 0o700 });
-  writeAtomic(join(tmp, "log", "run"), SERVICE_LOG_RUN, { mode: 0o700 });
+  writeAtomic(join(tmp, "log", "run"), logRun(ctx.host), { mode: 0o700 });
   renameSync(tmp, dir);
   ctx.state.changed.push(dir);
 }
@@ -175,7 +176,7 @@ export async function applyService(ctx: InitContext, s: ServiceState, ref: strin
       const log = join(dir, "log", "run");
       const linked = lstatSync(log, { throwIfNoEntry: false })?.isSymbolicLink();
       if (linked && resolve(dirname(log), readlinkSync(log)) === svloggerPath(ctx.host)) {
-        writeAtomic(log, SERVICE_LOG_RUN, { mode: 0o700 });
+        writeAtomic(log, logRun(ctx.host), { mode: 0o700 });
         ctx.state.changed.push(log);
       }
       scriptChanged = true;

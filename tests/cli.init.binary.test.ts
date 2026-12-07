@@ -279,7 +279,10 @@ describe("binary step: what may be installed and deleted (K24)", () => {
     for (const where of ["home", "prefix"] as const) {
       const { h, p } = host("fresh");
       // test-only: Termux keeps $PREFIX beside $HOME; here it moves under the sandbox home so only the bin rule decides
-      if (where === "prefix") h.paths.prefix = join(h.paths.home, "pfx");
+      if (where === "prefix") {
+        h.paths.prefix = join(h.paths.home, "pfx");
+        h.paths.binDir = join(h.paths.prefix, "bin");
+      }
       const self = where === "home" ? join(h.paths.home, "my-tool") : join(h.paths.prefix, "bin", "panel-termux");
       mkdirSync(join(self, ".."), { recursive: true });
       writeFileSync(self, SELF, { mode: 0o755 });

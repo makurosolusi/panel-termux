@@ -123,7 +123,7 @@ export type InitStepId = (typeof INIT_STEP_IDS)[number];
 
 const STEP_TITLES: Record<InitStepId, [en: string, id: string]> = {
   binary: ["panel binary", "binary panel"],
-  packages: ["Termux packages", "paket Termux"],
+  packages: ["system packages", "paket sistem"],
   runit: ["runit", "runit"],
   ssh: ["SSH", "SSH"],
   postgres: ["PostgreSQL", "PostgreSQL"],

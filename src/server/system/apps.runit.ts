@@ -45,6 +45,8 @@ const TIMING: AppsRunitTiming = { superviseMs: 15_000, stateMs: 15_000, pollMs: 
 /** Options of createRunitApps. */
 export type AppsRunitOptions = Pick<SiteStateOptions, "runit" | "appsJson"> & {
   prefix?: string;
+  /** runit var folder; absent = `<prefix>/var`. */
+  varDir?: string;
   home?: string;
   procRoot?: string;
   timing?: AppsRunitTiming;
@@ -55,11 +57,12 @@ export function createRunitApps({
   runit,
   appsJson,
   prefix = termuxPrefix(),
+  varDir,
   home = homedir(),
   procRoot = "/proc",
   timing = TIMING,
 }: AppsRunitOptions): AppsAdapter {
-  const state = createSiteState({ runit, appsJson, prefix, procRoot });
+  const state = createSiteState({ runit, appsJson, prefix, procRoot, varDir });
   const { svdir, dirOf, exists } = state;
   const serviceOf = (name: string) => SITE_PREFIX + name;
   const superviseOf = (name: string) => join(dirOf(name), "supervise");

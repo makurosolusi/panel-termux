@@ -6,8 +6,10 @@ import GOOGLE from "../../docs/cli/google.md" with { type: "text" };
 import ID_ANDROID from "../../docs/cli/id/android.md" with { type: "text" };
 import ID_CLOUDFLARE from "../../docs/cli/id/cloudflare.md" with { type: "text" };
 import ID_GOOGLE from "../../docs/cli/id/google.md" with { type: "text" };
+import ID_LINUX from "../../docs/cli/id/linux.md" with { type: "text" };
 import ID_PACKAGES from "../../docs/cli/id/packages.md" with { type: "text" };
 import ID_PM2 from "../../docs/cli/id/pm2.md" with { type: "text" };
+import LINUX from "../../docs/cli/linux.md" with { type: "text" };
 import PACKAGES from "../../docs/cli/packages.md" with { type: "text" };
 import PM2 from "../../docs/cli/pm2.md" with { type: "text" };
 import type { Locale } from "../shared/locale";
@@ -39,6 +41,13 @@ export const DOC_TOPICS: Record<string, Topic> = {
       id: "Termux, Termux:Boot, Termux:API, baterai, wake-lock",
     },
     text: { en: ANDROID, id: ID_ANDROID },
+  },
+  linux: {
+    summary: {
+      en: "Plain Linux (Debian/Ubuntu): install, restart, uninstall",
+      id: "Linux biasa (Debian/Ubuntu): pasang, restart, hapus",
+    },
+    text: { en: LINUX, id: ID_LINUX },
   },
   packages: {
     summary: {

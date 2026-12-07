@@ -178,7 +178,7 @@ describe("plan and run rules per mode (§4 mode table, C23)", () => {
     const r = await init(host("fresh", { tty: true, answers: [] }), {}, s.steps);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("Nothing needs to change.");
-    expect(r.stdout).toContain("Already complete: panel binary, Termux packages");
+    expect(r.stdout).toContain("Already complete: panel binary, system packages");
   });
 
   test("each step is detected again right before apply; done meanwhile → skipped (resume)", async () => {
@@ -222,7 +222,7 @@ describe("problems left at the end (M1) and the postponed tunnel exit 3 (MINOR 6
     expect(r.stdout).not.toContain("Nothing needs to change");
     expect(r.stdout).toContain("panel init finished with problems:");
     expect(r.stdout).toContain("❌ rusak postgres");
-    expect(r.stdout).not.toContain("Already complete: panel binary, Termux packages, runit, PostgreSQL");
+    expect(r.stdout).not.toContain("Already complete: panel binary, system packages, runit, PostgreSQL");
   });
 
   test("other steps run, the error is still there afterwards → exit 1; fixed meanwhile → exit 0", async () => {
