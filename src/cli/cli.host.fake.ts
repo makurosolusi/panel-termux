@@ -23,6 +23,7 @@ import { type ExecResult, TermuxExecError } from "../server/exec/termux.exec";
 import { createFakeSystem, FAKE_TUNNEL_ID } from "../server/system/system.fake";
 import type { SuperviseState, SystemAdapters } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
+import type { Platform } from "../shared/platform";
 import {
   type CliHost,
   type CliPaths,
@@ -67,6 +68,8 @@ export type FakeHostOptions = {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   /** host.link refuses with EACCES like Android app storage (E9); default true. */
   linkFails?: boolean;
+  /** Path layout of the fake: "linux" gives the ~/panel/var path layout (mode stays "fake"); default "termux". */
+  platform?: Platform;
 };
 
 /** Pid of the fake runsvdir (service-daemon pidfile) and of the supervised panel (= createFakeSystem `panelPid`). */
@@ -153,9 +156,9 @@ exec ./panel
 `;
 
 /** Sandbox files of a scenario: path → content (mode 755 for bin/ and run scripts). */
-function scenarioFiles(scenario: FakeScenarioName, root: string): Record<string, string> {
+function scenarioFiles(scenario: FakeScenarioName, root: string, platform: Platform): Record<string, string> {
   const f = FACTS[scenario];
-  const paths = pathsFrom(root, join(root, "usr"));
+  const paths = pathsFrom(root, join(root, "usr"), {}, platform);
   const p = probePaths(paths);
   const has = (pkg: string) => f.packages.includes(pkg);
   const files: Record<string, string> = { [p.pkg]: SH, [p.apt]: SH };
@@ -197,14 +200,14 @@ function installSelf(selfPath: string, binary: string): void {
   }
 }
 
-function materialize(scenario: FakeScenarioName, root: string, selfPath: string): void {
-  for (const [file, content] of Object.entries(scenarioFiles(scenario, root))) {
+function materialize(scenario: FakeScenarioName, root: string, selfPath: string, platform: Platform): void {
+  for (const [file, content] of Object.entries(scenarioFiles(scenario, root, platform))) {
     if (existsSync(file)) continue;
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content, { mode: file.endsWith(".env") ? 0o600 : 0o755 });
   }
   const f = FACTS[scenario];
-  const paths = pathsFrom(root, join(root, "usr"));
+  const paths = pathsFrom(root, join(root, "usr"), {}, platform);
   const p = probePaths(paths);
   seedDpkg(paths, f.packages, f.held);
   if (f.self) installSelf(selfPath, p.binary);
@@ -322,8 +325,9 @@ const offline = async (url: string): Promise<Response> => {
 export function createFakeHost(scenario: FakeScenarioName, opts: FakeHostOptions = {}): FakeHost {
   const root = opts.root ?? tempDir("panel-cli-fake-");
   const selfPath = opts.selfPath ?? process.execPath;
-  materialize(scenario, root, selfPath);
-  const paths = pathsFrom(root, join(root, "usr"));
+  const platform = opts.platform ?? "termux";
+  materialize(scenario, root, selfPath, platform);
+  const paths = pathsFrom(root, join(root, "usr"), {}, platform);
   const binary = probePaths(paths).binary;
   const f = FACTS[scenario];
   const records: ExecRecord[] = [];

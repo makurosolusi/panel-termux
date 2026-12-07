@@ -3,17 +3,37 @@
 import { existsSync, linkSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type ExecOptions, type ExecResult, resolveArgv, runTermux, termuxPrefix } from "../server/exec/termux.exec";
+import {
+  type ExecOptions,
+  type ExecResult,
+  resolveArgv,
+  runitVarDir,
+  runTermux,
+  termuxPrefix,
+} from "../server/exec/termux.exec";
 import { createTermuxSystem } from "../server/system/system.select";
 import type { SystemAdapters } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
 import type { LinkFn } from "../shared/file.link";
+import { BUILD_PLATFORM, type Platform } from "../shared/platform";
 import { listProcs, localHealth, pidAlive, procExeId } from "./cli.host.proc";
 import { tr } from "./cli.locale";
 import { ttyAsk, ttySecret } from "./cli.prompt";
 
-/** Base folders; every other probe path derives from these (probePaths). */
-export type CliPaths = { home: string; prefix: string; svdir: string; logdir: string; panelDir: string };
+/**
+ * Base folders; every other probe path derives from these (probePaths). `varDir` holds service/log/run (Termux
+ * `$PREFIX/var`, Linux `~/panel/var`), `tmpDir` the init lock, `binDir` where the `panel` link goes (Linux `~/.local/bin`).
+ */
+export type CliPaths = {
+  home: string;
+  prefix: string;
+  varDir: string;
+  tmpDir: string;
+  binDir: string;
+  svdir: string;
+  logdir: string;
+  panelDir: string;
+};
 
 /** Termux app variables doctor reads (`termux_source`, `pkg_manager_apt`); unset = undefined. */
 export type TermuxEnv = { TERMUX_VERSION?: string; TERMUX_APK_RELEASE?: string; TERMUX_APP_PACKAGE_MANAGER?: string };
@@ -67,7 +87,7 @@ export type FakeScenarioName = (typeof FAKE_SCENARIOS)[number];
 
 /** What the CLI may ask of the phone. Two implementations: termux (below) and fake (cli.host.fake.ts). */
 export interface CliHost {
-  mode: "termux" | "fake";
+  mode: "termux" | "linux" | "fake";
   paths: CliPaths;
   arch: string;
   termuxEnv: TermuxEnv;
@@ -126,7 +146,7 @@ export function probePaths(p: CliPaths) {
     sv: join(p.prefix, "bin", "sv"),
     pgVersion: join(p.prefix, "var", "lib", "postgresql", "PG_VERSION"),
     // termux-services keeps runsvdir's pid here (service-daemon); confirm on POCO in QA §9.3
-    daemonPid: join(p.prefix, "var", "run", "service-daemon.pid"),
+    daemonPid: join(p.varDir, "run", "service-daemon.pid"),
     binary: join(p.panelDir, "panel"),
     prev: join(p.panelDir, "panel.prev"),
     envFile: join(p.panelDir, ".env"),
@@ -137,12 +157,22 @@ export function probePaths(p: CliPaths) {
 }
 
 /** Base paths from the environment: HOME, PREFIX, SVDIR/LOGDIR as termux-services sets them. */
-export function pathsFrom(home: string, prefix: string, env: Record<string, string | undefined> = {}): CliPaths {
+export function pathsFrom(
+  home: string,
+  prefix: string,
+  env: Record<string, string | undefined> = {},
+  platform: Platform = "termux",
+): CliPaths {
+  const linux = platform === "linux";
+  const varDir = linux ? runitVarDir(home, platform) : join(prefix, "var");
   return {
     home,
     prefix,
-    svdir: env.SVDIR || join(prefix, "var", "service"),
-    logdir: env.LOGDIR || join(prefix, "var", "log"),
+    varDir,
+    tmpDir: linux ? join(varDir, "tmp") : join(prefix, "tmp"),
+    binDir: linux ? join(home, ".local", "bin") : join(prefix, "bin"),
+    svdir: env.SVDIR || join(varDir, "service"),
+    logdir: env.LOGDIR || join(varDir, "log"),
     panelDir: join(home, "panel"),
   };
 }
@@ -226,13 +256,13 @@ export async function runVisible(tool: string, args: readonly string[] = [], opt
   }
 }
 
-/** Real Termux host. */
-export function createTermuxHost(): CliHost {
+/** Real host: Termux, or plain Linux when `platform` is "linux" (same exec plumbing, other paths). */
+export function createTermuxHost(platform: Platform = "termux"): CliHost {
   const home = process.env.HOME || homedir();
-  const paths = pathsFrom(home, termuxPrefix(), process.env);
+  const paths = pathsFrom(home, termuxPrefix(platform), process.env, platform);
   let system: SystemAdapters | undefined;
   return {
-    mode: "termux",
+    mode: platform,
     paths,
     arch: process.arch,
     termuxEnv: process.env as TermuxEnv,
@@ -322,6 +352,7 @@ export async function detectCliHost(): Promise<CliHost> {
       ...(answers ? { answers, tty: true } : {}),
     });
   }
+  if (BUILD_PLATFORM === "linux") return detectLinuxHost();
   const p = probePaths(pathsFrom("", termuxPrefix()));
   if (existsSync(p.pkg) || existsSync(p.apt) || process.env.TERMUX_VERSION) return createTermuxHost();
   throw new NotTermuxError(
@@ -330,4 +361,16 @@ export async function detectCliHost(): Promise<CliHost> {
       `Ini bukan Termux: ${p.pkg} dan ${p.apt} tidak ada, TERMUX_VERSION tidak diset`,
     ),
   );
+}
+
+/** Linux build (Debian/Ubuntu, systemd): needs apt-get; `aptGet` is injectable for tests. */
+export function detectLinuxHost(aptGet = "/usr/bin/apt-get"): CliHost {
+  if (!existsSync(aptGet))
+    throw new NotTermuxError(
+      tr(
+        `Debian/Ubuntu (apt) is required: ${aptGet} is missing`,
+        `Debian/Ubuntu (apt) diperlukan: ${aptGet} tidak ada`,
+      ),
+    );
+  return createTermuxHost("linux");
 }

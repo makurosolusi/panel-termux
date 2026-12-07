@@ -72,7 +72,7 @@ export const idDevHealth: Messages<typeof tDevHealth> = {
     version: "Versi",
     schema: "Skema database",
     mode: "Mode",
-    modes: { termux: "Termux", fake: "Mode demo" } satisfies Record<PanelMode, string>,
+    modes: { termux: "Termux", linux: "Linux", fake: "Mode demo" } satisfies Record<PanelMode, string>,
     runtime: "Runtime",
     cpuCores: "Inti CPU",
     db: "Ukuran database panel",

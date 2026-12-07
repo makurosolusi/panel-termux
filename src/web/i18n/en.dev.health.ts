@@ -71,7 +71,7 @@ export const tDevHealth = msg("dev.health", {
     version: "Version",
     schema: "Database schema",
     mode: "Mode",
-    modes: { termux: "Termux", fake: "Demo mode" } satisfies Record<PanelMode, string>,
+    modes: { termux: "Termux", linux: "Linux", fake: "Demo mode" } satisfies Record<PanelMode, string>,
     runtime: "Runtime",
     cpuCores: "CPU cores",
     db: "Panel database size",

@@ -14,7 +14,7 @@ export type { LogChunk, LogLine } from "./log.types";
 export type { ProblemCode, ProblemKind, ProblemParams, ProblemSeverity } from "./monitor.types";
 
 /** Which system adapter backs the panel: real Termux tools, or in-memory demo data (dev/tests). */
-export type PanelMode = "termux" | "fake";
+export type PanelMode = "termux" | "linux" | "fake";
 
 /** Control action accepted by POST /services/:name/:action and /apps/:name/:action. */
 export type ControlAction = "start" | "stop" | "restart";

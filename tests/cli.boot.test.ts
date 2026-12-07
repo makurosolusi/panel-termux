@@ -52,6 +52,9 @@ describe("boot script run (sh, stub tools)", () => {
     const paths: CliPaths = {
       home: join(root, "home"),
       prefix: join(root, "usr"),
+      varDir: join(root, "usr/var"),
+      tmpDir: join(root, "usr/tmp"),
+      binDir: join(root, "usr/bin"),
       svdir: join(root, "usr/var/service"),
       logdir: join(root, "usr/var/log"),
       panelDir: join(root, "home/panel"),

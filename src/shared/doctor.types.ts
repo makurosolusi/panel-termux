@@ -76,7 +76,7 @@ export type DoctorCheck = {
 export type DoctorReport = {
   schema: typeof DOCTOR_SCHEMA;
   panelVersion: string;
-  mode: "termux" | "fake";
+  mode: "termux" | "linux" | "fake";
   ok: boolean;
   summary: Record<DoctorState, number>;
   checks: DoctorCheck[];

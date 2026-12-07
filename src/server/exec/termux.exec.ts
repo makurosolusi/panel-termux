@@ -1,7 +1,14 @@
 import { closeSync, openSync, readSync } from "node:fs";
 
-/** Termux install prefix; override with env PREFIX. */
-export const termuxPrefix = (): string => process.env.PREFIX || "/data/data/com.termux/files/usr";
+import { BUILD_PLATFORM, type Platform } from "../../shared/platform";
+
+/** Install prefix: "/usr" on Linux (env PREFIX ignored on purpose); on Termux env PREFIX or the app's usr. */
+export const termuxPrefix = (platform: Platform = BUILD_PLATFORM): string =>
+  platform === "linux" ? "/usr" : process.env.PREFIX || "/data/data/com.termux/files/usr";
+
+/** runit var folder (service, log, run): `~/panel/var` on Linux (no root needed), `$PREFIX/var` on Termux. */
+export const runitVarDir = (home: string, platform: Platform = BUILD_PLATFORM): string =>
+  platform === "linux" ? `${home}/panel/var` : `${termuxPrefix(platform)}/var`;
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const SHEBANG_READ_BYTES = 256;
