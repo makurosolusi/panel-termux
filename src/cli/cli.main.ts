@@ -62,6 +62,16 @@ const COMMANDS: Record<CommandName, Spec> = {
     maxPositionals: 0,
     load: async () => (await import("./move.command")).moveCommand,
   },
+  // `service install` never gets here: normalizeArgv turns it into `init`
+  service: {
+    options: {
+      yes: { type: "boolean", short: "y" },
+      follow: { type: "boolean", short: "f" },
+      n: { type: "string", short: "n" },
+    },
+    maxPositionals: 2,
+    load: async () => (await import("./service.command")).serviceCommand,
+  },
   // PLAN/07 §2.1 (0.5.1): no --downgrade/--port/--tunnel (C27)
   init: {
     options: {
@@ -82,10 +92,11 @@ const COMMANDS: Record<CommandName, Spec> = {
 export const versionLine = (): string =>
   `panel-termux ${pkg.version} (${process.platform}-${process.arch}, bun ${Bun.version})`;
 
-/** Aliases before parsing (K3): `--v`/`--h` → long flags, leading `--env` → `env`, `help [cmd]` → `[cmd] --help`. */
+/** Aliases before parsing (K3): `--v`/`--h` → long flags, leading `--env` → `env`, `help [cmd]` → `[cmd] --help`, `service install ...` → `init ...`. */
 export function normalizeArgv(argv: readonly string[]): string[] {
   const out = argv.map((a) => (a === "--v" ? "--version" : a === "--h" ? "--help" : a));
   if (out[0] === "--env") out[0] = "env";
+  if (out[0] === "service" && out[1] === "install") return ["init", ...out.slice(2)];
   if (out[0] === "help") return [...out.slice(1), "--help"];
   return out;
 }

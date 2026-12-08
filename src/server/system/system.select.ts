@@ -69,5 +69,13 @@ export function selectSystem(opts: SelectOptions & { fakeHome?: string } = {}): 
     ? createTermuxSystem(opts)
     : createFakeSystem({ home: opts.fakeHome, offline: true, sitesDir: opts.sitesDir });
   log.info(`[panel] system adapters: ${system.mode}${system.mode === "fake" ? ` (${sv} not found)` : ""}`);
+  // On a real phone or Linux server the fake hides that runit is missing: say so (dev machines stay quiet).
+  if (
+    system.mode === "fake" &&
+    ((opts.platform ?? BUILD_PLATFORM) === "linux" || process.env.TERMUX_VERSION || process.platform === "android")
+  )
+    log.warn(
+      `[panel] runit is missing (${sv} not found): services and sites are simulated. Run \`panel init\` to install it.`,
+    );
   return system;
 }

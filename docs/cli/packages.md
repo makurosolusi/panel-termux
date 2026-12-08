@@ -18,15 +18,15 @@ Over ssh, first run `export SVDIR=$PREFIX/var/service`.
 ```
 S=$PREFIX/var/service/cloudflared
 cp $S/run ~/cloudflared.run.bak
-sv down cloudflared
+panel service stop cloudflared --yes
 apt-mark unhold cloudflared
 pkg install cloudflared
 cp ~/cloudflared.run.bak $S/run
 chmod 700 $S/run
 rm -f $S/down
-sv up cloudflared
+panel service start cloudflared
 apt-mark hold cloudflared
-sv status cloudflared
+panel service status cloudflared
 ```
 
 The last line must say `run:`. The backup lives outside the service folder because the upgrade
@@ -38,12 +38,12 @@ Back up the databases **before** the upgrade. Afterwards the old data can no lon
 
 ```
 pg_dumpall -U postgres > ~/pg-all.sql
-sv down postgres
+panel service stop postgres --yes
 apt-mark unhold postgresql
 pkg install postgresql
 mv $PREFIX/var/lib/postgresql $PREFIX/var/lib/postgresql.old
 initdb -U postgres -D $PREFIX/var/lib/postgresql
-sv up postgres
+panel service start postgres
 psql -U postgres -d postgres -f ~/pg-all.sql
 apt-mark hold postgresql
 ```

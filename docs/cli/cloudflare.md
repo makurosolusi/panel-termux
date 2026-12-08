@@ -45,7 +45,7 @@ export HOME=/data/data/com.termux/files/home
 exec cloudflared tunnel --no-autoupdate run <name> 2>&1
 ```
 
-7. Set `APP_BASE_URL=https://panel.<domain>` in `~/panel/.env`, then `sv restart panel`.
+7. Set `APP_BASE_URL=https://panel.<domain>` in `~/panel/.env`, then `panel service restart`.
 
 ## Protect the private pages with Cloudflare Access
 

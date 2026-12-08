@@ -43,10 +43,10 @@ Semuanya (runit dan semua layanan):
 
 Hanya panel:
 
-    SVDIR=~/panel/var/service sv restart panel
+    panel service restart
 
-Status: `systemctl status panel-termux`, `panel doctor`, atau
-`SVDIR=~/panel/var/service sv status panel`.
+Status: `panel service status`, `panel doctor` atau `systemctl status panel-termux`.
+Log: `panel service logs [nama] [-f]`. Juga `panel service start|stop <nama>`; `panel service --help`.
 
 ## Hapus
 

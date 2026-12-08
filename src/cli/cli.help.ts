@@ -3,7 +3,7 @@
 import type { Locale } from "../shared/locale";
 
 /** Commands known to the dispatcher, in help order. */
-export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback", "move-sites"] as const;
+export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback", "move-sites", "service"] as const;
 /** One dispatcher command name. */
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
@@ -21,6 +21,7 @@ Commands:
   panel env [--full]      Print an empty .env template. Example: panel env > .env.new
   panel rollback [--db]   Go back to the previous binary (panel.prev).
   panel move-sites        Move the sites from pm2 to runit, once (plan only; --apply, --rollback).
+  panel service <action>  status, start, stop, restart, logs, install: the services, without raw sv.
 
 Options:
   -h, --help              This help, or the help of one command: panel <command> --help
@@ -41,6 +42,7 @@ Perintah:
   panel env [--full]      Cetak template .env kosong. Contoh: panel env > .env.new
   panel rollback [--db]   Kembali ke binary sebelumnya (panel.prev).
   panel move-sites        Pindahkan situs dari pm2 ke runit, sekali (hanya rencana; --apply, --rollback).
+  panel service <aksi>    status, start, stop, restart, logs, install: kelola layanan tanpa sv mentah.
 
 Opsi:
   -h, --help              Bantuan ini, atau bantuan satu perintah: panel <perintah> --help
@@ -117,6 +119,16 @@ Moves the sites from pm2 to runit, once. Without a flag it only prints the plan 
                Any failure rolls everything back by itself.
   --rollback   Put pm2 back (also after a move that was cut off).
 Guide: panel docs pm2`,
+    service: `Usage: panel service <action> [name]
+
+Manages the runit services (panel, site-<name>, cloudflared, postgres, sshd) without raw sv commands.
+  status [name]            State, pid and uptime of every service, and whether runsvdir runs. Exit 1 if one is down.
+  start <name|all>         Start a service.
+  stop <name|all>          Stop a service. Stopping the panel (or all) asks first; -y skips, needed without a terminal.
+  restart [name|all]       Restart a service (default: panel). The panel is waited for until /api/health answers.
+  logs [name] [-f] [-n N]  Last N log lines (default: panel, 50); -f follows.
+  install [options]        Same as panel init.
+"all" means the sites, cloudflared and postgres; never the panel or sshd.`,
     rollback: `Usage: panel rollback [--db] [-y]
 
 Swaps ~/panel/panel with ~/panel/panel.prev, then restarts the panel service. Running it twice returns to the current binary.
@@ -177,6 +189,16 @@ Memindahkan situs dari pm2 ke runit, sekali. Tanpa opsi hanya mencetak rencana d
                Kegagalan apa pun mengembalikan semuanya sendiri.
   --rollback   Kembalikan pm2 (juga setelah pemindahan yang terputus).
 Panduan: panel docs pm2`,
+    service: `Pemakaian: panel service <aksi> [nama]
+
+Mengelola layanan runit (panel, site-<nama>, cloudflared, postgres, sshd) tanpa perintah sv mentah.
+  status [nama]            Status, pid, dan lama aktif tiap layanan, serta apakah runsvdir jalan. Kode 1 bila ada yang mati.
+  start <nama|all>         Nyalakan layanan.
+  stop <nama|all>          Hentikan layanan. Menghentikan panel (atau all) bertanya dulu; -y melewati, wajib tanpa terminal.
+  restart [nama|all]       Mulai ulang layanan (bawaan: panel). Panel ditunggu sampai /api/health menjawab.
+  logs [nama] [-f] [-n N]  N baris log terakhir (bawaan: panel, 50); -f mengikuti.
+  install [opsi]           Sama dengan panel init.
+"all" berarti situs, cloudflared, dan postgres; tidak pernah panel atau sshd.`,
     rollback: `Pemakaian: panel rollback [--db] [-y]
 
 Menukar ~/panel/panel dengan ~/panel/panel.prev lalu me-restart layanan panel. Rollback dua kali = kembali lagi.

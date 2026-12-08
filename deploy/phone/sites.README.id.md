@@ -53,12 +53,10 @@ Buka situs di panel → **Deploy** → unggah binary baru. Panel menyimpan yang 
 
 ## Perintah sehari-hari
 
-Lewat ssh, jalankan dulu `export SVDIR=$PREFIX/var/service`.
-
 ```sh
-sv status site-<nama>                              # status satu situs
-sv restart site-<nama>                             # restart (misalnya setelah mengubah .env)
-tail -50 $PREFIX/var/log/sv/site-<nama>/current    # log
+panel service status site-<nama>                            # status satu situs
+panel service restart site-<nama>                            # restart (misalnya setelah mengubah .env)
+panel service logs site-<nama>                # log
 ```
 
 Start, stop, dan hapus situs di panel, supaya `apps.json`, service, dan domain tetap sinkron.
@@ -79,8 +77,8 @@ pg_dump -U postgres -Fc <db> > ~/backups/<db>-$(date +%F).dump
 
 | Gejala                                        | Cek                                                                                                                   |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Domain menampilkan 502/1033                   | `sv status site-<nama> cloudflared`, lalu baca kedua log                                                              |
-| Aplikasi terus restart                        | `tail -50 $PREFIX/var/log/sv/site-<nama>/current` (`EADDRINUSE` = port bentrok)                                       |
+| Domain menampilkan 502/1033                   | `panel service status`, lalu `panel service logs site-<nama>` dan `panel service logs cloudflared`                    |
+| Aplikasi terus restart                        | `panel service logs site-<nama>` (`EADDRINUSE` = port bentrok)                                                        |
 | `sv status` bilang tidak ada yang disupervisi | runit tidak jalan: `~/panel/panel-watchdog`, atau tunggu watchdog (`$PREFIX/var/log/panel-watchdog/log`)              |
 | Tidak jalan setelah reboot                    | Buka kunci layar sekali, cari baris `boot:` di `$PREFIX/var/log/panel-boot.log`, lalu cek pengaturan di `~/README.md` |
 | Lainnya                                       | `panel doctor`, lalu `panel init` (aman diulang)                                                                      |

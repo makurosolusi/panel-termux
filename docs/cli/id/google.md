@@ -38,7 +38,7 @@ GOOGLE_CLIENT_SECRET=<Client secret>
 SUPER_ADMIN_EMAILS=kamu@example.com
 ```
 
-8. Mulai ulang panel: `sv restart panel`.
+8. Mulai ulang panel: `panel service restart`.
 
 ## Cadangan Google Drive (opsional)
 

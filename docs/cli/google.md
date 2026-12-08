@@ -38,7 +38,7 @@ GOOGLE_CLIENT_SECRET=<Client secret>
 SUPER_ADMIN_EMAILS=you@example.com
 ```
 
-8. Restart the panel: `sv restart panel`.
+8. Restart the panel: `panel service restart`.
 
 ## Google Drive backups (optional)
 

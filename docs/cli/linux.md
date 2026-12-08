@@ -40,12 +40,12 @@ Everything (runit and all services):
 
     sudo systemctl restart panel-termux
 
-Only the panel:
+Only the panel (this replaces raw `sv` commands and works the same on Termux):
 
-    SVDIR=~/panel/var/service sv restart panel
+    panel service restart
 
-Status: `systemctl status panel-termux`, `panel doctor`, or
-`SVDIR=~/panel/var/service sv status panel`.
+Status: `panel service status`, `panel doctor` or `systemctl status panel-termux`.
+Logs: `panel service logs [name] [-f]`. Also `panel service start|stop <name>`; `panel service --help`.
 
 ## Uninstall
 
