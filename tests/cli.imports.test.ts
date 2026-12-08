@@ -80,7 +80,11 @@ describe("CLI import rules", () => {
   test("main.ts statically imports only the pure env schema; boot and the CLI load dynamically", () => {
     const all = imports(MAIN);
     expect(all.filter((i) => !i.dynamic).map((i) => i.spec)).toEqual(["../shared/env.schema"]);
-    expect(all.filter((i) => i.dynamic).map((i) => i.spec)).toEqual(["./boot", "../cli/cli.main"]);
+    expect(all.filter((i) => i.dynamic).map((i) => i.spec)).toEqual([
+      "./boot",
+      "../cli/env.container",
+      "../cli/cli.main",
+    ]);
   });
 
   test("the CLI entry path (static, non-type imports from main.ts) never reaches src/server", () => {

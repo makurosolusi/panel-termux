@@ -12,7 +12,7 @@ import { runMigrations } from "./db/migrate";
 import { appMeta } from "./db/schema";
 import { snapshotOnBoot } from "./db/snapshot";
 import { type Env, loadEnvOrExit } from "./env";
-import { LISTEN_HOST, servePanel } from "./http/spa.serve";
+import { LISTEN_HOST, panelListenHost, servePanel } from "./http/spa.serve";
 import { log } from "./log.service";
 import { PROCESS_BOOT_ID } from "./panel/panel.service";
 import { createApiRoutes } from "./routes/api.routes";
@@ -181,7 +181,7 @@ export async function bootPanel(env: Env, opts: BootOpts = {}) {
     exit: opts.exit,
   });
   log.info(
-    `[panel] v${pkg.version} schema=${schemaVersion} open ${env.APP_BASE_URL} (listening on ${LISTEN_HOST}:${server.port})`,
+    `[panel] v${pkg.version} schema=${schemaVersion} open ${env.APP_BASE_URL} (listening on ${panelListenHost()}:${server.port})`,
   );
   return { server, shutdown, db };
 }

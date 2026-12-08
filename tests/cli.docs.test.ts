@@ -5,7 +5,7 @@ import { type ParsedArgs, runCli } from "../src/cli/cli.main";
 import { CliExit, createCliOut } from "../src/cli/cli.output";
 import { DOC_ALIASES, DOC_TOPICS, DOCS_URL, docsCommand, renderPlain } from "../src/cli/docs.command";
 
-// PLAN/07 §6.1 + §12, PLAN/08 §6: exactly 4 topics in both locales, plain text, unknown topic → 2, docs only name
+// PLAN/07 §6.1 + §12, PLAN/08 §6: exactly 7 topics in both locales, plain text, unknown topic → 2, docs only name
 // commands that exist. The CLI locale is a module singleton: every test starts in English.
 const english = () => setCliLocale({ locale: "en", source: "default" });
 beforeEach(english);
@@ -25,11 +25,11 @@ async function run(positionals: string[]) {
   }
 }
 
-const TOPICS = ["google", "cloudflare", "android", "linux", "packages", "pm2"];
+const TOPICS = ["google", "cloudflare", "android", "linux", "docker", "packages", "pm2"];
 const texts = () => Object.values(DOC_TOPICS).flatMap((d) => LOCALES.map((l) => d.text[l]));
 
 describe("panel docs", () => {
-  test("exactly the 6 topics, none empty, English and Indonesian different", () => {
+  test("exactly the 7 topics, none empty, English and Indonesian different", () => {
     expect(Object.keys(DOC_TOPICS)).toEqual(TOPICS);
     for (const t of TOPICS) {
       for (const l of LOCALES) expect(DOC_TOPICS[t]?.text[l].trim().length).toBeGreaterThan(500);

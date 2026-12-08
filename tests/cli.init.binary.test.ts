@@ -275,6 +275,18 @@ describe("binary step: what may be installed and deleted (K24)", () => {
     expect(releaseBlocker("v0.5.1", false, true)).toBeNull();
   });
 
+  test("in a container the image's own binary is never deleted, and a rerun has nothing to do", async () => {
+    const { h, root, p } = host("fresh", { container: true });
+    const r = await init(h);
+    expect(r.code).toBe(0);
+    expect(readFileSync(p.binary, "utf8")).toBe(SELF);
+    expect(existsSync(join(root, "panel-termux"))).toBe(true);
+    expect(r.text).not.toContain("Deleting the download");
+    const again = await init(h);
+    expect(again.code).toBe(0);
+    expect(again.text).not.toContain("Deleting the download");
+  });
+
   test("a file not named like our download, or one in $PREFIX/bin, is installed but never deleted", async () => {
     for (const where of ["home", "prefix"] as const) {
       const { h, p } = host("fresh");

@@ -146,7 +146,7 @@ export function linuxChecks(p: DoctorProbe): DoctorCheck[] {
           tr("free up at least 1 GB of disk space", "kosongkan ruang disk minimal 1 GB"),
         ]),
     ...packageChecks(p, l.runit),
-    ...systemdChecks(l),
+    ...(p.container ? [] : systemdChecks(l)),
     ...serviceChecks(p).filter((c) => !TERMUX_ONLY.has(c.key)),
     ...panelChecks(p),
     ...tunnelChecks(p),

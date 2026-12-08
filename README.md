@@ -185,13 +185,17 @@ A local build has no release tag, so it cannot be checked against `SHA256SUMS`, 
 
 ## Install on Linux (Debian/Ubuntu)
 
-The panel also runs on a plain Linux server (Debian 12+ or Ubuntu 22.04+, arm64 or x64, systemd), as a normal user with `sudo`. Containers, non-Debian systems and systems without systemd are not supported. Pick `arm64` or `x64`:
+The panel also runs on a plain Linux server (Debian 12+ or Ubuntu 22.04+, arm64 or x64, systemd), as a normal user with `sudo`. Docker has its own guide ([docs/cli/docker.md](docs/cli/docker.md), `panel docs docker`). Non-Debian systems and systems without systemd are not supported. Pick `arm64` or `x64`:
 
 ```sh
 cd && curl -fLo panel https://github.com/makurosolusi/panel-termux/releases/latest/download/panel-linux-<arch> && chmod +x panel && ./panel init
 ```
 
 `panel init` installs the binary to `~/panel/panel`, installs runit, util-linux, PostgreSQL and cloudflared with apt, keeps the runit folders in `~/panel/var`, and installs the `panel-termux.service` systemd unit. Restart everything with `sudo systemctl restart panel-termux`. More: `panel docs linux` or [docs/cli/linux.md](docs/cli/linux.md). The Google OAuth client and Cloudflare Access steps are the same as for the phone.
+
+## Docker / Portainer
+
+The image `ghcr.io/makurosolusi/panel-termux` (amd64, arm64) runs the whole panel in one container. In Portainer: Stacks > Add stack > Web editor, paste [deploy/docker/panel-compose.yml](deploy/docker/panel-compose.yml), fill the environment variables (`APP_BASE_URL`, `SUPER_ADMIN_EMAILS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and deploy. Details, first run, upgrades and backups: [docs/cli/docker.md](docs/cli/docker.md) or `panel docs docker`.
 
 ## Requirements and configuration
 
@@ -224,7 +228,7 @@ Google only accepts public https domains or `localhost`; a Tailscale/LAN IP cann
 | `GOOGLE_CLIENT_ID`       | yes      | –                                      | Google OAuth Client ID (type Web application).                                                                                                                          |
 | `GOOGLE_CLIENT_SECRET`   | yes      | –                                      | Google OAuth client secret. Secret.                                                                                                                                     |
 | `SUPER_ADMIN_EMAILS`     | yes      | –                                      | Google emails that become super admin, comma-separated.                                                                                                                 |
-| `PORT`                   | no       | `3200`                                 | Panel port (always listens on `127.0.0.1` only).                                                                                                                        |
+| `PORT`                   | no       | `3200`                                 | Panel port (127.0.0.1 only; in the Docker image, all interfaces of the container).                                                                                      |
 | `PANEL_DATA_DIR`         | no       | `./data`                               | Relative to the working dir. Holds `panel.db`, `secret` (data key), `snapshots/`, `fix-backups/` (file copies taken before Setup fixes), and unfinished deploy uploads. |
 | `PANEL_CONNECTIVITY_URL` | no       | `https://www.gstatic.com/generate_204` | URL the sampler checks to tell "no internet" from "site down". Change it if that address is blocked on your network.                                                    |
 | `PANEL_SKIP_SNAPSHOT`    | no       | `0`                                    | `1` = migrate anyway when the pre-migration snapshot fails (e.g. storage full). For one start only; remove it afterwards. See [Rollback](#rollback).                    |

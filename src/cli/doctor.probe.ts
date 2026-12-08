@@ -61,6 +61,8 @@ export type DoctorProbe = {
     active: boolean | null;
     root: boolean;
   } | null;
+  /** Inside the Docker image: runit is the supervisor, there is no systemd. */
+  container: boolean;
   arch: string;
   termuxEnv: CliHost["termuxEnv"];
   isTermux: boolean;
@@ -282,6 +284,7 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
     linux: linuxFacts
       ? { runit: linuxFacts[0], enabled: linuxFacts[1], active: linuxFacts[2], root: host.proc.uid === 0 }
       : null,
+    container: host.container === true,
     arch: host.arch,
     termuxEnv: host.termuxEnv,
     isTermux: existsSync(p.pkg) || existsSync(p.apt) || Boolean(host.termuxEnv.TERMUX_VERSION),

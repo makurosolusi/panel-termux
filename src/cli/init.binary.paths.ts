@@ -17,6 +17,7 @@ export const srcDir = (host: CliHost) => join(host.paths.home, "panel-src");
  * bun. The fake host only ever deletes inside its sandbox, so `PANEL_CLI_FAKE=… dist/panel` never removes a build.
  */
 export function downloadPath(host: CliHost): string | null {
+  if (host.container) return null; // the image's own binary is permanent (the entrypoint runs it on every start)
   if (!existsSync(host.selfPath) || !DOWNLOAD_NAMES.has(basename(host.selfPath))) return null;
   const self = realpathSync(host.selfPath);
   const bin = host.paths.binDir;

@@ -11,8 +11,9 @@ Same panel, same `panel init`.
 - A Google OAuth client and a domain for Cloudflare Tunnel: `panel docs google`,
   `panel docs cloudflare`.
 
-Not supported: containers (Docker, LXC), distributions that are not Debian-based, and systems
-without systemd (for example proot-distro on a phone: use the Termux mode there).
+Not supported: LXC, distributions that are not Debian-based, and systems without systemd (for
+example proot-distro on a phone: use the Termux mode there). Docker has its own guide:
+`panel docs docker`.
 
 ## Install
 

@@ -7,7 +7,7 @@ import { type ExecOptions, type ExecResult, runitVarDir, runTermux, termuxPrefix
 import { createTermuxSystem } from "../server/system/system.select";
 import type { SystemAdapters } from "../server/system/system.types";
 import type { LinkFn } from "../shared/file.link";
-import { BUILD_PLATFORM, type Platform } from "../shared/platform";
+import { BUILD_PLATFORM, isContainer, type Platform } from "../shared/platform";
 import { listProcs, localHealth, pidAlive, procComm, procExeId } from "./cli.host.proc";
 import { childEnv, confirmOnTty, FakeScenarioError, fakeAnswers, runVisible } from "./cli.host.run";
 import { tr } from "./cli.locale";
@@ -81,6 +81,8 @@ export type FakeScenarioName = (typeof FAKE_SCENARIOS)[number];
 /** What the CLI may ask of the phone. Two implementations: termux (below) and fake (cli.host.fake.ts). */
 export interface CliHost {
   mode: "termux" | "linux" | "fake";
+  /** Docker image: runsvdir is started by the entrypoint, packages are baked in, no systemd/sudo (isContainer). */
+  container?: boolean;
   paths: CliPaths;
   arch: string;
   termuxEnv: TermuxEnv;
@@ -190,6 +192,7 @@ export function createTermuxHost(platform: Platform = "termux"): CliHost {
   let system: SystemAdapters | undefined;
   return {
     mode: platform,
+    ...(isContainer(platform) ? { container: true } : {}),
     paths,
     arch: process.arch,
     termuxEnv: process.env as TermuxEnv,

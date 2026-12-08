@@ -1,0 +1,44 @@
+#!/bin/sh
+# Entrypoint of the panel image: starts runsvdir (the supervisor), runs `panel init`, stays up until stopped.
+# Logs go to stdout (Portainer "Logs"). Never prints environment values.
+SVDIR="$HOME/panel/var/service"
+VAR="$HOME/panel/var"
+export SVDIR
+log() { echo "[panel-entrypoint] $*"; }
+
+mkdir -p "$VAR/service" "$VAR/log" "$VAR/run" "$VAR/tmp"
+
+# runsvdir gets a clean environment: services must not inherit the Google/Cloudflare values of the container.
+env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 PANEL_CONTAINER=1 runsvdir -P "$SVDIR" &
+RUNSVDIR=$!
+echo "$RUNSVDIR" >"$VAR/run/service-daemon.pid"
+
+INIT=
+stop() {
+  trap '' TERM INT
+  log "stopping"
+  [ -n "$INIT" ] && kill "$INIT" 2>/dev/null
+  sv -w 100 force-stop "$SVDIR"/* >/dev/null 2>&1
+  kill -HUP "$RUNSVDIR" 2>/dev/null
+  wait "$RUNSVDIR" 2>/dev/null
+  exit 0
+}
+trap stop TERM INT
+
+# $PANEL_INIT_ARGS is split on purpose (e.g. "--skip tunnel")
+# shellcheck disable=SC2086
+/usr/local/bin/panel init --yes $PANEL_INIT_ARGS &
+INIT=$!
+rc=0
+wait "$INIT" || rc=$?
+INIT=
+case "$rc" in
+  0) log "ready" ;;
+  3) log "action needed: open the container console and run: panel init (e.g. Cloudflare tunnel login)" ;;
+  *) log "panel init failed (exit $rc); the container keeps running, open the console and run: panel doctor" ;;
+esac
+
+# a trapped signal interrupts `wait`; loop until runsvdir is really gone
+while kill -0 "$RUNSVDIR" 2>/dev/null; do wait "$RUNSVDIR" 2>/dev/null; done
+log "supervisor exited"
+exit 1

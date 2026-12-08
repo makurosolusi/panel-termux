@@ -10,6 +10,7 @@ import { ENV_VARS, type EnvVar, type EnvVarName, isEnvValueMissing, renderEnvTem
 import { probePaths } from "./cli.host";
 import { activeCliLocale, tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
+import { containerEnvValues } from "./env.container";
 import { defineStep, INIT_EXIT, type InitContext, type PlanLine } from "./init.types";
 
 const ENV_MODE = 0o600;
@@ -32,6 +33,8 @@ export type EnvStepState = {
   missing: EnvVarName[];
   fill: Partial<Record<EnvVarName, string>>;
   invalid: string | null;
+  /** Container mode: captured container variables whose value is not yet in the file (written, overwriting). */
+  sync: Partial<Record<EnvVarName, string>>;
 };
 
 /** `panel.contoh.com`, `https://Panel.contoh.com/` → `panel.contoh.com`; null when not a valid hostname. */
@@ -116,14 +119,38 @@ function prefill(ctx: InitContext, text: string | null): EnvStepState["fill"] {
   return fill;
 }
 
+/** Container mode: the container's own variables differing from `text`; a value `.env` cannot hold fails by name. */
+function containerSync(ctx: InitContext, text: string | null): EnvStepState["sync"] {
+  const sync: EnvStepState["sync"] = {};
+  if (!ctx.host.container) return sync;
+  for (const [name, value] of Object.entries(containerEnvValues())) {
+    if (envValueProblem(value) !== null)
+      throw new CliExit(
+        INIT_EXIT.failed,
+        tr(
+          `${name} cannot be stored in .env (too long, or it holds quotes/new lines).`,
+          `${name} tidak bisa disimpan di .env (terlalu panjang atau berisi tanda kutip/baris baru).`,
+        ),
+        tr("fix the value in the container environment", "perbaiki nilainya di environment container"),
+      );
+    if (envValue(text, name) !== value) sync[name as EnvVarName] = value;
+  }
+  return sync;
+}
+
 async function detect(ctx: InitContext): Promise<EnvStepState> {
   const file = probePaths(ctx.host.paths).envFile;
-  const text = readTextOrNull(file);
+  const onDisk = readTextOrNull(file);
+  const sync = containerSync(ctx, onDisk);
+  // missing/invalid are judged on the file as it will be once the container values are written
+  const synced = Object.entries(sync);
+  const text = synced.length === 0 ? onDisk : synced.reduce((t, [k, v]) => setEnvLine(t, k, v), onDisk ?? "");
   const missing = REQUIRED.filter((v) => isEnvValueMissing(v, envValue(text, v.name))).map((v) => v.name as EnvVarName);
   return {
     file,
-    text,
-    wideMode: text !== null && (statSync(file).mode & 0o777) !== ENV_MODE,
+    text: onDisk,
+    sync,
+    wideMode: onDisk !== null && (statSync(file).mode & 0o777) !== ENV_MODE,
     missing,
     fill: prefill(ctx, text),
     invalid: text !== null && missing.length === 0 ? envError(text) : null,
@@ -141,6 +168,15 @@ function plan(ctx: InitContext, s: EnvStepState): PlanLine[] {
     lines.push({
       kind: "action",
       text: tr(`Setting the mode of ${name} to 600`, `Mengatur izin ${name} menjadi 600`),
+    });
+  const synced = Object.keys(s.sync).join(", ");
+  if (synced)
+    lines.push({
+      kind: "action",
+      text: tr(
+        `Writing ${name} from the container environment: ${synced}`,
+        `Menulis ${name} dari environment container: ${synced}`,
+      ),
     });
   if (s.missing.length > 0) {
     const names = s.missing.join(", ");
@@ -235,6 +271,10 @@ async function apply(ctx: InitContext, s: EnvStepState): Promise<void> {
   else if (s.wideMode) {
     chmodSync(s.file, ENV_MODE);
     ctx.state.changed.push(s.file);
+  }
+  for (const [name, value] of Object.entries(s.sync)) {
+    text = setEnvLine(text, name, value);
+    save();
   }
   const left: EnvVarName[] = [];
   let googleShown = false;

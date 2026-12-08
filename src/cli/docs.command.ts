@@ -2,9 +2,11 @@
 // no ANSI. English at docs/cli/<topic>.md, Indonesian at docs/cli/id/<topic>.md, picked by the CLI locale.
 import ANDROID from "../../docs/cli/android.md" with { type: "text" };
 import CLOUDFLARE from "../../docs/cli/cloudflare.md" with { type: "text" };
+import DOCKER from "../../docs/cli/docker.md" with { type: "text" };
 import GOOGLE from "../../docs/cli/google.md" with { type: "text" };
 import ID_ANDROID from "../../docs/cli/id/android.md" with { type: "text" };
 import ID_CLOUDFLARE from "../../docs/cli/id/cloudflare.md" with { type: "text" };
+import ID_DOCKER from "../../docs/cli/id/docker.md" with { type: "text" };
 import ID_GOOGLE from "../../docs/cli/id/google.md" with { type: "text" };
 import ID_LINUX from "../../docs/cli/id/linux.md" with { type: "text" };
 import ID_PACKAGES from "../../docs/cli/id/packages.md" with { type: "text" };
@@ -48,6 +50,13 @@ export const DOC_TOPICS: Record<string, Topic> = {
       id: "Linux biasa (Debian/Ubuntu): pasang, restart, hapus",
     },
     text: { en: LINUX, id: ID_LINUX },
+  },
+  docker: {
+    summary: {
+      en: "Docker / Portainer: compose file, variables, first run",
+      id: "Docker / Portainer: file compose, variabel, jalan pertama",
+    },
+    text: { en: DOCKER, id: ID_DOCKER },
   },
   packages: {
     summary: {

@@ -135,7 +135,8 @@ export function verifyLine(o: VerifyOutcome): CheckLine {
 }
 
 /** Dry-run preview (§4.1): what the check would say about this binary; `--skip-verify` = a warning, no fetch. */
-export async function previewVerify(ctx: InitContext, file: string): Promise<CheckLine> {
+export async function previewVerify(ctx: InitContext, file: string): Promise<CheckLine | null> {
+  if (ctx.host.container) return null; // the image binary is the release: nothing to fetch
   if (ctx.args.skipVerify) return skipLine();
   return verifyLine(await checkRelease(ctx, file));
 }
@@ -146,6 +147,7 @@ export async function previewVerify(ctx: InitContext, file: string): Promise<Che
  * removes `file` when this throws.
  */
 export async function verifyInstall(ctx: InitContext, file: string): Promise<void> {
+  if (ctx.host.container) return; // the image binary is the release: no SHA256SUMS fetch, works offline
   if (ctx.args.skipVerify) {
     const skip = skipLine();
     ctx.out.check(skip.kind, skip.text);

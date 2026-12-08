@@ -183,13 +183,17 @@ Build lokal tidak punya tag rilis sehingga tidak bisa dicek dengan `SHA256SUMS`,
 
 ## Instal di Linux (Debian/Ubuntu)
 
-Panel juga berjalan di server Linux biasa (Debian 12+ atau Ubuntu 22.04+, arm64 atau x64, systemd), sebagai pengguna biasa dengan `sudo`. Container, sistem non-Debian, dan sistem tanpa systemd tidak didukung. Pilih `arm64` atau `x64`:
+Panel juga berjalan di server Linux biasa (Debian 12+ atau Ubuntu 22.04+, arm64 atau x64, systemd), sebagai pengguna biasa dengan `sudo`. Docker punya panduan sendiri ([docs/cli/id/docker.md](docs/cli/id/docker.md), `panel docs docker`). Sistem non-Debian dan sistem tanpa systemd tidak didukung. Pilih `arm64` atau `x64`:
 
 ```sh
 cd && curl -fLo panel https://github.com/makurosolusi/panel-termux/releases/latest/download/panel-linux-<arch> && chmod +x panel && ./panel init
 ```
 
 `panel init` memasang binary ke `~/panel/panel`, memasang runit, util-linux, PostgreSQL, dan cloudflared lewat apt, menyimpan folder runit di `~/panel/var`, dan memasang unit systemd `panel-termux.service`. Restart semuanya dengan `sudo systemctl restart panel-termux`. Selengkapnya: `panel docs linux` atau [docs/cli/id/linux.md](docs/cli/id/linux.md). Langkah OAuth client Google dan Cloudflare Access sama seperti di HP.
+
+## Docker / Portainer
+
+Image `ghcr.io/makurosolusi/panel-termux` (amd64, arm64) menjalankan seluruh panel dalam satu container. Di Portainer: Stacks > Add stack > Web editor, tempel [deploy/docker/panel-compose.yml](deploy/docker/panel-compose.yml), isi environment variable (`APP_BASE_URL`, `SUPER_ADMIN_EMAILS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), lalu deploy. Detail, jalan pertama, upgrade, dan backup: [docs/cli/id/docker.md](docs/cli/id/docker.md) atau `panel docs docker`.
 
 ## Kebutuhan dan konfigurasi
 
@@ -222,7 +226,7 @@ Google hanya menerima domain https publik atau `localhost`; IP Tailscale/LAN tid
 | `GOOGLE_CLIENT_ID`       | ya    | –                                      | Client ID OAuth Google (tipe Web application).                                                                                                                                   |
 | `GOOGLE_CLIENT_SECRET`   | ya    | –                                      | Client secret OAuth Google. Rahasia.                                                                                                                                             |
 | `SUPER_ADMIN_EMAILS`     | ya    | –                                      | Email Google yang menjadi super admin, dipisah koma.                                                                                                                             |
-| `PORT`                   | tidak | `3200`                                 | Port panel (selalu listen di `127.0.0.1` saja).                                                                                                                                  |
+| `PORT`                   | tidak | `3200`                                 | Port panel (hanya 127.0.0.1; di image Docker, semua interface container).                                                                                                        |
 | `PANEL_DATA_DIR`         | tidak | `./data`                               | Relatif ke working dir. Berisi `panel.db`, `secret` (kunci data), `snapshots/`, `fix-backups/` (salinan file sebelum perbaikan Persiapan), dan upload deploy yang belum selesai. |
 | `PANEL_CONNECTIVITY_URL` | tidak | `https://www.gstatic.com/generate_204` | URL yang dicek sampler untuk membedakan "tidak ada internet" dari "situs mati". Ganti bila alamat itu diblokir di jaringanmu.                                                    |
 | `PANEL_SKIP_SNAPSHOT`    | tidak | `0`                                    | `1` = tetap migrasi walau snapshot pra-migrasi gagal (mis. penyimpanan penuh). Hanya untuk satu kali start; hapus lagi setelahnya. Lihat [Rollback](#rollback).                  |

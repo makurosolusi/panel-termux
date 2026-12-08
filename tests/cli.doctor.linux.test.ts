@@ -20,13 +20,14 @@ type Answers = {
 
 let n = 0;
 /** Linux-layout fake host with systemd/dpkg answers; `unit` defaults to enabled and active. */
-function linuxHost(a: Answers = {}): FakeHost {
+function linuxHost(a: Answers = {}, container = false): FakeHost {
   const root = join(tmp, `linux-${n++}`);
   mkdirSync(root, { recursive: true });
   const unit = a.unit ?? "enabled";
   return createFakeHost("ready", {
     root,
     platform: "linux",
+    ...(container ? { container } : {}),
     execAnswers: (tool, args) => {
       if (tool === "dpkg" && args[1] === "cloudflared" && a.cloudflared === false) return fail();
       if (tool === "dpkg" && args[1] === "runit") return a.runit === false ? fail() : ok(DPKG_RUNIT);
@@ -98,6 +99,13 @@ describe("linux doctor", () => {
     expect(unit?.state).toBe("warning");
     expect(unit?.hint).toContain("sudo apt-get install -y dbus");
     expect(get(r, "systemd_active")?.state).toBe("info");
+  });
+
+  test("inside the container there are no systemd rows", async () => {
+    const keys = (await doctor(linuxHost({}, true))).checks.map((c) => c.key);
+    expect(keys).not.toContain("systemd_unit");
+    expect(keys).not.toContain("systemd_active");
+    expect(keys).toContain("pkg_runit");
   });
 
   test("missing package is an error with the apt command", async () => {
