@@ -119,3 +119,100 @@ jobs:
         run: |
           sudo journalctl -u panel-termux --no-pager -n 200 || true
           for f in ~/panel/var/log/*/current; do echo "== $f"; tail -n 100 "$f" || true; done
+
+  # The Docker image end to end (deploy/docker): build from the linux binary, start the compose file, wait for healthy,
+  # check PostgreSQL and doctor inside, restart, and a clean stop. No Cloudflare here: init runs with --skip tunnel.
+  docker-e2e:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x64
+            image_arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            image_arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+      - name: Entrypoint syntax
+        run: sh -n deploy/docker/panel-entrypoint
+      - name: Build the Linux binary and the image
+        run: |
+          mkdir -p dist/docker
+          bun scripts/build.ts bun-linux-${{ matrix.arch }} dist/docker/panel-${{ matrix.image_arch }}
+          docker build -f deploy/docker/Dockerfile -t panel-termux:ci .
+
+      # test-only: dummy values; the panel never talks to Google in this job.
+      - name: Compose override
+        run: |
+          cat >"$RUNNER_TEMP/override.yml" <<'YAMLEOF'
+          services:
+            panel:
+              image: panel-termux:ci
+              pull_policy: never
+              environment:
+                APP_BASE_URL: http://localhost:3200
+                SUPER_ADMIN_EMAILS: ci@example.org
+                GOOGLE_CLIENT_ID: test-only.apps.googleusercontent.com
+                GOOGLE_CLIENT_SECRET: test-only-secret
+                PANEL_INIT_ARGS: --skip tunnel
+                PANEL_DEV_INSTALL: "1"
+          YAMLEOF
+          echo "COMPOSE=docker compose -p panel-ci -f deploy/docker/panel-compose.yml -f $RUNNER_TEMP/override.yml" >>"$GITHUB_ENV"
+          docker compose -p panel-ci -f deploy/docker/panel-compose.yml -f "$RUNNER_TEMP/override.yml" up -d
+
+      - name: Wait until healthy
+        run: |
+          for _ in $(seq 1 48); do
+            s=$($COMPOSE ps -q panel | xargs docker inspect -f '{{.State.Health.Status}}')
+            echo "health: $s"
+            [ "$s" = healthy ] && exit 0
+            sleep 5
+          done
+          exit 1
+
+      - name: Checks
+        run: |
+          curl -fsS 127.0.0.1:3200/api/health
+          $COMPOSE exec -T panel psql -U postgres -c 'select 1'
+          # doctor exits 1 on the tunnel rows (skipped here); nothing else may be an error
+          $COMPOSE exec -T panel panel doctor --json >"$RUNNER_TEMP/doctor.json" || true
+          jq -r '.checks[] | select(.state == "error") | "error: \(.key) \(.label)"' "$RUNNER_TEMP/doctor.json"
+          jq -e '[.checks[] | select(.state == "error") | .key] - ["cf_cert", "cf_config", "svc_cloudflared", "tunnel"] | length == 0' "$RUNNER_TEMP/doctor.json"
+
+      - name: Restart
+        run: |
+          $COMPOSE restart
+          for _ in $(seq 1 48); do
+            s=$($COMPOSE ps -q panel | xargs docker inspect -f '{{.State.Health.Status}}')
+            [ "$s" = healthy ] && exit 0
+            sleep 5
+          done
+          exit 1
+
+      - name: Stop exits cleanly
+        run: |
+          id=$($COMPOSE ps -q panel)
+          $COMPOSE stop
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0 ]
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          $COMPOSE logs --no-color --tail 200 || true
+          $COMPOSE start || true
+          $COMPOSE exec -T panel sh -c 'for f in ~/panel/var/log/*/current; do echo "== $f"; tail -n 100 "$f"; done' || true

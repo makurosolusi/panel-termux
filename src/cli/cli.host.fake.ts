@@ -70,6 +70,8 @@ export type FakeHostOptions = {
   linkFails?: boolean;
   /** Path layout of the fake: "linux" gives the ~/panel/var path layout (mode stays "fake"); default "termux". */
   platform?: Platform;
+  /** Container mode (Docker image): init uses CONTAINER_INIT_STEPS; needs platform "linux". */
+  container?: boolean;
 };
 
 /** Pid of the fake runsvdir (service-daemon pidfile) and of the supervised panel (= createFakeSystem `panelPid`). */
@@ -361,6 +363,7 @@ export function createFakeHost(scenario: FakeScenarioName, opts: FakeHostOptions
     scenario,
     records,
     mode: "fake",
+    ...(opts.container ? { container: true } : {}),
     paths,
     arch: "arm64",
     termuxEnv: { TERMUX_VERSION: "0.118.3", TERMUX_APK_RELEASE: "F_DROID" },

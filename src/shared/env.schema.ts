@@ -65,8 +65,8 @@ export const ENV_VARS = [
     required: false,
     default: "3200",
     description: {
-      en: "Panel port (always listens on 127.0.0.1 only).",
-      id: "Port panel (selalu listen di 127.0.0.1 saja).",
+      en: "Panel port (127.0.0.1 only; in the Docker image, all interfaces of the container).",
+      id: "Port panel (hanya 127.0.0.1; di image Docker, semua interface container).",
     },
     secret: false,
   },

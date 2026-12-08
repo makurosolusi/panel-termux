@@ -20,6 +20,8 @@ if (import.meta.main) {
   } else {
     // PANEL_LANG is a panel variable (scrubbed for children) but picks the CLI language (E12): keep it for runCli.
     const lang = process.env.PANEL_LANG;
+    // container mode: `init` copies these into .env (it ignores the snapshot on any other host)
+    (await import("../cli/env.container")).captureContainerEnv();
     scrubPanelEnv();
     const { runCli } = await import("../cli/cli.main");
     process.exitCode = await runCli(argv, { env: { ...process.env, PANEL_LANG: lang } });

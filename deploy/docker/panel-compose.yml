@@ -1,0 +1,35 @@
+# Panel for Docker / Portainer. Nothing else is needed: no build, no local files.
+# Portainer: Stacks > Add stack > Web editor > paste this file, fill "Environment variables" below the editor
+# (APP_BASE_URL, SUPER_ADMIN_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET), then Deploy the stack.
+# Docker CLI: put the same variables in a .env file next to this file and run `docker compose up -d`.
+# Guide: docs/cli/docker.md (or `panel docs docker`).
+services:
+  panel:
+    image: ghcr.io/makurosolusi/panel-termux:${PANEL_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      # The address people open (https://panel.example.com, or http://<host>:3200 without a domain).
+      APP_BASE_URL: ${APP_BASE_URL}
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS}
+      # Google OAuth client; redirect URI = <APP_BASE_URL>/api/auth/callback/google
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      PANEL_LANG: ${PANEL_LANG:-en}
+      # Extra arguments of `panel init`; use "--skip tunnel" when you have no Cloudflare domain.
+      PANEL_INIT_ARGS: ${PANEL_INIT_ARGS:-}
+    volumes:
+      # Everything lives here (database, sites, .env, Cloudflare login). Removing the volume deletes it all.
+      - panel-data:/data
+    ports:
+      # Set PANEL_BIND=0.0.0.0 to open the panel on the LAN (without a Cloudflare tunnel).
+      - "${PANEL_BIND:-127.0.0.1}:${PANEL_PORT:-3200}:3200"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3200/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 3m
+    stop_grace_period: 2m
+
+volumes:
+  panel-data:

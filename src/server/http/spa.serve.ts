@@ -1,4 +1,5 @@
 import { DEPLOY_CHUNK_SIZE } from "../../shared/deploy.types";
+import { isContainer } from "../../shared/platform";
 import touchIconPng from "../../web/assets/apple-touch-icon.png" with { type: "file" };
 import ogPng from "../../web/assets/og.png" with { type: "file" };
 import spa from "../../web/index.html";
@@ -8,6 +9,11 @@ import { pageHead, robotsTxt, sitemapXml } from "./seo";
 
 /** Loopback only: the panel is reached through the Cloudflare tunnel, never exposed on the LAN. */
 export const LISTEN_HOST = "127.0.0.1";
+/**
+ * Bind host of the main panel server. In the Docker image it must be 0.0.0.0: that is the container's own network
+ * namespace, and 127.0.0.1 there would be unreachable through the published port (compose decides what is exposed).
+ */
+export const panelListenHost = (container = isContainer()): string => (container ? "0.0.0.0" : LISTEN_HOST);
 /** Hard cap on any request body (one deploy chunk + headroom); JSON routes are capped lower in api.handler. */
 const MAX_BODY_BYTES = DEPLOY_CHUNK_SIZE + 1024 * 1024;
 const HTTP_NOT_FOUND = 404;
@@ -146,7 +152,7 @@ export function servePanel(
 
   const devBundle: Record<string, typeof spa> = development ? { [DEV_SPA_PATH]: spa } : {};
   const server: Bun.Server<undefined> = Bun.serve({
-    hostname: LISTEN_HOST,
+    hostname: panelListenHost(),
     port,
     development,
     idleTimeout,

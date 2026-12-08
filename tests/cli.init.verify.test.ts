@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { createFakeHost, type FakeHostOptions } from "@/cli/cli.host.fake";
 import { createCliOut } from "@/cli/cli.output";
 import type { InitContext } from "@/cli/init.types";
-import { checkRelease, RELEASE_ASSET, RELEASE_DOWNLOAD_URL, sumFor, verifyLine } from "@/cli/init.verify";
+import {
+  checkRelease,
+  previewVerify,
+  RELEASE_ASSET,
+  RELEASE_DOWNLOAD_URL,
+  sumFor,
+  verifyInstall,
+  verifyLine,
+} from "@/cli/init.verify";
 
 const tmp = mkdtempSync(join(tmpdir(), "panel-cli-verify-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -80,5 +88,21 @@ describe("verifyLine", () => {
     expect(off.kind).toBe("error");
     expect(off.hint).toContain("--skip-verify");
     expect(verifyLine({ kind: "mismatch", tag: TAG, detail: "x" }).kind).toBe("error");
+  });
+});
+
+describe("container mode: the image binary is the release", () => {
+  test("verifyInstall and previewVerify do nothing and fetch nothing", async () => {
+    const host = createFakeHost("fresh", {
+      root: mkdtempSync(join(tmp, "c-")),
+      tty: false,
+      answers: [],
+      container: true,
+      fetch: respond("", 500),
+    });
+    const ctx = { host, args: { skipVerify: false } } as unknown as InitContext;
+    await verifyInstall(ctx, file);
+    expect(await previewVerify(ctx, file)).toBeNull();
+    expect(host.records.filter((r) => r.kind === "fetch")).toEqual([]);
   });
 });

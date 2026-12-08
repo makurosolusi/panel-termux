@@ -9,6 +9,7 @@ import type { CliIo, Command, ParsedArgs } from "./cli.main";
 import { CliExit } from "./cli.output";
 import { binaryStep } from "./init.binary";
 import { bootStep } from "./init.boot";
+import { CONTAINER_INIT_STEPS } from "./init.container";
 import { docsStep } from "./init.docs";
 import { envStep } from "./init.env";
 import { chooseInitLanguage } from "./init.language";
@@ -77,7 +78,7 @@ export const INIT_STEPS: readonly InitStep[] = [
 
 /** Steps of a host's platform (Termux: INIT_STEPS; plain Linux, also the fake with the linux layout: LINUX_INIT_STEPS). */
 export const initStepsFor = (host: CliHost): readonly InitStep[] =>
-  hostPlatform(host) === "linux" ? LINUX_INIT_STEPS : INIT_STEPS;
+  host.container ? CONTAINER_INIT_STEPS : hostPlatform(host) === "linux" ? LINUX_INIT_STEPS : INIT_STEPS;
 
 const usage = (message: string) =>
   new CliExit(INIT_EXIT.usage, message, tr("see: panel init --help", "lihat: panel init --help"));

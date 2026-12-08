@@ -116,7 +116,7 @@ describe("renderEnvTemplate", () => {
   const optional = [
     "",
     "# --- Optional: remove the # to change the default ---",
-    "# Panel port (always listens on 127.0.0.1 only).",
+    "# Panel port (127.0.0.1 only; in the Docker image, all interfaces of the container).",
     "# PORT=3200",
     "# Folder of panel.db and the secret (back it up). Relative to the working directory.",
     "# PANEL_DATA_DIR=./data",
@@ -143,7 +143,7 @@ describe("renderEnvTemplate", () => {
   const optionalId = [
     "",
     "# --- Opsional: hapus tanda # untuk mengubah nilai bawaan ---",
-    "# Port panel (selalu listen di 127.0.0.1 saja).",
+    "# Port panel (hanya 127.0.0.1; di image Docker, semua interface container).",
     "# PORT=3200",
     "# Folder panel.db dan secret (cadangkan!). Relatif ke working directory.",
     "# PANEL_DATA_DIR=./data",

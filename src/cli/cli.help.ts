@@ -17,7 +17,7 @@ Commands:
   panel serve             Run the panel server (runit runs ./panel without arguments).
   panel init [options]    Install, update or repair the panel on this phone. Try first: panel init --dry-run
   panel doctor [--json]   Check the phone: packages, services, .env, sites, tunnel. Changes nothing.
-  panel docs [topic]      Short guides: google, cloudflare, android, linux, packages, pm2.
+  panel docs [topic]      Short guides: google, cloudflare, android, linux, docker, packages, pm2.
   panel env [--full]      Print an empty .env template. Example: panel env > .env.new
   panel rollback [--db]   Go back to the previous binary (panel.prev).
   panel move-sites        Move the sites from pm2 to runit, once (plan only; --apply, --rollback).
@@ -38,7 +38,7 @@ Perintah:
   panel serve             Jalankan server panel (runit menjalankan ./panel tanpa argumen).
   panel init [opsi]       Pasang, perbarui, atau perbaiki panel di HP ini. Coba dulu: panel init --dry-run
   panel doctor [--json]   Periksa HP: paket, layanan, .env, situs, tunnel. Tidak mengubah apa pun.
-  panel docs [topik]      Panduan singkat: google, cloudflare, android, linux, packages.
+  panel docs [topik]      Panduan singkat: google, cloudflare, android, linux, docker, packages.
   panel env [--full]      Cetak template .env kosong. Contoh: panel env > .env.new
   panel rollback [--db]   Kembali ke binary sebelumnya (panel.prev).
   panel move-sites        Pindahkan situs dari pm2 ke runit, sekali (hanya rencana; --apply, --rollback).
@@ -103,7 +103,7 @@ Options:
 Exit codes: 0 no errors (warnings allowed), 1 at least one error.`,
     docs: `Usage: panel docs [topic]
 
-Without a topic: the list of topics. Topics: google, cloudflare, android, linux, packages, pm2.`,
+Without a topic: the list of topics. Topics: google, cloudflare, android, linux, docker, packages, pm2.`,
     env: `Usage: panel env [--full]   (same as: panel --env)
 
 Prints a .env template with empty values to stdout; notes go to stderr. Your .env is never read.
@@ -173,7 +173,7 @@ Opsi:
 Kode keluar: 0 tidak ada error (peringatan boleh), 1 ada error.`,
     docs: `Pemakaian: panel docs [topik]
 
-Tanpa topik: daftar topik. Topik: google, cloudflare, android, linux, packages.`,
+Tanpa topik: daftar topik. Topik: google, cloudflare, android, linux, docker, packages.`,
     env: `Pemakaian: panel env [--full]   (sama dengan: panel --env)
 
 Mencetak template .env dengan nilai kosong ke stdout; catatan ke stderr. Isi .env Anda tidak pernah dibaca.

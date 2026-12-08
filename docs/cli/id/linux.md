@@ -11,8 +11,8 @@ Panel dan `panel init` yang sama.
 - OAuth client Google dan domain untuk Cloudflare Tunnel: `panel docs google`,
   `panel docs cloudflare`.
 
-Tidak didukung: container (Docker, LXC), distribusi non-Debian, dan sistem tanpa systemd
-(misalnya proot-distro di HP: pakai mode Termux di sana).
+Tidak didukung: LXC, distribusi non-Debian, dan sistem tanpa systemd (misalnya proot-distro di HP:
+pakai mode Termux di sana). Docker punya panduan sendiri: `panel docs docker`.
 
 ## Pasang
 
