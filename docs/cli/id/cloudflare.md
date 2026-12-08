@@ -45,7 +45,7 @@ export HOME=/data/data/com.termux/files/home
 exec cloudflared tunnel --no-autoupdate run <nama> 2>&1
 ```
 
-7. Isi `APP_BASE_URL=https://panel.<domain>` di `~/panel/.env`, lalu `sv restart panel`.
+7. Isi `APP_BASE_URL=https://panel.<domain>` di `~/panel/.env`, lalu `panel service restart`.
 
 ## Lindungi halaman privat dengan Cloudflare Access
 

@@ -26,21 +26,19 @@ runit (Termux:Boot + panel watchdog every 15 min) ─┬─ panel, postgres, clo
 ## Rules
 
 - **Secrets:** never `cat` or print `.env` files, `~/.cloudflared/*.json`, `~/.cloudflared/cert.pem` or `~/.ssh/*`. Check that they exist or list key names only (`cut -d= -f1 .env`).
-- **Never use `pkill -f` / `pgrep -f`.** The pattern also matches your own ssh shell and ends the session. Use `sv`, `pgrep -x`, or a pid from a file.
+- **Never use `pkill -f` / `pgrep -f`.** The pattern also matches your own ssh shell and ends the session. Use `panel service`, `pgrep -x`, or a pid from a file.
 - **SSH is key-only.** Do not touch sshd, `~/.ssh/authorized_keys` or `$PREFIX/etc/ssh/` without the owner's permission: one mistake and remote access is gone.
-- In a non-login shell (a command over ssh), first run `export SVDIR=$PREFIX/var/service LOGDIR=$PREFIX/var/log` before `sv`.
+- Manage services with `panel service status|start|stop|restart|logs` (it sets SVDIR and LOGDIR itself); raw `sv` over ssh needs `export SVDIR=$PREFIX/var/service LOGDIR=$PREFIX/var/log` first.
 - To bring runit back, run `~/panel/panel-watchdog`, not `service-daemon start`: the watchdog starts runsvdir only when none is alive (a second runsvdir starts a second runsv per service).
-- Removing the `down` file of a service whose runsv already runs does **not** start it. Also run `sv up <name>`.
-- After a `pkg upgrade` that touched `openssh`, run `sv restart sshd`. `cloudflared` and `postgresql` are held on purpose: read `panel docs packages` before upgrading them.
+- Removing the `down` file of a service whose runsv already runs does **not** start it. Also run `panel service start <name>`.
+- After a `pkg upgrade` that touched `openssh`, run `panel service restart sshd`. `cloudflared` and `postgresql` are held on purpose: read `panel docs packages` before upgrading them.
 - **Never install or run pm2.** Every site is already the runit service `site-<name>`; pm2 next to it starts each site twice.
-- Create, start, stop, deploy and delete sites in the panel, not by editing `apps.json` or `config.yml`. State and logs: `sv status site-<name>`, `$PREFIX/var/log/sv/site-<name>/current`.
+- Create, start, stop, deploy and delete sites in the panel, not by editing `apps.json` or `config.yml`. State and logs: `panel service status site-<name>`, `panel service logs site-<name>`.
 - Docker/Podman cannot run here (no user namespaces, cgroups or KVM). Every app is a native binary run by runit; glibc binaries run through `grun` (package `glibc-runner`).
 
 ## Quick health check
 
 ```sh
 panel doctor
-export SVDIR=$PREFIX/var/service
-sv status panel sshd postgres cloudflared
-sv status $SVDIR/site-*      # every site, if any
+panel service status      # panel, sshd, postgres, cloudflared and every site
 ```

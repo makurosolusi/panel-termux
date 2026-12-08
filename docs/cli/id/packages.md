@@ -18,15 +18,15 @@ Lewat ssh, jalankan dulu `export SVDIR=$PREFIX/var/service`.
 ```
 S=$PREFIX/var/service/cloudflared
 cp $S/run ~/cloudflared.run.bak
-sv down cloudflared
+panel service stop cloudflared --yes
 apt-mark unhold cloudflared
 pkg install cloudflared
 cp ~/cloudflared.run.bak $S/run
 chmod 700 $S/run
 rm -f $S/down
-sv up cloudflared
+panel service start cloudflared
 apt-mark hold cloudflared
-sv status cloudflared
+panel service status cloudflared
 ```
 
 Hasil terakhir harus `run:`. Cadangan disimpan di luar folder layanan karena upgrade menghapus
@@ -38,12 +38,12 @@ Cadangkan database **sebelum** upgrade. Setelah upgrade, data lama tidak bisa di
 
 ```
 pg_dumpall -U postgres > ~/pg-semua.sql
-sv down postgres
+panel service stop postgres --yes
 apt-mark unhold postgresql
 pkg install postgresql
 mv $PREFIX/var/lib/postgresql $PREFIX/var/lib/postgresql.lama
 initdb -U postgres -D $PREFIX/var/lib/postgresql
-sv up postgres
+panel service start postgres
 psql -U postgres -d postgres -f ~/pg-semua.sql
 apt-mark hold postgresql
 ```

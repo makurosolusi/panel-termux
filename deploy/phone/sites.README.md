@@ -53,12 +53,10 @@ Open the site in the panel → **Deploy** → upload the new binary. The panel k
 
 ## Everyday commands
 
-Over ssh, first run `export SVDIR=$PREFIX/var/service`.
-
 ```sh
-sv status site-<name>                              # state of one site
-sv restart site-<name>                             # restart (for example after changing .env)
-tail -50 $PREFIX/var/log/sv/site-<name>/current    # logs
+panel service status site-<name>                            # state of one site
+panel service restart site-<name>                            # restart (for example after changing .env)
+panel service logs site-<name>                # logs
 ```
 
 Start, stop and delete sites in the panel, so `apps.json`, the service and the domain stay in step.
@@ -79,8 +77,8 @@ pg_dump -U postgres -Fc <db> > ~/backups/<db>-$(date +%F).dump
 
 | Symptom                                | Check                                                                                                                         |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Domain shows 502/1033                  | `sv status site-<name> cloudflared`, then read both logs                                                                      |
-| App keeps restarting                   | `tail -50 $PREFIX/var/log/sv/site-<name>/current` (`EADDRINUSE` = port conflict)                                              |
+| Domain shows 502/1033                  | `panel service status`, then `panel service logs site-<name>` and `panel service logs cloudflared`                                                                      |
+| App keeps restarting                   | `panel service logs site-<name>` (`EADDRINUSE` = port conflict)                                              |
 | `sv status` says nothing is supervised | runit is not running: `~/panel/panel-watchdog`, or wait for the watchdog (`$PREFIX/var/log/panel-watchdog/log`)               |
 | Not running after a reboot             | Unlock the screen once, look for a `boot:` line in `$PREFIX/var/log/panel-boot.log`, then check the settings in `~/README.md` |
 | Anything else                          | `panel doctor`, then `panel init` (safe to rerun)                                                                             |
