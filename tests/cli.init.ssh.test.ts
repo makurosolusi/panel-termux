@@ -284,7 +284,7 @@ describe("ssh step (K22, C26)", () => {
     expect(h.records.some((r) => r.argv.join(" ") === "sv up sshd")).toBe(false);
     expect(existsSync(sshPaths(ctx).down)).toBe(false); // else `sv up sshd` after the kill says "normally down"
     expect(ctx.state.changed).toContain(sshPaths(ctx).down);
-    expect(ctx.state.manual.join("\n")).toContain("kill 777, then sv up sshd");
+    expect(ctx.state.manual.join("\n")).toContain("kill 777, then panel service start sshd");
   });
 
   const runningSshd = (tool: string, args: readonly string[]) =>
@@ -330,7 +330,7 @@ describe("ssh step (K22, C26)", () => {
     const s = (await sshStep.detect(ctx)) as SshState & { manual: number[] };
     expect(s.manual).toEqual([28423]);
     await sshStep.apply(ctx, s);
-    expect(ctx.state.manual.join("\n")).toContain("kill 28423, then sv up sshd");
+    expect(ctx.state.manual.join("\n")).toContain("kill 28423, then panel service start sshd");
 
     // Port from sshd_config; two listeners on it are ambiguous: every pid is listed, none guessed
     const c2 = ctxOf(h, keyFile(ED)).ctx;
@@ -339,7 +339,10 @@ describe("ssh step (K22, C26)", () => {
     const s2 = (await sshStep.detect(c2)) as SshState & { manual: number[] };
     expect(s2.manual).toEqual([1, 2, 3]);
     expect(sshStep.plan(c2, s2)).toContainEqual(
-      expect.objectContaining({ kind: "warning", hint: expect.stringContaining("kill 1 2 3, then sv up sshd") }),
+      expect.objectContaining({
+        kind: "warning",
+        hint: expect.stringContaining("kill 1 2 3, then panel service start sshd"),
+      }),
     );
   });
 

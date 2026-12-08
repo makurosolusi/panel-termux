@@ -131,7 +131,10 @@ const fail = (what: string, code: number) =>
   new CliExit(
     INIT_EXIT.failed,
     tr(`${what} failed (code ${code}).`, `${what} gagal (kode ${code}).`),
-    tr("see: sv status cloudflared; panel docs cloudflare", "lihat: sv status cloudflared; panel docs cloudflare"),
+    tr(
+      "see: panel service status cloudflared; panel docs cloudflare",
+      "lihat: panel service status cloudflared; panel docs cloudflare",
+    ),
   );
 
 /** New service folder built under a dot name, then renamed (runsvdir never sees half a folder). */
@@ -230,13 +233,13 @@ async function restartService(ctx: InitContext) {
       "Restart cloudflared so the tunnel changes apply? Every site drops for a few seconds.",
       "Mulai ulang cloudflared supaya perubahan tunnel dipakai? Semua situs putus beberapa detik.",
     ),
-    "sv restart cloudflared",
+    "panel service restart cloudflared",
   );
   if (!restart) {
     ctx.state.manual.push(
       tr(
-        "The tunnel changes apply after: sv restart cloudflared",
-        "Perubahan tunnel dipakai setelah: sv restart cloudflared",
+        "The tunnel changes apply after: panel service restart cloudflared",
+        "Perubahan tunnel dipakai setelah: panel service restart cloudflared",
       ),
     );
     return;

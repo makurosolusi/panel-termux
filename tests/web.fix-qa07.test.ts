@@ -45,7 +45,7 @@ describe("'Check again' count matches 'Fix all (n)' (MAJOR-N1)", () => {
 describe("supervisor row", () => {
   const text = (reason: string) => checkText(check("supervisor", "error", { reason }));
   test("each reason names its fix command in Termux", () => {
-    expect(text("pm2_present")).toContain("`sv down pm2`");
+    expect(text("pm2_present")).toContain("`panel service stop pm2`");
     expect(text("tools_missing")).toContain("`pkg install util-linux`");
     expect(text("no_runsvdir")).toContain("Reboot the phone");
     expect(checkText(check("supervisor", "ok"))).toBe("The site supervisor (runit) is running");

@@ -19,8 +19,8 @@ describe("typed refusals", () => {
   });
 
   test("each text names its fix; none still says Start pm2", () => {
-    expect(t.refused.pm2_present).toContain("`sv down pm2`");
-    expect(idRefused.pm2_present).toContain("`sv down pm2`");
+    expect(t.refused.pm2_present).toContain("`panel service stop pm2`");
+    expect(idRefused.pm2_present).toContain("`panel service stop pm2`");
     expect(t.refused.tools_missing).toContain("`pkg install util-linux`");
     expect(t.refused.foreign_service).toContain("Rename the site");
     expect(idRefused.foreign_service).toContain("Ganti nama situs");

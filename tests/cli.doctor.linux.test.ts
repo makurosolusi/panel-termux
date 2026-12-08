@@ -11,7 +11,12 @@ const { tmp, doctor, get } = doctorHarness();
 const ok = (stdout = ""): ExecResult => ({ code: 0, stdout, stderr: "" });
 const fail = (stdout = ""): ExecResult => ({ code: stdout ? 3 : 1, stdout, stderr: "" });
 const DPKG_RUNIT = "Package: runit\nStatus: install ok installed\n";
-type Answers = { unit?: "enabled" | "disabled" | "missing"; active?: boolean; runit?: boolean; cloudflared?: boolean };
+type Answers = {
+  unit?: "enabled" | "disabled" | "missing" | "nobus";
+  active?: boolean;
+  runit?: boolean;
+  cloudflared?: boolean;
+};
 
 let n = 0;
 /** Linux-layout fake host with systemd/dpkg answers; `unit` defaults to enabled and active. */
@@ -26,6 +31,8 @@ function linuxHost(a: Answers = {}): FakeHost {
       if (tool === "dpkg" && args[1] === "cloudflared" && a.cloudflared === false) return fail();
       if (tool === "dpkg" && args[1] === "runit") return a.runit === false ? fail() : ok(DPKG_RUNIT);
       if (tool !== "systemctl") return undefined;
+      if (unit === "nobus")
+        return { code: 1, stdout: "", stderr: "Failed to connect to bus: No such file or directory" };
       if (args[0] === "is-enabled")
         return unit === "enabled" ? ok("enabled\n") : fail(unit === "disabled" ? "disabled\n" : "");
       return a.active === false ? fail("inactive\n") : ok("active\n");
@@ -83,6 +90,14 @@ describe("linux doctor", () => {
     const c = get(await doctor(linuxHost({ unit: "disabled" })), "systemd_unit");
     expect(c?.state).toBe("error");
     expect(c?.hint).toBe("run: sudo systemctl enable panel-termux");
+  });
+
+  test("systemctl without a system bus is a dbus hint, not a missing or inactive unit", async () => {
+    const r = await doctor(linuxHost({ unit: "nobus" }));
+    const unit = get(r, "systemd_unit");
+    expect(unit?.state).toBe("warning");
+    expect(unit?.hint).toContain("sudo apt-get install -y dbus");
+    expect(get(r, "systemd_active")?.state).toBe("info");
   });
 
   test("missing package is an error with the apt command", async () => {

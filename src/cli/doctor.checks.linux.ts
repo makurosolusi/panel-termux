@@ -37,7 +37,23 @@ function systemdChecks(l: NonNullable<DoctorProbe["linux"]>): DoctorCheck[] {
   const g = group("layanan");
   const unit = SYSTEMD_UNIT;
   const out: DoctorCheck[] = [];
-  if (l.enabled === null)
+  if (l.enabled === "nobus")
+    out.push(
+      make(
+        "layanan",
+        "systemd_unit",
+        "warning",
+        tr(
+          `systemd unit ${unit} cannot be checked (no system bus)`,
+          `unit systemd ${unit} tidak bisa dicek (tidak ada system bus)`,
+        ),
+        tr(
+          "systemctl cannot reach the system bus; install and start dbus (sudo apt-get install -y dbus)",
+          "systemctl tidak bisa menjangkau system bus; pasang dan jalankan dbus (sudo apt-get install -y dbus)",
+        ),
+      ),
+    );
+  else if (l.enabled === null)
     out.push(
       make(
         "layanan",
@@ -69,7 +85,12 @@ function systemdChecks(l: NonNullable<DoctorProbe["linux"]>): DoctorCheck[] {
         "layanan",
         "systemd_active",
         "info",
-        tr(`${unit} state cannot be read (no systemctl)`, `status ${unit} tidak bisa dibaca (tidak ada systemctl)`),
+        l.enabled === "nobus"
+          ? tr(
+              `${unit} state cannot be read (no system bus)`,
+              `status ${unit} tidak bisa dibaca (tidak ada system bus)`,
+            )
+          : tr(`${unit} state cannot be read (no systemctl)`, `status ${unit} tidak bisa dibaca (tidak ada systemctl)`),
       ),
     );
   else

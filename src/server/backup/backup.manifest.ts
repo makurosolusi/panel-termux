@@ -57,7 +57,7 @@ export function restoreHint(i: Pick<BackupItemRow, "kind" | "name" | "key">, p: 
     case "secrets":
       return `mkdir -p secrets && tar -xzf ${file} -C secrets`;
     case "panel":
-      return `sv down panel && cp ${file} ${live} && rm -f ${live}-wal ${live}-shm && sv up panel`;
+      return `panel service stop panel && cp ${file} ${live} && rm -f ${live}-wal ${live}-shm && panel service start panel`;
     default:
       return "";
   }

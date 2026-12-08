@@ -54,10 +54,10 @@ export type DoctorProbe = {
   mode: CliHost["mode"];
   /** Path layout in use (a fake host may be mode "fake" with the linux layout); decides which checks apply. */
   platform: Platform;
-  /** Plain-Linux facts; null on Termux. `enabled` null = systemctl missing, `active` likewise. */
+  /** Plain-Linux facts; null on Termux. `enabled` null = systemctl missing, `active` likewise; `nobus` = systemctl cannot reach the system bus (no dbus). */
   linux: {
     runit: PackageState;
-    enabled: "enabled" | "disabled" | "missing" | null;
+    enabled: "enabled" | "disabled" | "missing" | "nobus" | null;
     active: boolean | null;
     root: boolean;
   } | null;
@@ -139,17 +139,21 @@ export async function dpkgState(host: CliHost, pkg: string): Promise<PackageStat
   return status[2] === "ok" && status[3] === "installed" ? "installed" : "broken";
 }
 
+/** systemctl in a container/minimal image without dbus: it knows nothing about the unit, so say nothing about it. */
+const noBus = (r: { stderr: string }) => /Failed to connect to (system )?bus/i.test(r.stderr);
+
 /** `systemctl is-enabled panel-termux`: stdout is the state; an unknown unit prints only to stderr. */
 async function unitEnabled(host: CliHost): Promise<NonNullable<DoctorProbe["linux"]>["enabled"]> {
   const r = await tryExec(host, "systemctl", ["is-enabled", SYSTEMD_UNIT]);
   if (!r) return null;
   if (r.code === 0) return "enabled";
+  if (noBus(r)) return "nobus";
   return r.stdout.trim() ? "disabled" : "missing";
 }
 
 async function unitActive(host: CliHost): Promise<boolean | null> {
   const r = await tryExec(host, "systemctl", ["is-active", SYSTEMD_UNIT]);
-  return r ? r.code === 0 : null;
+  return r && !noBus(r) ? r.code === 0 : null;
 }
 
 async function androidApp(host: CliHost, id: string): Promise<boolean | null> {

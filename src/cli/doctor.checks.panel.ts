@@ -86,15 +86,18 @@ export function panelChecks(p: DoctorProbe): DoctorCheck[] {
               `${procs.length} proses panel berjalan bersamaan`,
             ),
             tr(
-              "stop the ones not started by runit, then run: sv restart panel",
-              "hentikan yang bukan dari runit, lalu jalankan: sv restart panel",
+              "stop the ones not started by runit, then run: panel service restart panel",
+              "hentikan yang bukan dari runit, lalu jalankan: panel service restart panel",
             ),
             { count: procs.length },
           ]
         : [
             "warning",
             tr("The panel is running outside runit", "Panel berjalan di luar runit"),
-            tr("stop that process, then run: sv up panel", "hentikan proses itu, lalu jalankan: sv up panel"),
+            tr(
+              "stop that process, then run: panel service start panel",
+              "hentikan proses itu, lalu jalankan: panel service start panel",
+            ),
             { pid: procs[0]?.pid ?? null },
           ],
     ),
@@ -136,7 +139,7 @@ export function panelChecks(p: DoctorProbe): DoctorCheck[] {
       [
         "error",
         tr(`The panel does not answer on port ${p.port}`, `Panel tidak menjawab di port ${p.port}`),
-        tr("run: sv restart panel", "jalankan: sv restart panel"),
+        tr("run: panel service restart panel", "jalankan: panel service restart panel"),
         { port: p.port },
       ],
     ),

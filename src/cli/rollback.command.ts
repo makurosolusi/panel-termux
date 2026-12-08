@@ -92,7 +92,10 @@ export async function runRollback(args: ParsedArgs, io: CliIo, opts: RollbackOpt
         "The previous rollback was interrupted after the binary swap; its last step is now finished.",
         "Rollback sebelumnya terputus setelah binary ditukar; langkah terakhirnya sudah diselesaikan.",
       ),
-      tr("run: sv restart panel, then panel doctor", "jalankan: sv restart panel, lalu panel doctor"),
+      tr(
+        "run: panel service restart panel, then panel doctor",
+        "jalankan: panel service restart panel, lalu panel doctor",
+      ),
     );
   if (!fs.existsSync(p.prev))
     throw new CliExit(
@@ -182,8 +185,8 @@ export async function runRollback(args: ParsedArgs, io: CliIo, opts: RollbackOpt
   }
   out.line(
     tr(
-      "  the panel restarts through runit (sv restart panel); other sites keep running",
-      "  panel di-restart lewat runit (sv restart panel); situs lain tetap jalan",
+      "  the panel restarts through runit (panel service restart panel); other sites keep running",
+      "  panel di-restart lewat runit (panel service restart panel); situs lain tetap jalan",
     ),
   );
   if (args.values.yes !== true) {

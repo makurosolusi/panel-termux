@@ -19,8 +19,8 @@ const swapHint = () =>
 /** Hint once the binary was swapped (runit / sv restart). */
 export const afterSwapHint = () =>
   tr(
-    "The binary was already swapped. Check runit (panel doctor), then run: sv restart panel",
-    "Binary sudah ditukar. Periksa runit (panel doctor), lalu jalankan: sv restart panel",
+    "The binary was already swapped. Check runit (panel doctor), then run: panel service restart panel",
+    "Binary sudah ditukar. Periksa runit (panel doctor), lalu jalankan: panel service restart panel",
   );
 
 const errText = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;

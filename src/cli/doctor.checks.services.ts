@@ -6,10 +6,14 @@ import type { DoctorProbe } from "./doctor.probe";
 
 /** State and next step when a runit service is down (postgres has a start button in the UI). */
 const SVC_DOWN: Record<keyof DoctorProbe["services"], [DoctorState, () => string]> = {
-  panel: ["error", () => tr("run: sv up panel", "jalankan: sv up panel")],
+  panel: ["error", () => tr("run: panel service start panel", "jalankan: panel service start panel")],
   cloudflared: [
     "error",
-    () => tr("run: sv up cloudflared (panel docs cloudflare)", "jalankan: sv up cloudflared (panel docs cloudflare)"),
+    () =>
+      tr(
+        "run: panel service start cloudflared (panel docs cloudflare)",
+        "jalankan: panel service start cloudflared (panel docs cloudflare)",
+      ),
   ],
   postgres: [
     "warning",

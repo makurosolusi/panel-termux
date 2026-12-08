@@ -41,9 +41,9 @@ export const idSecurity: Messages<typeof tSecurity> = {
     createdThisBoot: "File kunci data dibuat baru saat panel terakhir dimulai.",
     restoreFile: "Cara terbaik: kembalikan file kunci data lama, lalu mulai ulang panel.",
     restoreSteps: [
-      "SVDIR=$PREFIX/var/service sv down panel",
+      "panel service stop panel",
       "cp <file-lama> ~/panel/data/secret && chmod 600 ~/panel/data/secret",
-      "SVDIR=$PREFIX/var/service sv up panel",
+      "panel service start panel",
     ],
     restoreStepsLabel: "Cara manual (untuk pengguna teknis)",
     orReset: "Bila file lama tidak ada lagi, hapus pengaturan rahasia lama lalu isi ulang di Pengaturan.",

@@ -38,9 +38,9 @@ export const tSecurity = msg("security", {
     createdThisBoot: "The data key file was newly created when the panel last started.",
     restoreFile: "Best option: put the old data key file back, then restart the panel.",
     restoreSteps: [
-      "SVDIR=$PREFIX/var/service sv down panel",
+      "panel service stop panel",
       "cp <old-file> ~/panel/data/secret && chmod 600 ~/panel/data/secret",
-      "SVDIR=$PREFIX/var/service sv up panel",
+      "panel service start panel",
     ],
     restoreStepsLabel: "Manual steps (for technical users)",
     orReset: "If the old file is gone, delete the old secret settings and fill them in again in Settings.",

@@ -202,8 +202,8 @@ const plan = (ctx: InitContext, s: SshState): PlanLine[] => {
         `SSH sudah dinyalakan manual (pid ${pids}), bukan lewat runit; dibiarkan`,
       ),
       hint: tr(
-        `to put it under runit now: kill ${s.manual.join(" ")}, then sv up sshd`,
-        `agar ikut runit sekarang: kill ${s.manual.join(" ")}, lalu sv up sshd`,
+        `to put it under runit now: kill ${s.manual.join(" ")}, then panel service start sshd`,
+        `agar ikut runit sekarang: kill ${s.manual.join(" ")}, lalu panel service start sshd`,
       ),
     });
     if (s.down) lines.push({ kind: "action", text: BOOT_ACTION() });
@@ -262,8 +262,8 @@ const apply = async (ctx: InitContext, s: SshState, timing: InitTiming): Promise
     if (s.running || s.manual.length > 0)
       state.manual.push(
         tr(
-          "SSH: key-only login applies after sshd restarts (sv restart sshd)",
-          "SSH: masuk hanya dengan kunci berlaku setelah sshd dinyalakan ulang (sv restart sshd)",
+          "SSH: key-only login applies after sshd restarts (panel service restart sshd)",
+          "SSH: masuk hanya dengan kunci berlaku setelah sshd dinyalakan ulang (panel service restart sshd)",
         ),
       );
   } else if (s.dropIn === "no-include" || s.dropIn === "user-set") {
@@ -290,8 +290,8 @@ const apply = async (ctx: InitContext, s: SshState, timing: InitTiming): Promise
   if (s.manual.length > 0)
     state.manual.push(
       tr(
-        `SSH runs by hand (pid ${s.manual.join(", ")}); to put it under runit: kill ${s.manual.join(" ")}, then sv up sshd`,
-        `SSH berjalan manual (pid ${s.manual.join(", ")}); agar ikut runit: kill ${s.manual.join(" ")}, lalu sv up sshd`,
+        `SSH runs by hand (pid ${s.manual.join(", ")}); to put it under runit: kill ${s.manual.join(" ")}, then panel service start sshd`,
+        `SSH berjalan manual (pid ${s.manual.join(", ")}); agar ikut runit: kill ${s.manual.join(" ")}, lalu panel service start sshd`,
       ),
     );
   else if (!s.running) await sv(ctx, ["up", "sshd"], timing); // retried: runsv may not supervise a just-installed folder yet

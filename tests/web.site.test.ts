@@ -313,7 +313,9 @@ describe("setup card", () => {
   test("a failing supervisor row keeps the card open and is not ready", () => {
     const bad = allOk.map((c) => (c.key === "supervisor" ? chk(c.key, "error", { reason: "pm2_present" }) : c));
     expect(setupNeeded(integration(bad, false))).toBe(true);
-    expect(checkText(bad.find((c) => c.key === "supervisor") as IntegrationCheck)).toContain("`sv down pm2`");
+    expect(checkText(bad.find((c) => c.key === "supervisor") as IntegrationCheck)).toContain(
+      "`panel service stop pm2`",
+    );
   });
 
   test("check copy per state, with params", () => {

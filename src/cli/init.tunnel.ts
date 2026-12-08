@@ -173,7 +173,10 @@ function planRepair(ctx: InitContext, s: TunnelStepState): PlanLine[] {
           `${s.host} is not in ~/.cloudflared/config.yml yet; the panel is running, so that file is not changed`,
           `${s.host} belum ada di ~/.cloudflared/config.yml; panel sedang berjalan, jadi file itu tidak diubah`,
         ),
-        hint: tr(`sv down panel, then ${ctx.resumeCommand()}`, `sv down panel, lalu ${ctx.resumeCommand()}`),
+        hint: tr(
+          `panel service stop panel, then ${ctx.resumeCommand()}`,
+          `panel service stop panel, lalu ${ctx.resumeCommand()}`,
+        ),
       });
     else
       lines.push({

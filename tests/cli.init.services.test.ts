@@ -276,7 +276,7 @@ describe("start (step 10, K9, K21, C22)", () => {
     const declined = ctxOf(healthy(no), "upgrade", false);
     await run(start, declined);
     expect(argvs(no)).toEqual([]);
-    expect(declined.state.manual[0]).toContain("sv -w 130 restart panel");
+    expect(declined.state.manual[0]).toContain("panel service restart panel");
   });
 
   test("repair + running healthy → nothing; running unhealthy → warning, never a restart", async () => {

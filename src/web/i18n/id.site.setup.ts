@@ -53,7 +53,7 @@ export const idSiteSetup: Messages<typeof tSiteSetup> = {
       ok: "Pengawas situs (runit) berjalan",
       error: (p) =>
         p.reason === "pm2_present"
-          ? "Layanan pm2 lama masih berjalan, jadi situs tidak bisa dimulai. Hentikan di Termux dengan `sv down pm2`, lalu periksa lagi."
+          ? "Layanan pm2 lama masih berjalan, jadi situs tidak bisa dimulai. Hentikan di Termux dengan `panel service stop pm2`, lalu periksa lagi."
           : p.reason === "tools_missing"
             ? "`flock` atau `setsid` belum terpasang, jadi panel tidak bisa menjalankan situs dengan aman. Di Termux jalankan `pkg install util-linux`, lalu periksa lagi."
             : "Pengawas runit tidak berjalan, jadi situs tidak bisa dimulai atau tetap hidup. Nyalakan ulang HP agar Termux:Boot menyalakannya, lalu periksa lagi.",
@@ -138,7 +138,7 @@ export const idSiteSetup: Messages<typeof tSiteSetup> = {
     unsupervised:
       "Pengawas situs (runit) tidak berjalan untuk situs ini, jadi panel tidak bisa mengendalikannya. Nyalakan ulang HP agar Termux:Boot menyalakan runit lagi, lalu coba lagi.",
     pm2_present:
-      "Layanan pm2 lama masih berjalan, jadi situs tidak bisa dimulai. Hentikan di Termux dengan `sv down pm2`, lalu coba lagi. `panel docs pm2` menjelaskan langkah pindahnya.",
+      "Layanan pm2 lama masih berjalan, jadi situs tidak bisa dimulai. Hentikan di Termux dengan `panel service stop pm2`, lalu coba lagi. `panel docs pm2` menjelaskan langkah pindahnya.",
     foreign_service:
       "Ada layanan runit dengan nama situs ini (`site-…`) yang bukan buatan panel, jadi dibiarkan. Ganti nama situs atau hapus folder layanan itu secara manual.",
     tools_missing:

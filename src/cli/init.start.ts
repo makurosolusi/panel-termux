@@ -130,7 +130,7 @@ export const createStartStep = (timing: InitTiming = INIT_TIMING) =>
       removeDown(ctx, "panel");
       if (!running(s)) await sv(ctx, ["up", "panel"], timing);
       else if (ctx.mode === "upgrade") {
-        const manual = `SVDIR=${ctx.host.paths.svdir} sv -w ${RESTART_WAIT_SEC} restart panel`;
+        const manual = "panel service restart panel";
         const go = await ctx.confirmRisky(
           "restart-panel",
           tr("Restart the panel now?", "Mulai ulang panel sekarang?"),

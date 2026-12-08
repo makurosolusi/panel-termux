@@ -126,7 +126,7 @@ Never show a raw technical message as the only content. Server detail may go bel
 Never tell people to do technical work by hand (run a command in Termux, open ssh, edit a file) when the panel can do it. Give a button that does it: "Fix", "Fix all", "Start again".
 
 - The main message says what happened and names the button: "The panel can't read the site services. Press Check again on the Setup card."
-- When only the phone can fix it (runit not running, the old pm2 service still present, a missing package), the message itself says the one thing to do in plain words and gives the single command in code format: "Stop it in Termux with `sv down pm2`, then try again." Never a list of steps, never "ssh".
+- When only the phone can fix it (runit not running, the old pm2 service still present, a missing package), the message itself says the one thing to do in plain words and gives the single command in code format: "Stop it in Termux with `panel service stop pm2`, then try again." Never a list of steps, never "ssh".
 - Refusals of a site change (`unsupervised`, `pm2_present`, `foreign_service`, `tools_missing`) read the same everywhere: toast, job step, deploy blocker and the Setup supervisor row.
 - ✅ "The panel can't fix this automatically. Fix it by hand in Termux, then check again."
 - ❌ "Start pm2" (there is no pm2 any more) / "Fix it over ssh."
@@ -284,7 +284,7 @@ Jangan menampilkan pesan teknis mentah sebagai satu-satunya isi. Detail server b
 Jangan pernah menyuruh pengguna mengerjakan hal teknis dengan tangan (menjalankan perintah di Termux, membuka ssh, mengedit file) bila panel bisa mengerjakannya sendiri. Beri tombol yang melakukannya: "Perbaiki", "Perbaiki semua", "Jalankan lagi".
 
 - Pesan utama menyebut apa yang terjadi dan tombolnya: "Panel tidak bisa membaca layanan situs. Tekan Periksa lagi di kartu Persiapan."
-- Bila hanya HP yang bisa memperbaikinya (runit tidak berjalan, layanan pm2 lama masih ada, paket belum terpasang), pesannya sendiri menyebut satu hal yang harus dilakukan dengan kata sederhana dan satu perintahnya dalam format kode: "Hentikan di Termux dengan `sv down pm2`, lalu coba lagi." Bukan daftar langkah, bukan "ssh".
+- Bila hanya HP yang bisa memperbaikinya (runit tidak berjalan, layanan pm2 lama masih ada, paket belum terpasang), pesannya sendiri menyebut satu hal yang harus dilakukan dengan kata sederhana dan satu perintahnya dalam format kode: "Hentikan di Termux dengan `panel service stop pm2`, lalu coba lagi." Bukan daftar langkah, bukan "ssh".
 - Penolakan perubahan situs (`unsupervised`, `pm2_present`, `foreign_service`, `tools_missing`) bunyinya sama di mana-mana: toast, langkah job, penghalang deploy, dan baris pengawas di kartu Persiapan.
 - ✅ "Panel tidak bisa memperbaiki ini otomatis. Perbaiki sendiri di Termux, lalu periksa lagi."
 - ❌ "Jalankan pm2" (pm2 sudah tidak ada) / "Perbaiki lewat ssh."
