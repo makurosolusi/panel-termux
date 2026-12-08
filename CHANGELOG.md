@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0] - 2026-12-08
+
+### Added
+
+- Docker mode: a multi-arch image (amd64 and arm64) at `ghcr.io/makurosolusi/panel-termux`, published with every release. The container runs the panel, your sites, PostgreSQL and cloudflared under runit, keeps everything in one `/data` volume, and runs `panel init` on every start so a restart or recreate picks up where it left off. Settings come from the container environment.
+- `deploy/docker/panel-compose.yml`: a ready stack for the Portainer web editor or `docker compose`. Fill `APP_BASE_URL`, `SUPER_ADMIN_EMAILS`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; deploy refuses to start while one is empty. Use `PANEL_INIT_ARGS=--skip tunnel` and `PANEL_BIND=0.0.0.0` without a Cloudflare domain. Guide: `panel docs docker`.
+
 ## [0.10.1] - 2026-12-08
 
 ### Added
