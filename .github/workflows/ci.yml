@@ -196,10 +196,11 @@ jobs:
         run: |
           curl -fsS 127.0.0.1:3200/api/health
           $COMPOSE exec -T panel psql -U postgres -c 'select 1'
-          # doctor exits 1 on the tunnel rows (skipped here); nothing else may be an error
+          # --skip tunnel: the Cloudflare rows are reported as info (skipped), so doctor must find no error at all
           $COMPOSE exec -T panel panel doctor --json >"$RUNNER_TEMP/doctor.json" || true
           jq -r '.checks[] | select(.state == "error") | "error: \(.key) \(.label)"' "$RUNNER_TEMP/doctor.json"
-          jq -e '[.checks[] | select(.state == "error") | .key] - ["cf_cert", "cf_config", "svc_cloudflared", "tunnel"] | length == 0' "$RUNNER_TEMP/doctor.json"
+          jq -e '[.checks[] | select(.state == "error")] | length == 0' "$RUNNER_TEMP/doctor.json"
+          jq -e '.checks[] | select(.key == "cf_cert") | .state == "info"' "$RUNNER_TEMP/doctor.json"
 
       - name: Restart
         run: |

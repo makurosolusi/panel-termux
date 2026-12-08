@@ -37,6 +37,7 @@ import {
   stepTitle,
 } from "./init.types";
 import { watchdogStep } from "./init.watchdog";
+import { setTunnelSkipped } from "./tunnel.skip";
 
 /** Test knobs: the step list (default INIT_STEPS, or LINUX_INIT_STEPS on a linux-platform host, see hostPlatform). */
 export type InitOpts = { steps?: readonly InitStep[] };
@@ -301,6 +302,7 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
     };
     if (todo.length === 0) {
       const errors = await leftErrors();
+      setTunnelSkipped(host, args.skip.has("tunnel"));
       if (errors.length === 0) {
         out.line(tr("Nothing needs to change.", "Tidak ada yang perlu diubah."));
         return INIT_EXIT.ok;
@@ -341,6 +343,8 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
         postponed.push({ kind: "error", text: e.message, ...(e.hint ? { hint: e.hint } : {}) });
       }
     }
+    // doctor shows the Cloudflare rows as skipped only while the last completed init skipped the tunnel
+    setTunnelSkipped(host, args.skip.has("tunnel"));
     setUnfinished(host, false); // every step ran to its end (a step that throws leaves the marker)
     const errors = await leftErrors();
     summary(out, ctx, [...postponed, ...errors]);

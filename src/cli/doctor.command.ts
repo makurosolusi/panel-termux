@@ -29,6 +29,7 @@ import type { Command } from "./cli.main";
 import type { CliOut } from "./cli.output";
 import { bootstrapChecks } from "./doctor.checks";
 import { collectDoctorProbe } from "./doctor.probe";
+import { applyTunnelSkip } from "./tunnel.skip";
 
 /** Group headings per locale; the group ids themselves are a JSON contract and stay as they are. */
 const GROUPS: Record<Locale, Record<DoctorGroup, string>> = {
@@ -147,16 +148,16 @@ export async function runDoctor(host: CliHost, out: CliOut): Promise<DoctorRepor
   // Termux: only inside Termux; Linux has no such row and its sites checks need nothing the other groups report
   if (probe.platform === "linux" || checks.some((c) => c.key === "termux_prefix" && c.state === "ok"))
     checks.push(...(await siteChecks(host, probe.dataDir, out)));
-  checks.sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
+  const shown = applyTunnelSkip(probe, checks).sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
   const summary: Record<DoctorState, number> = { ok: 0, warning: 0, error: 0, info: 0 };
-  for (const c of checks) summary[c.state]++;
+  for (const c of shown) summary[c.state]++;
   return {
     schema: DOCTOR_SCHEMA,
     panelVersion: pkg.version,
     mode: host.mode,
     ok: summary.error === 0,
     summary,
-    checks,
+    checks: shown,
   };
 }
 

@@ -11,6 +11,7 @@ import type { Platform } from "../shared/platform";
 import { type BootLogState, bootLogState } from "./boot.log";
 import { type CliExecOptions, type CliHost, hostPlatform, type ProcInfo, probePaths } from "./cli.host";
 import { type EnvFileValues, readEnvFile } from "./env.file";
+import { readTunnelSkipped } from "./tunnel.skip";
 
 /** dpkg packages doctor asks about. */
 export const PROBED_PACKAGES = ["termux-services", "util-linux", "cloudflared", "postgresql", "termux-api"] as const;
@@ -88,6 +89,8 @@ export type DoctorProbe = {
   sites: { total: number; unsupervised: string[] };
   /** $PREFIX/bin/grun exists (package glibc-runner), and the `site-*` services whose run script execs it. */
   grun: { installed: boolean; sites: string[] };
+  /** `panel init --skip tunnel` was the last init (tunnel.skip.ts). */
+  tunnelSkipped: boolean;
   cfDownFile: boolean;
   /** sshd: runit runs it (`supervised`), the package's `down` file is there, or the user runs one by hand. */
   sshd: { supervised: boolean; down: boolean; manual: boolean };
@@ -329,6 +332,7 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
       ),
     },
     services: Object.fromEntries(services) as DoctorProbe["services"],
+    tunnelSkipped: readTunnelSkipped(paths),
     cfDownFile: existsSync(join(svc("cloudflared"), "down")),
     sshd: {
       supervised: sshd?.state === "run",
