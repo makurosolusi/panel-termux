@@ -23,6 +23,8 @@ services:
     ports:
       # Set PANEL_BIND=0.0.0.0 to open the panel on the LAN (without a Cloudflare tunnel).
       - "${PANEL_BIND:-127.0.0.1}:${PANEL_PORT:-3200}:3200"
+      # Sites without Cloudflare: publish a range and set sites.port_range to the same range (docs/cli/docker.md).
+      # - "127.0.0.1:3001-3010:3001-3010"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3200/api/health"]
       interval: 30s

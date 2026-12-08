@@ -11,8 +11,7 @@ Image: `ghcr.io/makurosolusi/panel-termux` (amd64 and arm64). Compose file:
 3. Under Environment variables, add the variables below.
 4. Deploy the stack. The first start takes a few minutes (init sets up PostgreSQL and the panel).
 
-With the Docker CLI: put the variables in a `.env` file next to the compose file and run
-`docker compose up -d`.
+Docker CLI: put the variables in a `.env` file next to the compose file, then `docker compose up -d`.
 
 ## Variables
 
@@ -40,6 +39,14 @@ Optional:
   `http://<host>:3200` on your network (then `APP_BASE_URL` must be that address). Never expose
   the port to the internet without Cloudflare Access.
 
+## Without Cloudflare (nginx, frp, Tailscale, LAN)
+
+With `--skip tunnel`, doctor lists the Cloudflare checks as skipped. Each site gets env PORT from
+the setting `sites.port_range` (default 3001-3999), but compose publishes only 3200. Publish a small
+range, e.g. `127.0.0.1:3001-3010:3001-3010` (0.0.0.0 = LAN), and set `sites.port_range` to match;
+the 11th site then fails. To grow, widen both and redeploy. Apps must listen on `0.0.0.0`.
+nginx: `proxy_pass http://127.0.0.1:3001;` in `location /`. Tailscale: `tailscale serve --bg 3001`
+
 ## Upgrade and rollback
 
 Change `PANEL_VERSION` to the new tag (or re-pull `latest`) and update the stack: the data
@@ -54,8 +61,8 @@ console and run `panel service logs -f` (or `panel doctor`, `panel service statu
 
 Everything is in the volume `panel-data` (mounted at `/data`): database, sites, `.env`, the
 Cloudflare login. Back it up with your usual volume backup, or use the panel's own backup
-(Administration). **Removing the volume deletes everything**: do not tick "Remove volumes" when
-you delete the stack.
+(Administration). **Removing the volume deletes everything.** Portainer: Delete stack keeps the
+volume `<stack>_panel-data` (delete it under Volumes to wipe data); Stop and Start keep data.
 
 ## Sites
 

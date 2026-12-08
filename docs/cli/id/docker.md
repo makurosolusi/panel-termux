@@ -11,8 +11,7 @@ Image: `ghcr.io/makurosolusi/panel-termux` (amd64 dan arm64). File compose:
 3. Di Environment variables, isi variabel di bawah.
 4. Deploy stack. Start pertama makan beberapa menit (init menyiapkan PostgreSQL dan panel).
 
-Dengan Docker CLI: taruh variabel di file `.env` di samping file compose, lalu jalankan
-`docker compose up -d`.
+Docker CLI: taruh variabel di file `.env` di samping file compose, lalu `docker compose up -d`.
 
 ## Variabel
 
@@ -40,6 +39,14 @@ Opsional:
   `http://<host>:3200` dari jaringanmu (`APP_BASE_URL` harus alamat itu). Jangan buka port ke
   internet tanpa Cloudflare Access.
 
+## Tanpa Cloudflare (nginx, frp, Tailscale, LAN)
+
+Dengan `--skip tunnel`, doctor menandai pemeriksaan Cloudflare dilewati. Tiap situs dapat env PORT
+dari `sites.port_range` (bawaan 3001-3999), tapi compose hanya membuka 3200. Publikasikan rentang
+kecil, mis. `127.0.0.1:3001-3010:3001-3010` (0.0.0.0 = LAN), dan set `sites.port_range` sama; situs
+ke-11 gagal. Tambah: lebarkan keduanya, deploy ulang. Aplikasi harus listen di `0.0.0.0`.
+nginx: `proxy_pass http://127.0.0.1:3001;` di `location /`. Tailscale: `tailscale serve --bg 3001`
+
 ## Upgrade dan rollback
 
 Ganti `PANEL_VERSION` ke tag baru (atau tarik ulang `latest`) lalu update stack: volume data tetap
@@ -54,7 +61,8 @@ console lalu jalankan `panel service logs -f` (atau `panel doctor`, `panel servi
 
 Semuanya ada di volume `panel-data` (di `/data`): database, situs, `.env`, login Cloudflare. Backup
 dengan cara backup volume yang biasa kamu pakai, atau backup bawaan panel (Administrasi).
-**Menghapus volume menghapus semuanya**: jangan centang "Remove volumes" saat menghapus stack.
+**Menghapus volume menghapus semuanya.** Portainer: Delete stack tidak menghapus volume
+`<stack>_panel-data` (hapus di Volumes untuk membuang data); Stop dan Start menjaga data.
 
 ## Situs
 
