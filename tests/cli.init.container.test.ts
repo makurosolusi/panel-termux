@@ -9,6 +9,7 @@ import { captureContainerEnv, containerEnvValues } from "@/cli/env.container";
 import { initStepsFor, parseInitArgs } from "@/cli/init.command";
 import { CONTAINER_INIT_STEPS, containerRunitStep } from "@/cli/init.container";
 import { type EnvStepState, envStep } from "@/cli/init.env";
+import { tunnelStep } from "@/cli/init.tunnel";
 import type { InitContext, InitStep, ModeDecision } from "@/cli/init.types";
 
 const tmp = mkdtempSync(join(tmpdir(), "panel-cli-init-container-"));
@@ -167,5 +168,18 @@ describe("container env step", () => {
     const err = await envStep.detect(ctx).catch((e: Error) => e);
     expect((err as Error).message).toContain("GOOGLE_CLIENT_SECRET");
     expect((err as Error).message).not.toContain(SECRET);
+  });
+});
+
+describe("container tunnel step", () => {
+  test("an address without a public https host names the stack environment, not ~/panel/.env", async () => {
+    const { ctx, envFile } = setup();
+    writeFileSync(envFile, "APP_BASE_URL=http://localhost:3299\n");
+    const err = await tunnelStep.apply(ctx, await tunnelStep.detect(ctx)).catch((e: Error) => e);
+    const e = err as Error & { hint?: string };
+    expect(e.message).toContain("no public https hostname");
+    expect(e.message).not.toContain("not in ~/panel/.env");
+    expect(e.hint).toContain("PANEL_INIT_ARGS=--skip tunnel");
+    expect(e.hint).toContain("stack environment");
   });
 });

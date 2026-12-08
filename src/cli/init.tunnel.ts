@@ -206,10 +206,18 @@ async function apply(ctx: InitContext, s: TunnelStepState): Promise<void> {
   }
   if (s.configProblem !== null) throw new CliExit(INIT_EXIT.failed, s.configProblem, "panel docs cloudflare");
   const noHost = tr(
-    "The panel address is not in ~/panel/.env yet (APP_BASE_URL).",
-    "Alamat panel belum ada di ~/panel/.env (APP_BASE_URL).",
+    "The panel address (APP_BASE_URL) has no public https hostname for a tunnel.",
+    "Alamat panel (APP_BASE_URL) tidak punya hostname https publik untuk tunnel.",
   );
-  if (s.host === null) throw new CliExit(INIT_EXIT.needsUser, noHost, ctx.resumeCommand());
+  if (s.host === null) {
+    const hint = ctx.host.container
+      ? tr(
+          "set APP_BASE_URL to your https address in the stack environment (it overwrites ~/panel/.env on every start), or set PANEL_INIT_ARGS=--skip tunnel",
+          "isi APP_BASE_URL dengan alamat https di environment stack (menimpa ~/panel/.env tiap start), atau isi PANEL_INIT_ARGS=--skip tunnel",
+        )
+      : ctx.resumeCommand();
+    throw new CliExit(INIT_EXIT.needsUser, noHost, hint);
+  }
   const ingressChanged = ingressWillChange(s);
   // MINOR 6: the restart question would come after DNS + config.yml; without a terminal stop before both
   if (restartNeedsTerminal(ctx, s.service, ingressChanged))

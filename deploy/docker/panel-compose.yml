@@ -9,11 +9,11 @@ services:
     restart: unless-stopped
     environment:
       # The address people open (https://panel.example.com, or http://<host>:3200 without a domain).
-      APP_BASE_URL: ${APP_BASE_URL}
-      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS}
+      APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL}
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS:?set SUPER_ADMIN_EMAILS}
       # Google OAuth client; redirect URI = <APP_BASE_URL>/api/auth/callback/google
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
       PANEL_LANG: ${PANEL_LANG:-en}
       # Extra arguments of `panel init`; use "--skip tunnel" when you have no Cloudflare domain.
       PANEL_INIT_ARGS: ${PANEL_INIT_ARGS:-}
