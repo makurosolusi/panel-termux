@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.10.1] - 2026-12-08
+
+### Added
+
+- `panel service status|start|stop|restart|logs|install`: one command to manage the panel, sites, cloudflared and PostgreSQL on Termux and Linux, without raw `sv` commands or service folders. `restart panel` waits until the panel is healthy, `stop panel` and `stop all` ask first (`-y` skips), and `logs` shows or follows a service log. When runit is missing, every subcommand explains that runit is required and offers to install it with `panel init`.
+
+### Changed
+
+- Hints printed by `panel doctor`, `panel init`, `panel rollback`, the web UI and the guides now point to `panel service ...` instead of raw `sv` commands.
+- `panel serve` warns when runit is missing on a real Termux or Linux host and the panel falls back to simulated services.
+
+### Fixed
+
+- `panel doctor` on Linux no longer reports the systemd unit as missing when `systemctl` cannot reach the system bus; it explains how to install dbus instead.
+
 ## [0.10.0] - 2026-12-07
 
 ### Added
