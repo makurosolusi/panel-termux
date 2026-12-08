@@ -77,8 +77,8 @@ pg_dump -U postgres -Fc <db> > ~/backups/<db>-$(date +%F).dump
 
 | Gejala                                        | Cek                                                                                                                   |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Domain menampilkan 502/1033                   | `panel service status`, lalu `panel service logs site-<nama>` dan `panel service logs cloudflared`                                                              |
-| Aplikasi terus restart                        | `panel service logs site-<nama>` (`EADDRINUSE` = port bentrok)                                       |
+| Domain menampilkan 502/1033                   | `panel service status`, lalu `panel service logs site-<nama>` dan `panel service logs cloudflared`                    |
+| Aplikasi terus restart                        | `panel service logs site-<nama>` (`EADDRINUSE` = port bentrok)                                                        |
 | `sv status` bilang tidak ada yang disupervisi | runit tidak jalan: `~/panel/panel-watchdog`, atau tunggu watchdog (`$PREFIX/var/log/panel-watchdog/log`)              |
 | Tidak jalan setelah reboot                    | Buka kunci layar sekali, cari baris `boot:` di `$PREFIX/var/log/panel-boot.log`, lalu cek pengaturan di `~/README.md` |
 | Lainnya                                       | `panel doctor`, lalu `panel init` (aman diulang)                                                                      |

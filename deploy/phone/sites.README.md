@@ -77,8 +77,8 @@ pg_dump -U postgres -Fc <db> > ~/backups/<db>-$(date +%F).dump
 
 | Symptom                                | Check                                                                                                                         |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Domain shows 502/1033                  | `panel service status`, then `panel service logs site-<name>` and `panel service logs cloudflared`                                                                      |
-| App keeps restarting                   | `panel service logs site-<name>` (`EADDRINUSE` = port conflict)                                              |
+| Domain shows 502/1033                  | `panel service status`, then `panel service logs site-<name>` and `panel service logs cloudflared`                            |
+| App keeps restarting                   | `panel service logs site-<name>` (`EADDRINUSE` = port conflict)                                                               |
 | `sv status` says nothing is supervised | runit is not running: `~/panel/panel-watchdog`, or wait for the watchdog (`$PREFIX/var/log/panel-watchdog/log`)               |
 | Not running after a reboot             | Unlock the screen once, look for a `boot:` line in `$PREFIX/var/log/panel-boot.log`, then check the settings in `~/README.md` |
 | Anything else                          | `panel doctor`, then `panel init` (safe to rerun)                                                                             |
