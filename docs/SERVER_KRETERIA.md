@@ -102,8 +102,18 @@ Sources for the Bun lines: `README.md` "Deploying binaries", `docs/cli/docker.md
 `elf.runtime.ts:67,89`.
 
 The Rust and Go rows follow from the ELF rules above (a static binary has no interpreter, so it is accepted as
-`native` on every platform). **Not verified:** no Rust or Go binary has been deployed end to end, on any platform;
-neither has a static musl binary been run on a real Termux phone.
+`native` on every platform). **Verified (0.12.0):** a static `aarch64-unknown-linux-musl` Rust binary (std only)
+deployed through the web UI on a Termux phone ran as `native` and served on its `PORT` from `.env`. It was built on a
+Mac without extra tools:
+
+```sh
+rustup target add aarch64-unknown-linux-musl
+RUSTFLAGS="-C linker=rust-lld -C target-feature=+crt-static" \
+  cargo build --release --target aarch64-unknown-linux-musl
+```
+
+Not verified: Go binaries, Rust on Linux/Docker hosts, and Rust crates that need a C toolchain (use `cargo zigbuild`
+or `cross` for those).
 
 Avoid on Termux: dynamic musl (refused), x86_64 (refused), and a glibc binary without `grun` installed.
 
