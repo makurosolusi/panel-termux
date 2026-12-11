@@ -38,7 +38,6 @@ export type DoctorBootstrapKey =
   | "postgres_major"
   | "service_daemon"
   | "services_unsupervised"
-  | "pm2_present"
   | "sites_supervised"
   | "svc_panel"
   | "svc_cloudflared"

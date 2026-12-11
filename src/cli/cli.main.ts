@@ -57,11 +57,6 @@ const COMMANDS: Record<CommandName, Spec> = {
     maxPositionals: 0,
     load: async () => (await import("./rollback.command")).rollbackCommand,
   },
-  "move-sites": {
-    options: { apply: { type: "boolean" }, rollback: { type: "boolean" } },
-    maxPositionals: 0,
-    load: async () => (await import("./move.command")).moveCommand,
-  },
   // `service install` never gets here: normalizeArgv turns it into `init`
   service: {
     options: {

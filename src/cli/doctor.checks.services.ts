@@ -130,14 +130,6 @@ export function serviceChecks(p: DoctorProbe): DoctorCheck[] {
       ? [make("layanan", "services_unsupervised", "error", unsupervisedLabel(p.unsupervised), orphanFix())]
       : []),
     svc("svc_panel", "panel"),
-    l("pm2_present", !p.pm2Present, tr("pm2 does not supervise sites", "pm2 tidak mengawasi situs"), [
-      "error",
-      tr(
-        "pm2 still runs here: the sites would start twice and the panel starts none",
-        "pm2 masih berjalan di sini: situs akan menyala dua kali dan panel tidak menyalakan satu pun",
-      ),
-      tr("run: panel move-sites (then panel docs pm2)", "jalankan: panel move-sites (lalu panel docs pm2)"),
-    ]),
     l(
       "sites_supervised",
       p.sites.unsupervised.length === 0,

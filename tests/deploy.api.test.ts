@@ -234,7 +234,7 @@ describe("deploy + rollback jobs", () => {
     expect(await json(await call("POST", "/sites/blog/rollback"), 409)).toMatchObject({ error: "no_previous" });
   });
 
-  test.each(["unsupervised", "pm2_present", "tools_missing", "foreign_service"] as const)(
+  test.each(["unsupervised", "tools_missing", "foreign_service"] as const)(
     "%s → complete and rollback 409 before anything is touched (upload kept)",
     async (reason) => {
       const data = bin(5);

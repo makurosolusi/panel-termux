@@ -154,7 +154,7 @@ export type FakeRunitApps = {
   unsupervise: (name: string) => void;
   /** `<site>/down` exists. */
   isDown: (name: string) => boolean;
-  /** What the phone lacks (or too much: pm2); null = nothing. */
+  /** What the phone lacks; null = nothing. */
   setSupervisor: (reason: ReturnType<AppsAdapter["supervisor"]>) => void;
 };
 
@@ -188,7 +188,7 @@ export function createFakeRunitApps(opts: {
     if (!a.supervised) throw refuse(a.name, "unsupervised");
   };
   const requireStartable = (name: string) => {
-    if (missing === "pm2_present" || missing === "tools_missing") throw refuse(name, missing);
+    if (missing === "tools_missing") throw refuse(name, missing);
   };
   const run = (a: RunitApp) => {
     const now = Date.now();
@@ -251,8 +251,7 @@ export function createFakeRunitApps(opts: {
     },
     refusal(name) {
       if (missing === "tools_missing") return missing;
-      if (find(name)?.supervised === false) return "unsupervised";
-      return missing === "pm2_present" ? missing : null;
+      return find(name)?.supervised === false ? "unsupervised" : null;
     },
     supervisor: () => missing,
   };

@@ -37,7 +37,7 @@ const t = tSiteDetail.header;
  * "Restart" with its confirmation (job `site.restart` → progress page); disabled while busy or not deployed.
  * While the site has no service it is the primary "Start again" (the same job sets it up again, PLAN/06 §6.3),
  * unless the folder is gone: then nothing can run and the no_folder banner leads (QA fix-07 N9). A refusal
- * (supervisor not running, pm2 still present …) comes back as its own error text in the toast.
+ * (supervisor not running, tools missing …) comes back as its own error text in the toast.
  */
 export function RestartAction({ site, codes, variant = "outline" }: RestartProps) {
   const navigate = useNavigate();

@@ -6,12 +6,12 @@ HP ini (Termux) bekerja sebagai **server** 24 jam. Website di dalamnya bisa diak
 
 ## Baca apa di mana
 
-| File                            | Untuk    | Isi                                                         |
-| ------------------------------- | -------- | ----------------------------------------------------------- |
-| `~/README.md`                   | Manusia  | Gambaran umum, menjaga HP tetap hidup, akses                |
-| `~/sites/README.md`             | Manusia  | Situs, deploy, database, backup, troubleshooting            |
-| `~/CLAUDE.md` (= `~/AGENTS.md`) | AI agent | Aturan dan jebakan teknis saat bekerja di HP ini            |
-| `panel docs`                    | Semua    | Panduan singkat: android, cloudflare, google, packages, pm2 |
+| File                            | Untuk    | Isi                                                    |
+| ------------------------------- | -------- | ------------------------------------------------------ |
+| `~/README.md`                   | Manusia  | Gambaran umum, menjaga HP tetap hidup, akses           |
+| `~/sites/README.md`             | Manusia  | Situs, deploy, database, backup, troubleshooting       |
+| `~/CLAUDE.md` (= `~/AGENTS.md`) | AI agent | Aturan dan jebakan teknis saat bekerja di HP ini       |
+| `panel docs`                    | Semua    | Panduan singkat: android, cloudflare, google, packages |
 
 ## Cara kerjanya
 

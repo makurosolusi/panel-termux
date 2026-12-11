@@ -47,6 +47,8 @@ export function userDataPaths(host: CliHost): string[] {
   return [
     p.pgVersion,
     p.cloudflaredDir,
+    // kept on purpose: an old phone may hold only ~/.pm2; without it init would treat the phone as fresh and run
+    // pkg upgrade (PLAN/11 §8)
     join(host.paths.home, ".pm2"),
     join(host.paths.home, "sites"),
     join(dataDir, "panel.db"),

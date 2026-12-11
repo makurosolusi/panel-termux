@@ -101,7 +101,7 @@ describe("missing site folder (deploy blocker / 409 no_folder)", () => {
     );
     expect(blockerText(site({ deployBlocker: "no_folder" }))).toBe(tDeploy.noFolder.database);
     expect(blockerText(site({ deployBlocker: "no_folder", managed: false }))).toBe(tDeploy.noFolder.adopted);
-    for (const reason of ["unsupervised", "pm2_present", "foreign_service", "tools_missing"] as const)
+    for (const reason of ["unsupervised", "foreign_service", "tools_missing"] as const)
       expect(blockerText(site({ deployBlocker: reason }))).toBe(tDeploy.errorCodes[reason]);
     expect(blockerText(site({}))).toBeNull();
   });

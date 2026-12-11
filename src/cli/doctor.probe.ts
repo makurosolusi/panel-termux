@@ -4,7 +4,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { uptime } from "node:os";
 import { join, resolve } from "node:path";
 import { TermuxExecError } from "../server/exec/termux.exec";
-import { pm2Present } from "../server/system/apps.runit.state";
 import { type SuperviseState, SystemError } from "../server/system/system.types";
 import { ENV_VARS } from "../shared/env.schema";
 import type { Platform } from "../shared/platform";
@@ -83,8 +82,6 @@ export type DoctorProbe = {
   /** Service folders whose runsv is gone; `orphan` = the service process still runs without it. */
   unsupervised: UnsupervisedService[];
   services: Record<(typeof SERVICES)[number], SuperviseState | null>;
-  /** $SVDIR/pm2 exists without `down`: pm2 may still start the sites (the same guard the site services use). */
-  pm2Present: boolean;
   /** `site-*` services that should run (no `down` file) and the ones among them without a runsv. */
   sites: { total: number; unsupervised: string[] };
   /** $PREFIX/bin/grun exists (package glibc-runner), and the `site-*` services whose run script execs it. */
@@ -323,7 +320,6 @@ export async function collectDoctorProbe(host: CliHost): Promise<DoctorProbe> {
         [...services.map(([, s]) => s), sshd],
       ),
     unsupervised,
-    pm2Present: pm2Present(paths.svdir),
     sites: siteServices(paths.svdir, unsupervised),
     grun: {
       installed: existsSync(join(paths.prefix, "bin", "grun")),

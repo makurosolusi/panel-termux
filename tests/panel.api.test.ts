@@ -147,7 +147,7 @@ describe("monitoring reads", () => {
       expect(await json(await call(method, path, { on }), 404)).toMatchObject({ error: "not_found" });
   });
 
-  test.each(["pm2_present", "tools_missing"] as const)("a refused app change → 409 %s", async (reason) => {
+  test.each(["tools_missing"] as const)("a refused app change → 409 %s", async (reason) => {
     const { appsHooks } = system;
     appsHooks.setSupervisor(reason);
     try {

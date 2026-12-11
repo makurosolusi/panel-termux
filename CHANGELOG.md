@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `docs/SERVER_KRETERIA.md`: one reference for what an app needs to run on a panel server (binary, env, ports, database, health, signals, logs), the supported hosts, every `panel` command and the limits.
+- Docker guide: how to reach sites without Cloudflare (nginx, frp, Tailscale, LAN) by publishing a port range that matches `sites.port_range`; the compose file carries a commented example.
+
+### Changed
+
+- Sites now get their `.env` (`PORT`, `DATABASE_URL` and your variables) as real environment variables, so Rust, Go and other non-Bun binaries work without a dotenv library. Existing sites pick this up on their next deploy, rollback or cleanup.
+- `panel doctor` lists the Cloudflare checks as skipped after `panel init --skip tunnel` instead of reporting errors.
+
+### Removed
+
+- Everything left from pm2: `panel move-sites`, `panel docs pm2`, and the `pm2_present` refusal (API code, Setup row, doctor row, init guard). **Breaking:** a phone that still runs its sites with pm2 is no longer blocked and could run each site twice; move it with 0.11.0 or earlier before upgrading.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added

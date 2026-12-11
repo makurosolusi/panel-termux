@@ -38,9 +38,9 @@ export class SystemError extends Error {}
 export type { SiteRefusedReason } from "../../shared/site.types";
 
 /**
- * A site change refused. Normally before anything was changed; `unsupervised` and `pm2_present` are checked again on
- * the way and stop reports `tools_missing` after the service is down, so the site may then already be stopped, or
- * (load) its service folder written with `down`.
+ * A site change refused. Normally before anything was changed; `unsupervised` is checked again on the way and stop
+ * reports `tools_missing` after the service is down, so the site may then already be stopped, or (load) its service
+ * folder written with `down`.
  */
 export class SiteRefusedError extends SystemError {
   constructor(
@@ -54,7 +54,6 @@ export class SiteRefusedError extends SystemError {
 }
 const REFUSED_TEXT: Record<SiteRefusedReason, string> = {
   unsupervised: "no runsv supervises this service",
-  pm2_present: "runit service pm2 is not down, refusing to start a second copy",
   foreign_service: "the service was not made by the panel, refusing to touch it",
   tools_missing:
     "flock or setsid is missing, install the package util-linux (Termux: pkg install util-linux; Linux: apt install util-linux)",
@@ -99,7 +98,7 @@ export interface AppsAdapter {
   /** Why a change to this site would be refused now (checked before a job starts); null = it would not. */
   refusal(name: string): SiteRefusedReason | null;
   /** Why no site can be started on this phone now. */
-  supervisor(): "no_runsvdir" | "pm2_present" | "tools_missing" | null;
+  supervisor(): "no_runsvdir" | "tools_missing" | null;
 }
 
 /** Thrown by `routeDns` when cloudflared created/found the CNAME under another name (cert.pem of another zone). */

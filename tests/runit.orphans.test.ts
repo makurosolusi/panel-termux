@@ -353,11 +353,10 @@ describe("web", () => {
     expect(controlled).toBe(0);
   });
 
-  test("Setup card: no runsvdir, pm2 present and missing tools each read their own copy", () => {
+  test("Setup card: no runsvdir and missing tools each read their own copy", () => {
     const text = (reason: string) =>
       checkText({ key: "supervisor", state: "error", params: { reason }, detail: null } as IntegrationCheck);
     expect(text("no_runsvdir")).toStartWith("The runit supervisor isn't running");
-    expect(text("pm2_present")).toContain("pm2");
     expect(text("tools_missing")).toContain("util-linux");
   });
 });

@@ -204,7 +204,7 @@ describe("apply run", () => {
   });
 
   test("a refused site action toasts the reason's own text with a fix and no Start button", () => {
-    for (const reason of ["unsupervised", "pm2_present", "foreign_service", "tools_missing"] as const) {
+    for (const reason of ["unsupervised", "foreign_service", "tools_missing"] as const) {
       error.mockClear();
       toastSiteError(new ApiError("client", 409, reason, null));
       const el = error.mock.calls[0]?.[0] as unknown as { props: { children: string } };

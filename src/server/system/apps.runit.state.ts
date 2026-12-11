@@ -62,11 +62,6 @@ function maybeOurs(dir: string): boolean {
   }
 }
 
-/** Guard: pm2 may still start its apps ($SVDIR/pm2 without `down`), so no site may start. */
-export const pm2Present = (svdir: string): boolean =>
-  statSync(join(svdir, "pm2"), { throwIfNoEntry: false })?.isDirectory() === true &&
-  statOrNull(join(svdir, "pm2", "down")) === null;
-
 /**
  * Whether a runsvdir process of this user runs (it gives a new service its runsv). Without a readable /proc the answer
  * is unknown and counts as yes: installing a service then reports it.

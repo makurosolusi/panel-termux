@@ -124,7 +124,6 @@ export const idJob: Messages<typeof tJob> = {
     app_adopted_skip: () => "Situs adopsi: layanannya dibiarkan.",
     app_failed: () => "Perintah runit untuk situs ini gagal. Lihat detail teknis.",
     unsupervised: () => idSiteSetup.refused.unsupervised,
-    pm2_present: () => idSiteSetup.refused.pm2_present,
     foreign_service: () => idSiteSetup.refused.foreign_service,
     tools_missing: () => idSiteSetup.refused.tools_missing,
     database_dropped: (p) => `Database ${s(p.name)} dihapus.`,

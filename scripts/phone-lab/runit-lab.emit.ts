@@ -23,7 +23,6 @@ export function labFiles(): Record<string, string> {
     {
       prefix,
       home: `${LAB}/home`,
-      svdir: `${prefix}/var/service`,
       logDir: `${prefix}/var/log/sv/site-lab`,
       argv: [`${LAB}/bin/site-lab`, "app"],
     },

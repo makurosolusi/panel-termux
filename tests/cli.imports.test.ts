@@ -95,7 +95,7 @@ describe("CLI import rules", () => {
     expect(files.has(join(CLI, "cli.main.ts"))).toBe(true);
   });
 
-  test("cli.main loads exactly the seven commands, the host and boot on demand", () => {
+  test("cli.main loads exactly the six commands, the host and boot on demand", () => {
     const dynamic = imports(join(CLI, "cli.main.ts")).filter((i) => i.dynamic);
     expect(dynamic.map((i) => i.spec).sort()).toEqual(
       [
@@ -105,7 +105,6 @@ describe("CLI import rules", () => {
         "./doctor.command",
         "./env.command",
         "./init.command",
-        "./move.command",
         "./rollback.command",
         "./service.command",
       ].sort(),

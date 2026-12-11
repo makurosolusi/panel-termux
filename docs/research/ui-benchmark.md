@@ -60,7 +60,7 @@ Prioritas: **P1** = kerjakan di redesign pertama, **P2** = setelah P1 stabil, **
 
 **Rekomendasi untuk Panel Termux**
 
-- P1 — Kelompokkan nav: **Server** (Ringkasan), **Aplikasi** (Situs, Aplikasi pm2, Layanan), **Jaringan & Data**
+- P1 — Kelompokkan nav: **Server** (Ringkasan), **Aplikasi** (Situs, Layanan), **Jaringan & Data**
   (Domain, Database, Backup), lalu di bawah terpisah **Admin** (hanya untuk role admin) dan menu user (Profil, tema,
   keluar). Label grup `text-xs text-muted-foreground uppercase tracking-wide` gaya Coolify.
 - P1 — Badge masalah di item nav: titik merah/angka kecil di "Layanan" bila ada service down, di "Backup" bila run
@@ -92,9 +92,9 @@ Prioritas: **P1** = kerjakan di redesign pertama, **P2** = setelah P1 stabil, **
 
 **Rekomendasi untuk Panel Termux**
 
-- P1 — **Problem-first strip di paling atas**: bila ada masalah (service down, pm2 errored, domain unhealthy, backup
+- P1 — **Problem-first strip di paling atas**: bila ada masalah (service down, situs crash berulang, domain unhealthy, backup
   gagal, baterai < 20% & tidak dicas, suhu tinggi, disk > 90%), tampilkan daftar `Alert` ringkas dengan tautan
-  langsung ke resource ("api-toko — pm2 errored 3× · Lihat log"). Bila tidak ada: satu baris hijau "Semua sehat ·
+  langsung ke resource ("api-toko — crash 3× · Lihat log"). Bila tidak ada: satu baris hijau "Semua sehat ·
   dicek 12 dtk lalu". Ini yang paling penting di HP.
 - P1 — **Device vitals dalam grid 2×2 kompak** di mobile (Baterai, Suhu, Memori, Disk) — angka + bar tipis/`Progress`,
   bukan 4 kartu tinggi yang ditumpuk. Load average jadi baris kecil di bawahnya. Tinggi total ≤ ~200px di 390px.

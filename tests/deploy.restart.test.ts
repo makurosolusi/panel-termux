@@ -58,7 +58,7 @@ describe("restartApp", () => {
 describe("appsCall", () => {
   const codeOf = (e: Error) => appsCall(() => Promise.reject(e)).catch((x) => x);
 
-  test.each(["unsupervised", "pm2_present", "foreign_service", "tools_missing"] as const)(
+  test.each(["unsupervised", "foreign_service", "tools_missing"] as const)(
     "refused: %s is the code",
     async (reason) => {
       expect(await codeOf(new SiteRefusedError(reason, "site-shop"))).toMatchObject({

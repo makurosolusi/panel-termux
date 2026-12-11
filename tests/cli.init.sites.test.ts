@@ -14,7 +14,6 @@ import {
 import { join } from "node:path";
 import { createTermuxHost, probePaths } from "@/cli/cli.host";
 import type { FakeHostOptions } from "@/cli/cli.host.fake";
-import { INIT_STEPS } from "@/cli/init.command";
 import { PANEL_RUN_TEMPLATE, panelSvStep } from "@/cli/init.panel-sv";
 import { SERVICE_LOG_RUN, svloggerPath } from "@/cli/init.runit";
 import { sitesStep } from "@/cli/init.sites";
@@ -41,14 +40,6 @@ function files(d: string): string[] {
 }
 const mode = (f: string) => statSync(f).mode & 0o777;
 const sites = (h: Host) => join(h.paths.home, "sites");
-const pm2 = (h: Host) => join(h.paths.svdir, "pm2");
-function withPm2(h: Host, down: boolean): Host {
-  h.system(); // the fake system seeds its sandbox first
-  mkdirSync(pm2(h), { recursive: true });
-  writeFileSync(join(pm2(h), "run"), "#!/bin/sh\n");
-  if (down) writeFileSync(join(pm2(h), "down"), "");
-  return h;
-}
 
 describe("sites step", () => {
   test("makes ~/sites and apps.json (600); an existing apps.json keeps its bytes", async () => {
@@ -61,30 +52,6 @@ describe("sites step", () => {
     const before = files(h.paths.home);
     expect((await init(h, { yes: true }, [sitesStep])).stdout).toContain("Nothing needs to change.");
     expect(files(h.paths.home)).toEqual(before);
-  });
-
-  for (const [scenario, label] of [
-    ["fresh", "fresh"],
-    ["fresh-pg", "repair"],
-    ["upgrade", "upgrade"],
-  ] as const)
-    test(`$SVDIR/pm2 without down blocks the ${label} run: exit 3, nothing written (also --dry-run)`, async () => {
-      const h = withPm2(host(scenario), false);
-      const before = files(h.paths.home);
-      for (const flags of [{ yes: true }, { "dry-run": true }]) {
-        const r = await init(h, flags, INIT_STEPS);
-        expect(r.code).toBe(3);
-        expect(r.stdout).toContain("This phone still runs its sites with pm2");
-        expect(r.stdout).toContain("your sites keep running");
-        expect(r.stdout).toContain("panel move-sites");
-        expect(h.records.filter((x) => x.kind === "run")).toEqual([]);
-        expect(files(h.paths.home)).toEqual(before);
-      }
-    });
-
-  test("with pm2/down the same phone is not blocked", async () => {
-    const h = withPm2(host("upgrade"), true);
-    expect((await init(h, { "dry-run": true }, INIT_STEPS)).code).toBe(0);
   });
 });
 

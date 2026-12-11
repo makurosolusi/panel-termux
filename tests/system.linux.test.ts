@@ -48,7 +48,7 @@ describe("generated scripts take the prefix", () => {
     expect(runScriptText("native", "/usr").startsWith("#!/usr/bin/sh\n")).toBe(true);
     const files = serviceFiles(
       { name: "site-a", cwd: "/home/u/sites/a", script: "./run", args: [], env: {} },
-      { prefix: "/usr", home: "/home/u", svdir: "/svc", logDir: "/log", argv: ["/home/u/sites/a/run"] },
+      { prefix: "/usr", home: "/home/u", logDir: "/log", argv: ["/home/u/sites/a/run"] },
     );
     const text = (p: string) => (files.find((f) => f.path === p) as { data: string }).data;
     expect(text("run")).toContain("#!/usr/bin/sh");

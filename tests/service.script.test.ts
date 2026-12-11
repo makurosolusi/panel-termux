@@ -69,27 +69,6 @@ describe.each(SHELLS)("run under %s", (shell) => {
     }
   }, 60_000);
 
-  test.each([
-    ["absent", true],
-    ["up", false],
-    ["down", true],
-    ["file", true],
-  ])("guard: pm2 %s", async (pm2, starts) => {
-    const w = world(shell);
-    w.install({}, dump(w));
-    const dir = join(w.svdir, "pm2");
-    if (pm2 === "file") writeFileSync(dir, "");
-    else if (pm2 !== "absent") mkdirSync(dir);
-    if (pm2 === "down") writeFileSync(join(dir, "down"), "");
-    const v = await victim(w, { cwd: w.site });
-    writeFileSync(join(w.dir, "proc"), `${v.pid} 1000\n`);
-    const r = await w.run("run");
-    expect(r.code).toBe(starts ? 0 : 1);
-    expect(existsSync(join(w.root, "out.json"))).toBe(starts);
-    expect(v.signals()).toBe(starts ? "TERM" : "");
-    expect(r.out.includes("pm2 is still installed here")).toBe(!starts);
-  });
-
   test("a survivor of reap or a missing site folder: the app is not started", async () => {
     const w = world(shell);
     w.install({}, dump(w));
@@ -198,7 +177,6 @@ describe("serviceFiles", () => {
   const ctx = {
     prefix: "/p/usr",
     home: "/p/home",
-    svdir: "/p/usr/var/service",
     logDir: "/p/log",
     argv: ["/p/usr/bin/x"],
   };
@@ -250,7 +228,7 @@ describe("parseSiteEntries (D1)", () => {
   const ok = { name: "blog", cwd: "/s/blog", script: "./run" };
   const parse = (...e: unknown[]) => parseSiteEntries(JSON.stringify(e));
 
-  test("accepts today's entries; pm2 leftovers are ignored", () => {
+  test("accepts today's entries; keys of older apps.json files are ignored", () => {
     const panel = { ...ok, interpreter: "none", exp_backoff_restart_delay: 1000 };
     expect(parse(panel)).toEqual([{ ...ok, args: [], env: {} }]);
     expect(parse({ ...ok, args: ["-S", "127.0.0.1:1"], env: { A: "b" } })[0]).toMatchObject({ env: { A: "b" } });

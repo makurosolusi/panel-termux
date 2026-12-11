@@ -6,12 +6,12 @@ This phone (Termux) works as a 24-hour **server**. Its websites are reachable fr
 
 ## Where to read what
 
-| File                            | For       | Contents                                                 |
-| ------------------------------- | --------- | -------------------------------------------------------- |
-| `~/README.md` (this file)       | People    | Overview, keeping the phone alive, access                |
-| `~/sites/README.md`             | People    | Sites, deploys, databases, backups, troubleshooting      |
-| `~/CLAUDE.md` (= `~/AGENTS.md`) | AI agents | Rules and technical traps when working on this phone     |
-| `panel docs`                    | Everyone  | Short guides: android, cloudflare, google, packages, pm2 |
+| File                            | For       | Contents                                             |
+| ------------------------------- | --------- | ---------------------------------------------------- |
+| `~/README.md` (this file)       | People    | Overview, keeping the phone alive, access            |
+| `~/sites/README.md`             | People    | Sites, deploys, databases, backups, troubleshooting  |
+| `~/CLAUDE.md` (= `~/AGENTS.md`) | AI agents | Rules and technical traps when working on this phone |
+| `panel docs`                    | Everyone  | Short guides: android, cloudflare, google, packages  |
 
 ## How it works
 
