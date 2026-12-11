@@ -13,10 +13,44 @@ export const RUN_SCRIPT = "./run";
 const RUN_MODE = 0o755;
 const GRUN_NAMES = new Set(["grun", "glibc-runner"]);
 
-/** Text of `run` for a runtime: `exec ./app` or `exec $PREFIX/bin/grun ./app`. */
+/**
+ * Loads `./.env` into the environment without evaluating it: each `KEY=VALUE` line is split on the first `=`, one pair
+ * of surrounding quotes is dropped, `\$` becomes `$` (what `encodeEnvLine` writes and Bun reads), and `export` stores it.
+ * A quoted value ends at its closing quote; an unquoted one ends at `#` and is trimmed; CR and spaces around `=` are tolerated.
+ * Loop variables use a `_pe_` prefix and keys with that prefix are skipped, so a `.env` key cannot clobber them.
+ */
+const LOAD_ENV = `# An unreadable .env only prints the shell's error; the app then starts without its variables.
+if [ -f ./.env ]; then
+  _pe_cr=$(printf '\\r')
+  while IFS= read -r _pe_l || [ -n "$_pe_l" ]; do
+    _pe_l=\${_pe_l%"$_pe_cr"}
+    _pe_l=\${_pe_l#"\${_pe_l%%[![:space:]]*}"}
+    case $_pe_l in export[[:space:]]*) _pe_l=\${_pe_l#export}; _pe_l=\${_pe_l#"\${_pe_l%%[![:space:]]*}"};; esac
+    case $_pe_l in *=*) ;; *) continue;; esac
+    _pe_k=\${_pe_l%%=*}
+    _pe_k=\${_pe_k%"\${_pe_k##*[![:space:]]}"}
+    case $_pe_k in ''|_pe_*|[0-9]*|*[!A-Za-z0-9_]*) continue;; esac
+    _pe_v=\${_pe_l#*=}
+    _pe_v=\${_pe_v#"\${_pe_v%%[![:space:]]*}"}
+    case $_pe_v in
+      "'"*"'"*) _pe_v=\${_pe_v#?}; _pe_v=\${_pe_v%%"'"*};;
+      '"'*'"'*) _pe_v=\${_pe_v#?}; _pe_v=\${_pe_v%%'"'*};;
+      *) _pe_v=\${_pe_v%%#*}; _pe_v=\${_pe_v%"\${_pe_v##*[![:space:]]}"};;
+    esac
+    _pe_o=
+    while case $_pe_v in *'\\$'*) true;; *) false;; esac; do
+      _pe_o=$_pe_o\${_pe_v%%'\\$'*}'$'
+      _pe_v=\${_pe_v#*'\\$'}
+    done
+    export "$_pe_k=$_pe_o$_pe_v"
+  done < ./.env
+fi
+`;
+
+/** Text of `run` for a runtime: loads `./.env`, then `exec ./app` or `exec $PREFIX/bin/grun ./app`. */
 export function runScriptText(runtime: SiteRuntime, prefix = termuxPrefix()): string {
   const exec = runtime === "native" ? "exec ./app" : `exec ${prefix}/bin/grun ./app`;
-  return `#!${prefix}/bin/sh\n# Panel Termux: written from the ELF header of ./app (${runtime}) on every deploy.\n${exec} "$@"\n`;
+  return `#!${prefix}/bin/sh\n# Panel Termux: written from the ELF header of ./app (${runtime}) on every deploy.\n${LOAD_ENV}${exec} "$@"\n`;
 }
 
 /** Writes `<dir>/run` for `runtime` atomically (temp `run.panel-tmp` + rename); returns the previous text. */
