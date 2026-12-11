@@ -109,6 +109,8 @@ export const tBackup = msg("backup", {
     empty: "No successful backup yet. Click Back up now to create the first one.",
     stale: "More than 36 hours ago",
     never: "Never succeeded",
+    orphanUntil: (date: string) => `Source deleted, kept until ${date}`,
+    orphanForever: "Source deleted, kept forever",
     checked: "Checked",
     checkedTitle:
       "The file structure is checked before upload. Only a restore test proves that a backup can be restored.",

@@ -30,6 +30,7 @@ const MAX_PREFIX_LEN = 256;
 const LAST_HOUR = 23;
 const MAX_RETENTION_DAYS = 365;
 const MAX_KEEP_MIN_RUNS = 50;
+const MAX_ORPHAN_DAYS = 3650;
 const MAX_ITEM_MB_LIMIT = 65536;
 const AUDIT_RETENTION_MIN_DAYS = 90;
 const AUDIT_RETENTION_MAX_DAYS = 3650;
@@ -164,6 +165,7 @@ export const SETTINGS = {
   },
   "backup.retention_days": { secret: false, default: "14", validate: wholeIn(1, MAX_RETENTION_DAYS) },
   "backup.keep_min_runs": { secret: false, default: "3", validate: wholeIn(1, MAX_KEEP_MIN_RUNS) },
+  "backup.orphan_days": { secret: false, default: "90", validate: wholeIn(0, MAX_ORPHAN_DAYS) },
   "backup.include_secrets": { secret: false, default: "off", validate: onOff },
   "backup.max_item_mb": { secret: false, default: "2048", validate: wholeIn(1, MAX_ITEM_MB_LIMIT) },
   "audit.retention_days": {

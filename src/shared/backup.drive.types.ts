@@ -17,6 +17,15 @@ export type DriveErrorCode =
   | "drive_error";
 
 /** Google storage of the connected account, in bytes. */
+/** Drive space outlook: where backups level off, and whether to warn early. */
+export type DriveForecast = {
+  /** Expected bytes of backups once retention is full. */
+  steadyBytes: number;
+  /** Days until usage reaches the guard; null = it fits. */
+  daysToGuard: number | null;
+  warn: boolean;
+};
+
 export type DriveQuota = {
   /** null = unlimited (no quota guard). */
   limit: number | null;
@@ -25,6 +34,7 @@ export type DriveQuota = {
   panelUsage: number;
   /** When `limit`/`usage` were read (cached up to 1 h). */
   at: string;
+  forecast?: DriveForecast | null;
 };
 
 /** GET /api/dev/backup/drive and BackupStatus.drive. Never holds a token. */

@@ -65,6 +65,7 @@ export const SETTING_FIELDS = {
   "backup.hour": { group: "backup", control: "select", choices: HOURS },
   "backup.retention_days": { group: "backup", control: "number" },
   "backup.keep_min_runs": { group: "backup", control: "number" },
+  "backup.orphan_days": { group: "backup", control: "number" },
   "backup.include_secrets": { group: "backup", control: "switch" },
   "backup.max_item_mb": { group: "backup", control: "number" },
   "audit.retention_days": { group: "security", control: "number" },

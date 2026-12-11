@@ -68,6 +68,9 @@ export const idBackupDrive: Messages<typeof tBackupDrive> = {
     storage: (used: string, limit: string, panel: string) =>
       `Penyimpanan Drive: terpakai ${used} dari ${limit} (Panel Termux: ${panel}).`,
     storageUnlimited: (used: string, panel: string) => `Penyimpanan Drive: terpakai ${used} (Panel Termux: ${panel}).`,
+    forecastSteady: (size: string) => `Cadangan akan stabil di sekitar ${size}.`,
+    forecastNow: "Drive sudah mencapai 90%.",
+    forecastFull: (days: number) => `Drive mencapai 90% dalam ~${days} hari.`,
     test: "Tes",
     testing: "Mengetes…",
     openFolder: "Buka folder di Drive",

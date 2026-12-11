@@ -27,6 +27,7 @@ import {
   driveMessage,
   driveMessageOf,
   FIX_FOR,
+  forecastLine,
   LINK_ERROR_QUERY,
   linkErrorOf,
   PAUSING_CODES,
@@ -34,18 +35,12 @@ import {
   storageLine,
   testOutcome,
   WARNING_CODES,
+  withoutReturnQuery,
 } from "./backup.drive.state";
 import { DriveSteps } from "./backup.drive.steps";
 
 const t = tBackupDrive;
 const tt = t.connected;
-
-/** URL without the `?drive=…` marker (and Better Auth's error params), so a reload does not repeat the return. */
-function withoutReturnQuery(): string {
-  const url = new URL(window.location.href);
-  for (const key of [DRIVE_RETURN_QUERY, ...LINK_ERROR_QUERY]) url.searchParams.delete(key);
-  return `${url.pathname}${url.search}${url.hash}`;
-}
 
 function Details({ text }: { text: string | null }) {
   if (!text) return null;
@@ -60,7 +55,7 @@ function Details({ text }: { text: string | null }) {
 /**
  * Google Drive card of Settings → Backup (PLAN/10 §3.1): not connected (two steps + Connect), connected (storage,
  * Test, Open folder, Back up now, Disconnect) and needs attention (one red line with one fix button).
- * `onChanged` lets the page reload its settings (the server sets `backup.target` on connect).
+ * `onChanged` reloads the page settings (the server sets `backup.target` on connect).
  */
 export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onChanged: () => void }) {
   const query = useApiQuery<DriveStatus>(devUrl("/backup/drive"));
@@ -241,6 +236,7 @@ export function DriveCard({ target, onChanged }: { target: BackupTargetKind; onC
               : tt.summaryNoName(d.email ?? "", d.connectedAt ? formatDate(d.connectedAt) : "")}
           </p>
           {storageLine(d.quota) && <p className="text-xs text-muted-foreground">{storageLine(d.quota)}</p>}
+          {forecastLine(d.quota) && <p className="text-xs text-muted-foreground">{forecastLine(d.quota)}</p>}
           <p className="text-xs text-muted-foreground">
             {tt.folder} <code className="font-mono">{d.folderPath}</code>
           </p>

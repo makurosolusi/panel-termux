@@ -1,10 +1,9 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { count, desc, eq, isNull, sql } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import pkg from "../../../package.json" with { type: "json" };
 import type {
   BackupExcluded,
-  BackupLastGood,
   BackupRun,
   BackupStatus,
   BackupTrigger,
@@ -22,10 +21,11 @@ import { type Downloader, itemDownload } from "./backup.download";
 import { driveStatus, testDrive } from "./backup.drive.connect";
 import { readDriveState } from "./backup.drive.state";
 import { freeBytesIn } from "./backup.items";
-import { type BackupPaths, restoreHint } from "./backup.manifest";
+import { restoreHint } from "./backup.manifest";
 import { lastPanelRestore, type PanelRestoreBody, startPanelRestore } from "./backup.panel.restore";
 import { createRestoreService, INTERRUPTED_ERROR } from "./backup.restore";
 import { backupPaths, driveRunFolder, executeRun, panelHost, type RunDeps } from "./backup.run";
+import { driveForecast, lastGoodAll } from "./backup.stored";
 import { targetFor } from "./backup.targets";
 import { verifyBackupTarget } from "./backup.verify";
 
@@ -37,10 +37,6 @@ const SCHEDULER_TICK_MS = 60_000;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type RunRow = typeof backupRun.$inferSelect;
 
-/** Runs that may still hold good items (fully pruned runs cannot), newest insert first. */
-const liveRunsNewestFirst = (db: Db): RunRow[] =>
-  db.select().from(backupRun).where(isNull(backupRun.prunedAt)).orderBy(desc(sql`rowid`)).all();
-
 /** Drive problems that need the owner (PLAN/10 §5): the scheduler skips runs while one is recorded. */
 const DRIVE_DANGER = new Set([
   "drive_api_off",
@@ -49,32 +45,6 @@ const DRIVE_DANGER = new Set([
   "drive_testing_expired",
   "drive_access_revoked",
 ]);
-
-/**
- * Newest ok, non-pruned item per (kind, name), newest = insert order; checksums/manifest excluded. Also sums the
- * sizes of live Drive items (DriveQuota.panelUsage), from the same pass over the records.
- */
-function lastGoodAll(db: Db, paths: BackupPaths): { items: BackupLastGood[]; driveBytes: number } {
-  const out = new Map<string, BackupLastGood>();
-  let driveBytes = 0;
-  for (const r of liveRunsNewestFirst(db))
-    r.items.forEach((i, itemIndex) => {
-      if (r.target === "gdrive" && i.ok && !i.pruned) driveBytes += i.sizeBytes ?? 0;
-      const id = `${i.kind}\0${i.name}`;
-      if (!i.ok || i.pruned || i.kind === "checksums" || i.kind === "manifest" || out.has(id)) return;
-      out.set(id, {
-        kind: i.kind,
-        name: i.name,
-        runId: r.id,
-        itemIndex,
-        at: r.startedAt.toISOString(),
-        sizeBytes: i.sizeBytes,
-        checked: i.checked ?? null,
-        restoreHint: restoreHint(i, paths),
-      });
-    });
-  return { items: [...out.values()], driveBytes };
-}
 
 let lastTick: Date | null = null;
 /** Liveness of the daily tick for /dev/health (DECISIONS B5). */
@@ -94,13 +64,24 @@ function createBackupService(input: BackupDeps) {
 
   const config = (): BackupConfig => readBackupConfig(deps);
   // status() runs on every monitor tick; lastGoodAll parses the items JSON of every unpruned run. Items change only
-  // inside a run (upload + retention), so the result is kept until a run starts/ends or a row is added elsewhere.
-  let lastGoodMemo: { key: number; value: ReturnType<typeof lastGoodAll> } | null = null;
-  const lastGood = (): ReturnType<typeof lastGoodAll> => {
-    if (running !== null) return lastGoodAll(db, backupPaths(deps)); // items are being written right now
-    const key = db.select({ k: sql<number | null>`max(rowid)` }).from(backupRun).get()?.k ?? 0;
-    if (lastGoodMemo?.key !== key) lastGoodMemo = { key, value: lastGoodAll(db, backupPaths(deps)) };
+  // inside a run (upload + retention), so the result is kept until a run starts/ends, a row is added elsewhere or a
+  // setting that shapes it (retention, orphan days) changes.
+  let lastGoodMemo: { key: string; value: ReturnType<typeof lastGoodAll> } | null = null;
+  const lastGood = (cfg: BackupConfig = config()): ReturnType<typeof lastGoodAll> => {
+    const opts = { now: new Date(), retentionDays: cfg.retentionDays, orphanDays: cfg.orphanDays };
+    if (running !== null) return lastGoodAll(db, backupPaths(deps), opts); // items are being written right now
+    const rowid = db.select({ k: sql<number | null>`max(rowid)` }).from(backupRun).get()?.k ?? 0;
+    const key = `${rowid}:${cfg.retentionDays}:${cfg.orphanDays}`;
+    if (lastGoodMemo?.key !== key) lastGoodMemo = { key, value: lastGoodAll(db, backupPaths(deps), opts) };
     return lastGoodMemo.value;
+  };
+  /** Drive space for the card: live bytes plus the forecast (computed against the cached quota). */
+  const space = (cfg: BackupConfig) => {
+    const { usage } = lastGood(cfg);
+    return {
+      panelBytes: usage?.panelBytes ?? 0,
+      forecast: (q: { limit: number | null; usage: number }) => driveForecast(usage, q, cfg.retentionDays),
+    };
   };
   let panelRestoring = false;
   const restores = createRestoreService(deps, () => running !== null || panelRestoring, config);
@@ -191,7 +172,7 @@ function createBackupService(input: BackupDeps) {
     /** Never throws because of the data key: keyMismatch is reported instead (F7.4). */
     status(now = new Date()): BackupStatus {
       const cfg = config();
-      const good = lastGood();
+      const good = lastGood(cfg);
       const last = db.select().from(backupRun).orderBy(desc(sql`rowid`)).limit(1).get();
       const excluded: BackupExcluded[] = ["site_binaries", "cloudflared_cert"];
       if (!cfg.includeSecrets) excluded.push("secrets_off");
@@ -203,6 +184,7 @@ function createBackupService(input: BackupDeps) {
         nextRunAt:
           !cfg.missing.length && !cfg.keyMismatch && cfg.hour !== null ? nextRunAt(cfg.hour, now).toISOString() : null,
         retentionDays: cfg.retentionDays,
+        orphanDays: cfg.orphanDays ?? 0,
         keepMinRuns: cfg.keepMinRuns,
         maxItemMb: cfg.maxItemBytes / (1024 * 1024),
         includeSecrets: cfg.includeSecrets,
@@ -213,7 +195,7 @@ function createBackupService(input: BackupDeps) {
         excluded,
         lastRestoreTest: restores.lastSucceeded(),
         target: cfg.target,
-        drive: driveStatus(deps, good.driveBytes),
+        drive: driveStatus(deps, space(cfg)),
         s3Bucket: getSetting(deps, "backup.s3_bucket"),
         panelHost: panelHost(),
         panelRestore: lastPanelRestore(db),
@@ -221,9 +203,9 @@ function createBackupService(input: BackupDeps) {
     },
 
     /** Drive card (GET /api/dev/backup/drive). */
-    driveStatus: () => driveStatus(deps, lastGood().driveBytes),
+    driveStatus: () => driveStatus(deps, space(config())),
     /** POST /api/dev/backup/drive/test. */
-    testDrive: (actorId: string) => testDrive(deps, actorId, lastGood().driveBytes),
+    testDrive: (actorId: string) => testDrive(deps, actorId, space(config())),
 
     list(paging: Paging): Page<BackupRun> {
       const rows = db

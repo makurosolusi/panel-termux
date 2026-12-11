@@ -1,5 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
-import { DRIVE_FILE_SCOPE, type DriveStatus, type DriveTest } from "../../shared/backup.drive.types";
+import {
+  DRIVE_FILE_SCOPE,
+  type DriveForecast,
+  type DriveStatus,
+  type DriveTest,
+} from "../../shared/backup.drive.types";
 import { recordAudit } from "../audit.service";
 import { account, user } from "../db/schema";
 import { ApiError } from "../routes/http.error";
@@ -26,8 +31,14 @@ export type DriveConnectDeps = SettingsDeps & TargetDeps;
 
 const hasDriveScope = (scope: string | null) => (scope ?? "").split(/[\s,]+/).includes(DRIVE_FILE_SCOPE);
 
-/** DriveStatus from the stored state; `panelBytes` = sizes of live Drive items (from run records). */
-export function driveStatus(deps: DriveConnectDeps, panelBytes: number): DriveStatus {
+/** Drive space seen by the backups: live bytes and the outlook for a given account quota (backup.stored.ts). */
+export type DriveSpace = {
+  panelBytes: number;
+  forecast: (q: { limit: number | null; usage: number }) => DriveForecast | null;
+};
+
+/** DriveStatus from the stored state; `space.panelBytes` = sizes of live Drive items (from run records). */
+export function driveStatus(deps: DriveConnectDeps, space: DriveSpace): DriveStatus {
   const s = readDriveState(deps.db);
   const by = s.userId ? deps.db.select({ name: user.name }).from(user).where(eq(user.id, s.userId)).get() : undefined;
   const demoted = Boolean(s.accountId) && !driveOwnerIsSuperAdmin(deps.db, s);
@@ -38,7 +49,7 @@ export function driveStatus(deps: DriveConnectDeps, panelBytes: number): DriveSt
     connectedAt: s.connectedAt ?? null,
     folderUrl: s.folderUrl ?? null,
     folderPath: `${DRIVE_ROOT_FOLDER}/${panelHost()}`,
-    quota: s.quota ? { ...s.quota, panelUsage: panelBytes } : null,
+    quota: s.quota ? { ...s.quota, panelUsage: space.panelBytes, forecast: space.forecast(s.quota) } : null,
     error: demoted ? "drive_access_revoked" : s.accountId ? (s.error?.code ?? null) : null,
     errorDetail: demoted ? DRIVE_OWNER_DEMOTED : s.accountId ? (s.error?.detail ?? null) : null,
     enableApiUrl: s.error?.enableUrl ?? DRIVE_ENABLE_API_URL,
@@ -93,7 +104,7 @@ export async function connectDrive(deps: DriveConnectDeps, userId: string): Prom
 }
 
 /** POST /api/dev/backup/drive/test: about + host folder lookup; never throws; clears or records the last error. */
-export async function testDrive(deps: DriveConnectDeps, actorId: string, panelBytes: number): Promise<DriveTest> {
+export async function testDrive(deps: DriveConnectDeps, actorId: string, space: DriveSpace): Promise<DriveTest> {
   const t0 = Date.now();
   const s = readDriveState(deps.db);
   let out: DriveTest;
@@ -115,7 +126,7 @@ export async function testDrive(deps: DriveConnectDeps, actorId: string, panelBy
         code: "ok",
         detail: null,
         ms: Date.now() - t0,
-        quota: quota && { ...quota, panelUsage: panelBytes, at },
+        quota: quota && { ...quota, panelUsage: space.panelBytes, forecast: space.forecast(quota), at },
       };
     } catch (e) {
       if (!(e instanceof DriveError)) throw e;

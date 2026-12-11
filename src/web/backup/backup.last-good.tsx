@@ -17,7 +17,7 @@ import {
   SheetTrigger,
 } from "@/web/components/ui/sheet";
 import { tBackup } from "@/web/i18n/en.backup";
-import { formatBytes, formatDateTime } from "@/web/shared/format";
+import { formatBytes, formatDate, formatDateTime } from "@/web/shared/format";
 import { toast } from "@/web/shared/toast.lazy";
 import { BACKUP_ERROR_CODES, startRestore } from "./backup.api";
 import { ItemDownload } from "./backup.download";
@@ -56,6 +56,11 @@ const columns: DataColumn<LastGoodRow>[] = [
       <span className="flex min-w-0 flex-col">
         <span>{tBackup.kinds[r.kind]}</span>
         <span className="truncate text-xs font-normal text-muted-foreground">{r.name}</span>
+        {r.good?.orphan && (
+          <span className="text-xs font-normal text-muted-foreground">
+            {r.good.orphanDeleteAt ? t.orphanUntil(formatDate(r.good.orphanDeleteAt)) : t.orphanForever}
+          </span>
+        )}
       </span>
     ),
   },

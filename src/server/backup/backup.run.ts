@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import pkg from "../../../package.json" with { type: "json" };
 import { recordAudit } from "../audit.service";
 import type { Db } from "../db/client";
@@ -22,7 +22,7 @@ import {
   stageSecrets,
 } from "./backup.items";
 import { type BackupPaths, buildManifest, checksumsText, itemFile, parseTunnel } from "./backup.manifest";
-import { applyPrune, planPrune } from "./backup.retention";
+import { pruneTarget } from "./backup.retention";
 import type { BackupTarget } from "./backup.target";
 import type { DriveDeps } from "./backup.targets";
 
@@ -104,12 +104,26 @@ export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig,
       .set({ items: [...items], ...patch })
       .where(eq(backupRun.id, run.id))
       .run();
+  let roomMade = false;
   const ctx: ItemCtx = {
     runId: run.id,
     target,
     tmpDir,
     maxItemBytes: cfg.maxItemBytes,
     freeBytes: deps.freeBytes,
+    // At most once per run: keep-forever protections stay, only the age limit is dropped.
+    makeRoom: async () => {
+      if (roomMade) return 0;
+      roomMade = true;
+      try {
+        const freed = (await pruneTarget(db, target, { ...cfg, retentionDays: 0 }, run.id)).freedBytes;
+        log.info(`[backup] run ${run.id}: quota guard tripped, retention freed ${freed} B`);
+        return freed;
+      } catch (e) {
+        log.error(`[backup] run ${run.id} making room failed: ${target.describe(e)}`);
+        return 0;
+      }
+    },
   };
   const prev = previousSizes(db, run.id);
   const add = async (spec: Omit<ItemSpec, "key" | "estimate"> & { estimate?: number }) => {
@@ -241,14 +255,7 @@ export async function executeRun(deps: RunDeps, run: RunInfo, cfg: BackupConfig,
   let pruned = 0;
   if (status !== "failed") {
     try {
-      const runs = db
-        .select()
-        .from(backupRun)
-        .where(and(isNull(backupRun.prunedAt), ne(backupRun.status, "running"), eq(backupRun.target, target.kind)))
-        .orderBy(sql`rowid`)
-        .all();
-      const plan = planPrune(runs, cfg, new Date());
-      pruned = (await applyPrune(db, target, plan, run.id)).deleted;
+      pruned = (await pruneTarget(db, target, cfg, run.id)).deleted;
     } catch (e) {
       log.error(`[backup] run ${run.id} retention failed: ${target.describe(e)}`);
     }

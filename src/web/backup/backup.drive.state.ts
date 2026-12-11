@@ -59,6 +59,14 @@ export function storageLine(q: DriveQuota | null): string | null {
     : t.connected.storage(gb(q.usage), gb(q.limit), gb(q.panelUsage));
 }
 
+/** "Backups level off at ~100 MB" / "Drive reaches 90% in ~N days"; null when there is no forecast or it fits. */
+export function forecastLine(q: DriveQuota | null): string | null {
+  const f = q?.forecast;
+  if (!f) return null;
+  if (f.daysToGuard === null) return t.connected.forecastSteady(gb(f.steadyBytes));
+  return f.daysToGuard === 0 ? t.connected.forecastNow : t.connected.forecastFull(f.daysToGuard);
+}
+
 /** The card/problem message of a code; the quota one names the numbers when they are known. */
 export function driveMessage(code: DriveErrorCode, quota: DriveQuota | null): string {
   if (code === "drive_quota_low" && quota?.limit != null) return t.quotaLow(gb(quota.usage), gb(quota.limit));
@@ -123,4 +131,11 @@ export function linkErrorOf(search: string): string | null {
   const code = p.get("error") ?? "";
   const known = Object.hasOwn(t.connect.linkErrors, code);
   return t.connect.linkErrors[known ? (code as keyof typeof t.connect.linkErrors) : "generic"];
+}
+
+/** URL without the `?drive=…` marker (and Better Auth's error params), so a reload does not repeat the return. */
+export function withoutReturnQuery(): string {
+  const url = new URL(window.location.href);
+  for (const key of [DRIVE_RETURN_QUERY, ...LINK_ERROR_QUERY]) url.searchParams.delete(key);
+  return `${url.pathname}${url.search}${url.hash}`;
 }

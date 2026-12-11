@@ -10,6 +10,7 @@ import {
   driveMessage,
   driveMessageOf,
   FIX_FOR,
+  forecastLine,
   isDriveCode,
   PAUSING_CODES,
   returnedFromGoogle,
@@ -107,6 +108,16 @@ describe("drive card state", () => {
       "of",
     );
     expect(storageLine(null)).toBeNull();
+  });
+
+  test("forecast line: nothing without a forecast, level-off size, or days to 90%", () => {
+    const q = (forecast: NonNullable<DriveStatus["quota"]>["forecast"]) => ({ ...drive().quota!, forecast });
+    expect(forecastLine(null)).toBeNull();
+    expect(forecastLine(q(null))).toBeNull();
+    expect(forecastLine(q({ steadyBytes: 100 * 1024 * 1024, daysToGuard: null, warn: false }))).toContain("level off");
+    expect(forecastLine(q({ steadyBytes: 100 * 1024 * 1024, daysToGuard: null, warn: false }))).toContain("100");
+    expect(forecastLine(q({ steadyBytes: GB, daysToGuard: 0, warn: true }))).toBe("Drive is at 90% now.");
+    expect(forecastLine(q({ steadyBytes: GB, daysToGuard: 12, warn: true }))).toBe("Drive reaches 90% in ~12 days.");
   });
 });
 

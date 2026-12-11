@@ -43,6 +43,8 @@ export type BackupConfig = {
   /** Local hour of the daily run, null = schedule off. */
   hour: number | null;
   retentionDays: number;
+  /** Days an orphan (deleted source) is kept; null = forever. */
+  orphanDays: number | null;
   keepMinRuns: number;
   maxItemBytes: number;
   includeSecrets: boolean;
@@ -95,6 +97,7 @@ export function readBackupConfig(deps: SettingsDeps): BackupConfig {
     prefix: get("backup.prefix") ?? "panel-termux/",
     hour: hourRaw === "off" ? null : Number(hourRaw),
     retentionDays: Number(get("backup.retention_days")),
+    orphanDays: Number(get("backup.orphan_days")) || null,
     keepMinRuns: Number(get("backup.keep_min_runs")),
     maxItemBytes: Number(get("backup.max_item_mb")) * MB,
     includeSecrets: get("backup.include_secrets") === "on",

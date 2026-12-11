@@ -107,6 +107,12 @@ export const idSettings: Messages<typeof tSettings> = {
       placeholder: "3",
       invalid: "Isi angka 1–50.",
     },
+    "backup.orphan_days": {
+      label: "Simpan cadangan sumber yang dihapus (hari)",
+      help: "Berapa lama cadangan terakhir database yang sudah dihapus disimpan. 0 = selamanya.",
+      placeholder: "90",
+      invalid: "Isi angka 0–3650.",
+    },
     "backup.max_item_mb": {
       label: "Batas per file (MB)",
       help: "File cadangan yang lebih besar dari ini tidak diunggah dan ditandai di riwayat cadangan.",

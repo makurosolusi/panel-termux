@@ -48,6 +48,7 @@ const CODES = {
   host_rebooted: 1,
   panel_restarted_unexpectedly: 1,
   backup_target_error: 1,
+  backup_space_low: 1,
   battery_health_bad: 1,
   phone_rebooted: 1,
   domain_slow: 1,
@@ -80,6 +81,22 @@ describe("problem copy", () => {
       expect(d).toContain("Disable child process restrictions");
       expect(d).toContain(locale === "en" ? "reboot the phone" : "nyalakan ulang HP");
     }
+  });
+
+  test("backup_space_low says who uses the space, in both languages", () => {
+    const p = {
+      code: "backup_space_low" as const,
+      target: "gdrive",
+      params: { percent: 75, backupPercent: 3, days: 12 },
+    };
+    expect(problemCopy("en").detail(p)).toContain("Backups use 3% of it; the rest is other Google data");
+    expect(problemCopy("en").detail(p)).toContain("about 12 days");
+    expect(problemCopy("id").detail(p)).toContain("Cadangan memakai 3% darinya; sisanya data Google lain");
+    const now = { ...p, params: { ...p.params, days: 0 } };
+    expect(problemCopy("en").detail(now)).toContain("reached the limit now");
+    expect(problemCopy("en").detail(now)).not.toContain("0 days");
+    expect(problemCopy("id").detail(now)).toContain("sudah mencapai batas sekarang");
+    expect(problemCopy("en").detail({ ...p, params: { ...p.params, days: null } })).toContain("Free up space before");
   });
 
   test("English wording", () => {

@@ -67,6 +67,9 @@ export const tBackupDrive = msg("backup.drive", {
     storage: (used: string, limit: string, panel: string) =>
       `Drive storage: ${used} of ${limit} used (Panel Termux: ${panel}).`,
     storageUnlimited: (used: string, panel: string) => `Drive storage: ${used} used (Panel Termux: ${panel}).`,
+    forecastSteady: (size: string) => `Backups level off at ~${size}.`,
+    forecastNow: "Drive is at 90% now.",
+    forecastFull: (days: number) => `Drive reaches 90% in ~${days} ${days === 1 ? "day" : "days"}.`,
     test: "Test",
     testing: "Testing…",
     openFolder: "Open folder in Drive",

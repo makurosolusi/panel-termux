@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { applyPrune, type PruneRun, planPrune } from "@/server/backup/backup.retention";
+import {
+  applyPrune,
+  orphanDatabases,
+  type PruneOptions,
+  type PruneRun,
+  planPrune,
+} from "@/server/backup/backup.retention";
 import { s3Target } from "@/server/backup/backup.target";
 import { type Db, openDb } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
@@ -12,7 +18,7 @@ import { startMockS3 } from "./backup.s3mock";
 
 const DAY = 86_400_000;
 const NOW = new Date(2026, 10, 27, 12);
-const opts = { retentionDays: 7, keepMinRuns: 3, includeSecrets: false };
+const opts: PruneOptions = { retentionDays: 7, keepMinRuns: 3, includeSecrets: false, orphanDays: null };
 
 type K = BackupItemRow["kind"];
 const it = (runId: string, kind: K, name: string = kind, ok = true, pruned = false) => ({
@@ -27,6 +33,7 @@ const run = (id: string, daysAgo: number, status = "succeeded", extra: PruneRun[
   id,
   status,
   startedAt: new Date(NOW.getTime() - daysAgo * DAY),
+  error: null,
   items: [it(id, "database", "shop"), ...extra, it(id, "checksums"), it(id, "manifest")],
 });
 const keys = (runs: PruneRun[], o = opts) => planPrune(runs, o, NOW).map((c) => c.key);
@@ -55,6 +62,27 @@ describe("planPrune (pure, records only)", () => {
     const all = [...runs, run("b", 2), run("c", 1), run("d", 0)];
     expect(keys(all)).not.toContain("a-gone");
     expect(keys(all)).not.toContain("a-globals");
+  });
+
+  test("an orphan's last copy is pruned once its run is older than orphanDays; kept when null", () => {
+    const runs = [
+      run("a", 60, "succeeded", [it("a", "database", "gone")]),
+      run("b", 40),
+      run("c", 20),
+      run("d", 10),
+      run("e", 9),
+    ];
+    expect(keys(runs, { ...opts, orphanDays: 90 })).not.toContain("a-gone");
+    expect(keys(runs, { ...opts, orphanDays: 30 })).toContain("a-gone");
+    expect(keys(runs)).not.toContain("a-gone");
+  });
+
+  test("retentionDays 0 still keeps keepMinRuns and the newest good item", () => {
+    const runs = [run("a", 5), run("b", 4, "succeeded", [it("b", "database", "only")]), run("c", 3), run("d", 2)];
+    const out = keys(runs, { ...opts, retentionDays: 0, keepMinRuns: 2 });
+    expect(out).toEqual(["a-shop", "a-checksums", "a-manifest", "b-shop"]);
+    expect(out).not.toContain("b-only"); // newest copy of "only"
+    expect(out).not.toContain("c-shop");
   });
 
   test("secrets: protected while include_secrets is on; all go, regardless of age, once off", () => {
@@ -105,14 +133,18 @@ describe("applyPrune", () => {
     const runs = [run("a", 40), run("b", 3), run("c", 2), run("d", 1)];
     runs.forEach(insert);
     const res = await applyPrune(db, target, planPrune(runs, opts, NOW), "d");
-    expect(res).toEqual({ deleted: 3, failed: 0, denied: 0 });
+    expect(res).toEqual({ deleted: 3, failed: 0, denied: 0, freedBytes: 0 });
     expect(s3.objects.has("a-shop")).toBe(false);
     expect(s3.objects.has("b-shop")).toBe(true);
     expect(row("a")?.items.every((i) => i.pruned)).toBe(true);
     expect(row("a")?.prunedAt).toBeInstanceOf(Date);
     expect(row("b")?.prunedAt).toBeNull();
     const audit = db.select().from(auditLog).where(eq(auditLog.action, "backup.prune")).all();
-    expect(audit.at(-1)).toMatchObject({ actorId: null, target: "d", meta: { deleted: 3, failed: 0, denied: 0 } });
+    expect(audit.at(-1)).toMatchObject({
+      actorId: null,
+      target: "d",
+      meta: { deleted: 3, failed: 0, denied: 0, freedBytes: 0 },
+    });
   });
 
   test("AccessDenied stops the pass and flags the current manifest retention_denied (K21)", async () => {
@@ -122,7 +154,7 @@ describe("applyPrune", () => {
     try {
       const plan = planPrune(runs, { ...opts, keepMinRuns: 1 }, NOW);
       const res = await applyPrune(db, target, plan, "g");
-      expect(res).toEqual({ deleted: 1, failed: 0, denied: 1 });
+      expect(res).toEqual({ deleted: 1, failed: 0, denied: 1, freedBytes: 0 });
       expect(s3.objects.has("f-shop")).toBe(true); // never attempted after the denial
       expect(row("e")?.items.map((i) => !!i.pruned)).toEqual([true, false, false]);
       expect(row("g")?.items.find((i) => i.kind === "manifest")?.warning).toBe("retention_denied");
@@ -130,5 +162,32 @@ describe("applyPrune", () => {
     } finally {
       s3.setFaults({});
     }
+  });
+});
+
+describe("orphanDatabases", () => {
+  const r = (status: string, error: string | null, ...dbs: [string, boolean?][]) => ({
+    status,
+    error,
+    items: dbs.map(([name, ok = true]) => it("x", "database", name, ok)),
+  });
+
+  test("a database missing from the newest good run is an orphan", () => {
+    const out = orphanDatabases([r("succeeded", null, ["shop"], ["blog"]), r("succeeded", null, ["shop"])]);
+    expect([...(out ?? [])]).toEqual(["blog"]);
+  });
+
+  test("null when no run has a working listing", () => {
+    expect(orphanDatabases([r("failed", "db_list_failed", ["shop"]), r("succeeded", "db_list_failed")])).toBeNull();
+    expect(orphanDatabases([r("partial", "list failed", ["shop"])])).toBeNull();
+    expect(orphanDatabases([])).toBeNull();
+  });
+
+  test("a failed item still counts as present", () => {
+    const out = orphanDatabases([
+      r("succeeded", null, ["shop"], ["blog"]),
+      r("partial", null, ["shop"], ["blog", false]),
+    ]);
+    expect(out?.size).toBe(0);
   });
 });

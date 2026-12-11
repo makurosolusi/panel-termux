@@ -140,6 +140,7 @@ export const SETTING_KEYS = [
   "backup.hour",
   "backup.retention_days",
   "backup.keep_min_runs",
+  "backup.orphan_days",
   "backup.include_secrets",
   "backup.max_item_mb",
   "audit.retention_days",
