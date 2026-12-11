@@ -10,10 +10,8 @@ import ID_DOCKER from "../../docs/cli/id/docker.md" with { type: "text" };
 import ID_GOOGLE from "../../docs/cli/id/google.md" with { type: "text" };
 import ID_LINUX from "../../docs/cli/id/linux.md" with { type: "text" };
 import ID_PACKAGES from "../../docs/cli/id/packages.md" with { type: "text" };
-import ID_PM2 from "../../docs/cli/id/pm2.md" with { type: "text" };
 import LINUX from "../../docs/cli/linux.md" with { type: "text" };
 import PACKAGES from "../../docs/cli/packages.md" with { type: "text" };
-import PM2 from "../../docs/cli/pm2.md" with { type: "text" };
 import type { Locale } from "../shared/locale";
 import { activeCliLocale, tr } from "./cli.locale";
 import type { Command } from "./cli.main";
@@ -64,13 +62,6 @@ export const DOC_TOPICS: Record<string, Topic> = {
       id: "Upgrade aman cloudflared dan PostgreSQL yang ditahan",
     },
     text: { en: PACKAGES, id: ID_PACKAGES },
-  },
-  pm2: {
-    summary: {
-      en: "Moving the sites from pm2 to runit (panel move-sites)",
-      id: "Memindahkan situs dari pm2 ke runit (panel move-sites)",
-    },
-    text: { en: PM2, id: ID_PM2 },
   },
 };
 

@@ -168,7 +168,7 @@ describe("site detail decisions", () => {
     expect(siteBanners(site(), job())).toEqual(["interrupted"]);
     expect(siteBanners(site(), job({ resolvedBy: "j2" }))).toEqual([]);
     expect(siteBanners(site(), job({ recoverMode: null }))).toEqual([]);
-    expect(siteBanners(site({ restartPending: true, deployBlocker: "pm2_present" }), null)).toEqual([
+    expect(siteBanners(site({ restartPending: true, deployBlocker: "tools_missing" }), null)).toEqual([
       "restart_pending",
       "blocker",
     ]);

@@ -1,4 +1,4 @@
-// runit apps adapter (PLAN/11 §3.1, §9): pm2 guard, load, foreign folders, remove.
+// runit apps adapter (PLAN/11 §3.1, §9): load, foreign folders, remove.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -12,7 +12,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { pm2Present } from "@/server/system/apps.runit";
 import { SERVICE_HEADER } from "@/server/system/service.script";
 import { SystemError } from "@/server/system/system.types";
 import {
@@ -44,55 +43,6 @@ beforeEach(setup);
 afterEach(teardown);
 afterAll(cleanShared);
 
-describe("pm2 guard", () => {
-  const pm2 = (down: boolean) => {
-    mkdirSync(join(svdir, "pm2"));
-    if (down) writeFileSync(join(svdir, "pm2", "down"), "");
-  };
-
-  test("pm2Present: only a folder without down", () => {
-    expect(pm2Present(svdir)).toBe(false);
-    writeFileSync(join(svdir, "pm2"), "");
-    expect(pm2Present(svdir)).toBe(false);
-    rmSync(join(svdir, "pm2"));
-    pm2(false);
-    expect(pm2Present(svdir)).toBe(true);
-    writeFileSync(join(svdir, "pm2", "down"), "");
-    expect(pm2Present(svdir)).toBe(false);
-  });
-
-  test("pm2 up: start, restart and load (installed or not) write nothing; stop and remove work", async () => {
-    pm2(false);
-    const bare = snapshot(root);
-    expect(await failure(adapter().load("blog"))).toMatchObject({ reason: "pm2_present" });
-    expect(snapshot(root)).toEqual(bare);
-    installed("down", "d");
-    const before = snapshot(root);
-    const a = adapter();
-    for (const f of [() => a.control("blog", "start"), () => a.control("blog", "restart"), () => a.load("blog")])
-      expect(await failure(f())).toMatchObject({ reason: "pm2_present" });
-    expect([snapshot(root), log()]).toEqual([before, []]);
-    supervise("run", "u");
-    expect(await a.control("blog", "stop")).toMatchObject({ status: "stopped" });
-    killRunsv(); // ends with the rename below
-    rmSync(dir("supervise"), { recursive: true });
-    expect(await a.remove("blog")).toBe(true);
-  });
-
-  test("pm2 with down: everything works", async () => {
-    pm2(true);
-    installed("down", "d");
-    expect(await adapter().control("blog", "start")).toMatchObject({ status: "online" });
-  });
-
-  test("pm2 appearing during a restart: the site is not started again", async () => {
-    installed();
-    stubSv({ after: `mkdir "${svdir}/pm2"` });
-    expect(await failure(adapter().control("blog", "restart"))).toMatchObject({ reason: "pm2_present" });
-    expect(log().length).toBe(1);
-  });
-});
-
 describe("refusal and supervisor (asked before a job)", () => {
   test("null when nothing is in the way, also for a site without a service", () => {
     expect(adapter().refusal("blog")).toBeNull();
@@ -100,9 +50,7 @@ describe("refusal and supervisor (asked before a job)", () => {
     expect(adapter().refusal("blog")).toBeNull();
   });
 
-  test("foreign folder, no runsv, pm2, missing tool; nothing is run or written", () => {
-    mkdirSync(join(svdir, "pm2"));
-    expect([adapter().refusal("blog"), adapter().supervisor()]).toEqual(["pm2_present", "pm2_present"]);
+  test("foreign folder, no runsv, missing tool; nothing is run or written", () => {
     installed();
     killRunsv();
     const before = snapshot(root);

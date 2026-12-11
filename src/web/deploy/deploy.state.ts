@@ -29,7 +29,6 @@ export const noFolderText = (database: boolean): string => (database ? t.noFolde
 const BLOCKER_CODE = {
   integration: "integration_required",
   unsupervised: "unsupervised",
-  pm2_present: "pm2_present",
   foreign_service: "foreign_service",
   tools_missing: "tools_missing",
   child_process: "child_process_restrictions_required",

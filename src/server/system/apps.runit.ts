@@ -12,7 +12,6 @@ import {
   isDirectory,
   isExecutable,
   isOurs,
-  pm2Present,
   runsvdirAlive,
   SITE_PREFIX,
   type SiteStateOptions,
@@ -24,7 +23,7 @@ import { changedFiles, installServiceDir, updateServiceFiles } from "./service.d
 import { LOCK_BUSY, LOCK_WAIT_SEC, serviceFiles } from "./service.script";
 import { type AppsAdapter, SiteRefusedError, SystemError, toApp } from "./system.types";
 
-export { cleanSiteLeftovers, pm2Present } from "./apps.runit.state";
+export { cleanSiteLeftovers } from "./apps.runit.state";
 
 /** Programs of util-linux the scripts and the adapter run. */
 const TOOLS = ["flock", "setsid"];
@@ -125,9 +124,6 @@ export function createRunitApps({
   function requireTools(name: string): void {
     if (!hasTools()) throw new SiteRefusedError("tools_missing", serviceOf(name));
   }
-  function requireNoPm2(name: string): void {
-    if (pm2Present(svdir)) throw new SiteRefusedError("pm2_present", serviceOf(name));
-  }
 
   function writeDown(name: string): void {
     writeFileSynced(join(dirOf(name), "down"), "", FILE_MODE);
@@ -158,13 +154,11 @@ export function createRunitApps({
   /** Starts; `fresh` = with a new process. Stop + start, so finish sees a requested stop and no back-off is waited out. */
   async function start(name: string, fresh: boolean): Promise<void> {
     const dir = dirOf(name);
-    requireNoPm2(name);
     const s = await runit.supervise(serviceOf(name));
     const running = s?.state === "run" && s.wantUp === true;
     if (fresh || !(running || s?.state === "down")) await svUntil("force-stop", name);
     writeAtomic(join(dir, "exits"), "0\n", { mode: FILE_MODE });
     rmSync(join(dir, "backoff"), { force: true });
-    requireNoPm2(name);
     rmSync(join(dir, "down"), { force: true });
     rmSync(join(dir, UNSTARTED), { force: true }); // after `down`: a crash in between still shows it
     fsyncPath(dir);
@@ -189,7 +183,6 @@ export function createRunitApps({
     const e = state.entryOf(name);
     if (!e) return null;
     requireTools(name);
-    requireNoPm2(name);
     const dir = dirOf(name);
     const present = exists(name);
     if (present) {
@@ -198,7 +191,7 @@ export function createRunitApps({
     }
     const logDir = state.logDirOf(name);
     const argv = resolveArgv(state.program(e), e.args, prefix); // Android has no /usr/bin/env for a script's shebang
-    const files = serviceFiles(e, { prefix, home, svdir, logDir, argv, proc: procRoot });
+    const files = serviceFiles(e, { prefix, home, logDir, argv, proc: procRoot });
     await mkdir(logDir, { recursive: true, mode: PRIVATE_DIR }); // svlogd does not create it
     if (readTextOrNull(join(logDir, "config")) !== SVLOGD_CONFIG)
       writeAtomic(join(logDir, "config"), SVLOGD_CONFIG, { mode: FILE_MODE });
@@ -253,10 +246,7 @@ export function createRunitApps({
       change(name, action, async () => {
         if (!exists(name)) return null;
         requireOurs(name);
-        if (action !== "stop") {
-          requireTools(name);
-          requireNoPm2(name);
-        }
+        if (action !== "stop") requireTools(name);
         requireSupervised(name);
         if (action === "stop") await stop(name);
         else await start(name, action === "restart");
@@ -276,12 +266,10 @@ export function createRunitApps({
     refusal(name) {
       if (!hasTools()) return "tools_missing";
       if (exists(name) && !isOurs(dirOf(name))) return "foreign_service";
-      if (runsvAlive(superviseOf(name)) === false) return "unsupervised";
-      return pm2Present(svdir) ? "pm2_present" : null;
+      return runsvAlive(superviseOf(name)) === false ? "unsupervised" : null;
     },
     supervisor() {
       if (!hasTools()) return "tools_missing";
-      if (pm2Present(svdir)) return "pm2_present";
       return runsvdirAlive(procRoot) ? null : "no_runsvdir";
     },
   };

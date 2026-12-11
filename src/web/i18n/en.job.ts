@@ -122,7 +122,6 @@ export const tJob = msg("job", {
     app_adopted_skip: () => "Adopted site: its service was left alone.",
     app_failed: () => "The runit command for this site failed. See the technical details.",
     unsupervised: () => tSiteSetup.refused.unsupervised,
-    pm2_present: () => tSiteSetup.refused.pm2_present,
     foreign_service: () => tSiteSetup.refused.foreign_service,
     tools_missing: () => tSiteSetup.refused.tools_missing,
     database_dropped: (p) => `Database ${s(p.name)} deleted.`,

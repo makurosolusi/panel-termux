@@ -62,7 +62,7 @@ describe("integration checks", () => {
     writeFileSync(appsJson, "[]\n");
   });
 
-  test.each(["pm2_present", "no_runsvdir", "tools_missing"] as const)(
+  test.each(["no_runsvdir", "tools_missing"] as const)(
     "supervisor %s → error, not ready; GET is cached ≤ 30 s, verify refreshes",
     async (reason) => {
       const before = await verify();
@@ -125,10 +125,10 @@ describe("boot reconcile (PLAN/11 §5)", () => {
     expect(await reconcileSites(ctx())).toEqual(["demo-api"]);
   });
 
-  test("pm2 still there or no supervisor: nothing is started", async () => {
+  test("no supervisor or missing tools: nothing is started", async () => {
     make("tunda");
     write(entry("tunda"));
-    for (const reason of ["pm2_present", "no_runsvdir", "tools_missing"] as const) {
+    for (const reason of ["no_runsvdir", "tools_missing"] as const) {
       hooks.setSupervisor(reason);
       expect(await reconcileSites(ctx())).toEqual([]);
     }

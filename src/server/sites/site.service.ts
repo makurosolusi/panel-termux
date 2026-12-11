@@ -246,9 +246,8 @@ export function createSiteService(deps: SiteDeps) {
       if (s.managed && confirm !== name) throw bad("confirm_mismatch", `confirm must be the site name ${name}`);
       if (s.managed && s.database && !keep.database && deps.backupBusy?.())
         throw new ApiError(409, "busy_backup", "a backup run or restore is in progress");
-      // pm2 only stands in the way of starting a site
       const refusal = s.managed ? system.apps.refusal(appName(s)) : null;
-      if (refusal && refusal !== "pm2_present") throw new SiteRefusedError(refusal, `site-${appName(s)}`);
+      if (refusal) throw new SiteRefusedError(refusal, `site-${appName(s)}`);
       const jobId = jobs.start(deleteSiteJob(ctx, actorId, s, hostsOf(name), keep));
       recordAudit(db, {
         actorId,

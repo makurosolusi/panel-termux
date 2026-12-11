@@ -14,11 +14,10 @@ export type ScriptRuntime = SiteRuntime | "other";
 export type SiteAppStatus = AppStatus | "not_deployed";
 
 /**
- * Why a change to a site is refused (409 `error` and job code): `unsupervised` = no runsv serves it, `pm2_present` =
- * runit service pm2 may still start its apps, `foreign_service` = its `site-*` folder was not made by the panel,
- * `tools_missing` = flock or setsid (package util-linux) is not installed.
+ * Why a change to a site is refused (409 `error` and job code): `unsupervised` = no runsv serves it,
+ * `foreign_service` = its `site-*` folder was not made by the panel, `tools_missing` = flock or setsid (package util-linux) is not installed.
  */
-export type SiteRefusedReason = "unsupervised" | "pm2_present" | "foreign_service" | "tools_missing";
+export type SiteRefusedReason = "unsupervised" | "foreign_service" | "tools_missing";
 
 /** Allowed env key (one source for client and server). */
 export const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;

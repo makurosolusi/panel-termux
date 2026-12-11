@@ -100,15 +100,15 @@ describe("runit apps fake", () => {
     expect(await sys.apps.control("makuro-solusi", "stop")).toMatchObject({ status: "stopped" });
   });
 
-  test("pm2 guard: start, restart and load refused with pm2_present; stop and remove work", async () => {
+  test("missing tools: start, restart and load refused with tools_missing; stop and remove work", async () => {
     const sys = runit();
     entries(sys, entry("adminneo"));
     const { apps, appsHooks } = sys;
-    appsHooks.setSupervisor("pm2_present");
-    expect([apps.refusal("adminneo"), apps.supervisor()]).toEqual(["pm2_present", "pm2_present"]);
+    appsHooks.setSupervisor("tools_missing");
+    expect([apps.refusal("adminneo"), apps.supervisor()]).toEqual(["tools_missing", "tools_missing"]);
     for (const p of [apps.control("adminneo", "start"), apps.control("adminneo", "restart")])
-      expect(await reason(p)).toBe("pm2_present");
-    expect(await reason(apps.load("adminneo"))).toBe("pm2_present");
+      expect(await reason(p)).toBe("tools_missing");
+    expect(await reason(apps.load("adminneo"))).toBe("tools_missing");
     expect(await reason(apps.control("adminneo", "stop"))).toBe("resolved");
     expect(await apps.remove("adminneo")).toBe(true);
   });

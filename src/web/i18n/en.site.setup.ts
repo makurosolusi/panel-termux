@@ -52,11 +52,9 @@ export const tSiteSetup = msg("site.setup", {
     supervisor: {
       ok: "The site supervisor (runit) is running",
       error: (p) =>
-        p.reason === "pm2_present"
-          ? "The old pm2 service is still running, so sites can't start. Stop it in Termux with `panel service stop pm2`, then check again."
-          : p.reason === "tools_missing"
-            ? "`flock` or `setsid` isn't installed, so the panel can't run sites safely. In Termux run `pkg install util-linux`, then check again."
-            : "The runit supervisor isn't running, so sites can't start or stay up. Reboot the phone so Termux:Boot starts it, then check again.",
+        p.reason === "tools_missing"
+          ? "`flock` or `setsid` isn't installed, so the panel can't run sites safely. In Termux run `pkg install util-linux`, then check again."
+          : "The runit supervisor isn't running, so sites can't start or stay up. Reboot the phone so Termux:Boot starts it, then check again.",
     },
     apps_entries_runnable: {
       ok: "Every site in apps.json has a binary",
@@ -139,8 +137,6 @@ export const tSiteSetup = msg("site.setup", {
   refused: {
     unsupervised:
       "The site supervisor (runit) isn't running for this site, so the panel can't control it. Reboot the phone so Termux:Boot starts runit again, then try again.",
-    pm2_present:
-      "The old pm2 service is still running, so sites can't start. Stop it in Termux with `panel service stop pm2`, then try again. `panel docs pm2` explains the move.",
     foreign_service:
       "A runit service with this site's name (`site-…`) exists that the panel didn't create, so it was left alone. Rename the site or remove that service folder by hand.",
     tools_missing:

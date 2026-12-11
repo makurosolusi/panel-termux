@@ -1,5 +1,5 @@
 // Generated scripts of a site's runit service (PLAN/11 §3): run, finish, reap and log/run. run/finish/reap are the ones
-// proven in lab 02, plus the pm2 guard, env and quoting. Every value enters a script through `sq` and nothing else.
+// proven in lab 02, plus env and quoting. Every value enters a script through `sq` and nothing else.
 import { isAbsolute } from "node:path";
 import { ENV_KEY_RE } from "../../shared/site.types";
 import type { ServiceFile } from "./service.dir";
@@ -35,7 +35,7 @@ export const envKeyOk = (key: string) => ENV_KEY_RE.test(key) && !SHELL_ENV_KEYS
 const text = (v: unknown): v is string => typeof v === "string" && !v.includes("\0") && v.isWellFormed();
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Checks per key of an entry; the last two are pm2 leftovers, accepted and ignored. */
+/** Checks per key of an entry; the last two are kept so apps.json files written by older setups still load (ignored). */
 const KEYS: Record<string, (v: unknown) => boolean> = {
   name: (v) => typeof v === "string" && SITE_NAME_RE.test(v),
   cwd: (v) => text(v) && isAbsolute(v),
@@ -91,13 +91,12 @@ export const parseSiteEntries = (source: string | null): SiteEntry[] =>
 export type ServiceContext = {
   prefix: string;
   home: string;
-  svdir: string;
   logDir: string;
   argv: readonly string[];
   proc?: string;
 };
 
-/** `run`: pm2 guard, reap, proc file, env, exec. setsid does not fork here, so the app keeps the supervised pid. */
+/** `run`: reap, proc file, env, exec. setsid does not fork here, so the app keeps the supervised pid. */
 function runText(e: SiteEntry, c: ServiceContext): string {
   const bin = `${c.prefix}/bin`;
   const proc = sq(c.proc ?? "/proc");
@@ -106,9 +105,6 @@ function runText(e: SiteEntry, c: ServiceContext): string {
   return `#!${bin}/sh
 ${SERVICE_HEADER}
 exec 2>&1
-if [ -d ${sq(`${c.svdir}/pm2`)} ] && [ ! -e ${sq(`${c.svdir}/pm2/down`)} ]; then
-  echo "panel: pm2 is still installed here, refusing to start a second copy"; exit 1
-fi
 export HOME=${sq(c.home)} PATH=${sq(bin)}
 # One run at a time from before reap until proc names this process: of two overlapping ones the later reaps the earlier.
 exec 9> lock

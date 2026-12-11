@@ -121,7 +121,7 @@ export function world(shell = SHELLS[0] as string) {
   /** Writes the service's scripts and returns them by path. */
   const install = (e: Partial<SiteEntry> = {}, argv = [join(bin, "sleep"), "60"]) => {
     const entry: SiteEntry = { name: "blog", cwd: site, script: "./run", args: [], env: {}, ...e };
-    const files = serviceFiles(entry, { prefix, home: root, svdir, logDir: join(root, "log"), argv, proc });
+    const files = serviceFiles(entry, { prefix, home: root, logDir: join(root, "log"), argv, proc });
     for (const f of files) if ("data" in f) exe(join(dir, f.path), f.data);
     return Object.fromEntries(files.map((f) => [f.path, "data" in f ? f.data : ""]));
   };

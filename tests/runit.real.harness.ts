@@ -149,7 +149,7 @@ export function realWorld({ div = 10, env = {} as Record<string, string> } = {})
   /** Writes the service folder (no `down`: runsv starts it at once). */
   const install = (appEnv: Record<string, string> = {}) => {
     const entry = { name: "blog", cwd: site, script: app, args: [token], env: { APP_LOG: appLog, ...appEnv, ...env } };
-    const files = serviceFiles(entry, { prefix, home: root, svdir, logDir, argv: [app, token], proc });
+    const files = serviceFiles(entry, { prefix, home: root, logDir, argv: [app, token], proc });
     installServiceDir(svdir, "site-blog", files, { down: false });
   };
 

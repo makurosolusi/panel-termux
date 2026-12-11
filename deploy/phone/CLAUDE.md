@@ -32,7 +32,7 @@ runit (Termux:Boot + panel watchdog every 15 min) ─┬─ panel, postgres, clo
 - To bring runit back, run `~/panel/panel-watchdog`, not `service-daemon start`: the watchdog starts runsvdir only when none is alive (a second runsvdir starts a second runsv per service).
 - Removing the `down` file of a service whose runsv already runs does **not** start it. Also run `panel service start <name>`.
 - After a `pkg upgrade` that touched `openssh`, run `panel service restart sshd`. `cloudflared` and `postgresql` are held on purpose: read `panel docs packages` before upgrading them.
-- **Never install or run pm2.** Every site is already the runit service `site-<name>`; pm2 next to it starts each site twice.
+- **Never run a site under a second process manager.** Every site is already the runit service `site-<name>`; another supervisor next to it starts each site twice.
 - Create, start, stop, deploy and delete sites in the panel, not by editing `apps.json` or `config.yml`. State and logs: `panel service status site-<name>`, `panel service logs site-<name>`.
 - Docker/Podman cannot run here (no user namespaces, cgroups or KVM). Every app is a native binary run by runit; glibc binaries run through `grun` (package `glibc-runner`).
 

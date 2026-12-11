@@ -113,7 +113,7 @@ Avoid on Termux: dynamic musl (refused), x86_64 (refused), and a glibc binary wi
 
 - runit runs the generated `run` script of the service `site-<name>`. The script ends with `exec ./app "$@"`
   (or `exec $PREFIX/bin/grun ./app "$@"` for glibc on Termux). No arguments are passed
-  (`src/server/deploy/run.script.ts:17-20`, `src/server/system/service.script.ts:100-130`).
+  (`src/server/deploy/run.script.ts:17-20`, `src/server/system/service.script.ts:100-126`).
 - Working directory: the site folder `<sites.dir>/<name>`.
 - Environment: whatever the supervisor has plus the `env` of the `apps.json` entry (a panel site has none,
   `run.script.ts`). Before `exec`, the `run` script reads `<site folder>/.env` and exports each `KEY=VALUE` as a real
@@ -181,12 +181,12 @@ answer 3 times in a row is restarted once (at most once per 30 minutes per site)
 ### Signals, restarts and crashes
 
 - Panel stop and restart: runit `sv -w 10 force-stop`: `SIGTERM` (then `SIGCONT`), and `SIGKILL` after 10 s
-  (`src/server/system/apps.runit.ts:35,103-108`). Handle `SIGTERM`: finish requests, close the database, exit.
+  (`src/server/system/apps.runit.ts:34,102-107`). Handle `SIGTERM`: finish requests, close the database, exit.
 - Before each start, a `reap` step ends leftovers of the previous run: `TERM`, up to 5 s, then `KILL`
-  (`service.script.ts:165-243`). Child processes in the site folder count as leftovers.
+  (`service.script.ts:161-239`). Child processes in the site folder count as leftovers.
 - `panel service stop <name>` uses `sv down` (`SIGTERM`, no kill timer): `src/cli/service.command.ts:23`.
 - Crash restart: runit restarts the app after it exits. The `finish` script waits 1, 2, 4, 8, 16, then 30 s between
-  crashes; the count resets after a run over 60 s (`service.script.ts:132-159`).
+  crashes; the count resets after a run over 60 s (`service.script.ts:128-155`).
 - Crash-loop problem `app_crash_loop`: 3 restarts within 10 minutes; restarts within 2 minutes of an intentional
   restart do not count (`src/server/panel/overview.problems.ts:29-34`). The count lives in memory and starts after
   the panel has been up a few minutes (README "Monitoring").
@@ -195,7 +195,7 @@ answer 3 times in a row is restarted once (at most once per 30 minutes per site)
 ### Logs
 
 - stdout and stderr go to one file: `<varDir>/log/sv/site-<name>/current`, rotated at 1 MB, 10 old files kept
-  (`apps.runit.ts:33-34,199-204`, `apps.runit.state.ts:103`, `service.script.ts:250`). `svlogd -tt` adds timestamps.
+  (`apps.runit.ts:32-33,192-197`, `apps.runit.state.ts:98`, `service.script.ts:246`). `svlogd -tt` adds timestamps.
 - Read it with `panel service logs site-<name> [-f] [-n N]`, or on the site's log page.
 - The panel masks known secret values in log views (README). Masking is not perfect: do not log secrets.
 
@@ -261,20 +261,19 @@ Site folder `<sites.dir>/<name>` (mode 700):
 
 Binary `panel` (`~/panel/panel`; on Linux and Docker also linked into `~/.local/bin`). Every command accepts
 `-h`/`--help` and `--lang en|id`. `panel help <cmd>` equals `panel <cmd> --help`. `panel -v` prints the version.
-(`src/cli/cli.main.ts:27-102`, `src/cli/cli.help.ts:6`.)
+(`src/cli/cli.main.ts:27-97`, `src/cli/cli.help.ts:6`.)
 
 | Command                         | Purpose                                                                                                                                                                | Flags                                                                                                                                                                         |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `panel serve`                   | Run the panel server on `127.0.0.1:$PORT` with the `.env` of the working directory. Exits 1 when another panel already answers. runit runs `./panel` without arguments | none                                                                                                                                                                          |
 | `panel init`                    | Install, upgrade or repair the panel (idempotent)                                                                                                                      | `-y/--yes`, `--dry-run`, `--hostname <domain>`, `--admin-email <email>` (repeat), `--skip postgres\|tunnel\|boot` (repeat), `--ssh-key <https-url\|file\|->`, `--skip-verify` |
 | `panel doctor`                  | Read-only check of host, packages, services, `.env`, sites, tunnel. Prints the next step for each problem                                                              | `--json` (report schema 1)                                                                                                                                                    |
-| `panel docs [topic]`            | Offline guides: `google`, `cloudflare`, `android`, `linux`, `docker`, `packages`, `pm2` (`paket` = alias). No topic lists them                                         | none                                                                                                                                                                          |
+| `panel docs [topic]`            | Offline guides: `google`, `cloudflare`, `android`, `linux`, `docker`, `packages` (`paket` = alias). No topic lists them                                                | none                                                                                                                                                                          |
 | `panel env`                     | Print an empty `.env` template (also `panel --env`). Never reads your `.env`                                                                                           | `--full` (adds optional variables, commented)                                                                                                                                 |
 | `panel rollback`                | Swap `~/panel/panel` with `~/panel/panel.prev`, restart the panel. Twice = back                                                                                        | `--db` (restore `panel.db` from newest snapshot), `-y/--yes` (needed without a terminal)                                                                                      |
-| `panel move-sites`              | One-time move of sites from pm2 to runit. Plan only without a flag                                                                                                     | `--apply`, `--rollback`                                                                                                                                                       |
 | `panel service <action> [name]` | Manage runit services without raw `sv`                                                                                                                                 | see below                                                                                                                                                                     |
 
-`panel service` (`src/cli/service.command.ts`, `service.names.ts`, `cli.help.ts:122-131`):
+`panel service` (`src/cli/service.command.ts`, `service.names.ts`, `cli.help.ts:113-122`):
 
 | Action                    | Does                                                                                                          |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -299,7 +298,7 @@ Docker: `binary`, `env`, runit, `postgres`, `panel-sv`, `sites`, `docs`, `tunnel
 installed one is refused: use `panel rollback`. It never restarts sites. `--dry-run` prints the plan and changes
 nothing. Not verified: the per-mode policy on Linux and Docker (the table in `init.plan.ts` is shared).
 
-Exit codes (`src/cli/init.types.ts:11`, `src/cli/cli.main.ts:29-30`, `cli.help.ts:32`):
+Exit codes (`src/cli/init.types.ts:11`, `src/cli/cli.main.ts:29-30`, `cli.help.ts:31`):
 
 | Code | Meaning                                                                           |
 | ---- | --------------------------------------------------------------------------------- |
@@ -320,24 +319,23 @@ Not CLI commands: `panel upgrade` is not available (the CLI says to run the inst
 
 From code and docs only.
 
-| Not supported                                                                                      | Source                                                                                                  |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Containers or Docker images run by the panel. Sites are plain processes (apps = one ELF binary)    | no container code in `src/server` beyond the `PANEL_CONTAINER` flag; the panel runs plain ELF processes |
-| 32-bit ELF, big-endian, non-ELF files, scripts                                                     | `elf.runtime.ts:54-59`                                                                                  |
-| x86_64 binaries on Termux; wrong-CPU binaries on Linux                                             | `elf.runtime.ts:62-70`                                                                                  |
-| Android builds on Linux (`Android binary on Linux`)                                                | `elf.runtime.ts:86-90`                                                                                  |
-| Dynamic musl on Termux                                                                             | `elf.runtime.ts:94-96`                                                                                  |
-| Binaries over 300 MB                                                                               | `shared/deploy.types.ts:8`                                                                              |
-| More than 5 domains per site                                                                       | `site.service.ts:45`                                                                                    |
-| Sites on ports outside `sites.port_range`, or 1024 and below                                       | `settings.registry.ts:118-127`                                                                          |
-| Linux without systemd, LXC, non-Debian distributions (for example proot-distro: use Termux mode)   | `docs/cli/linux.md:14-16`                                                                               |
-| Debian below 12, Ubuntu below 22.04                                                                | `docs/cli/linux.md:8`                                                                                   |
-| Windows and macOS hosts (there is no such build; macOS and Linux are for development only)         | README "Requirements"                                                                                   |
-| Login other than Google                                                                            | README configuration                                                                                    |
-| Sites kept by pm2 next to runit: `init` stops before the first write; move with `panel move-sites` | `docs/cli/pm2.md`, README                                                                               |
-| Two supervisors: a second `runsvdir` starts a second copy of each service                          | `docs/cli/android.md` section 7                                                                         |
-| Extra deploy files beside the binary                                                               | no upload path in `src/server/deploy` (not verified in the UI)                                          |
-| Several previous versions: only `app.prev`                                                         | `swap.ts:11-17`                                                                                         |
+| Not supported                                                                                    | Source                                                                                                  |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Containers or Docker images run by the panel. Sites are plain processes (apps = one ELF binary)  | no container code in `src/server` beyond the `PANEL_CONTAINER` flag; the panel runs plain ELF processes |
+| 32-bit ELF, big-endian, non-ELF files, scripts                                                   | `elf.runtime.ts:54-59`                                                                                  |
+| x86_64 binaries on Termux; wrong-CPU binaries on Linux                                           | `elf.runtime.ts:62-70`                                                                                  |
+| Android builds on Linux (`Android binary on Linux`)                                              | `elf.runtime.ts:86-90`                                                                                  |
+| Dynamic musl on Termux                                                                           | `elf.runtime.ts:94-96`                                                                                  |
+| Binaries over 300 MB                                                                             | `shared/deploy.types.ts:8`                                                                              |
+| More than 5 domains per site                                                                     | `site.service.ts:45`                                                                                    |
+| Sites on ports outside `sites.port_range`, or 1024 and below                                     | `settings.registry.ts:118-127`                                                                          |
+| Linux without systemd, LXC, non-Debian distributions (for example proot-distro: use Termux mode) | `docs/cli/linux.md:14-16`                                                                               |
+| Debian below 12, Ubuntu below 22.04                                                              | `docs/cli/linux.md:8`                                                                                   |
+| Windows and macOS hosts (there is no such build; macOS and Linux are for development only)       | README "Requirements"                                                                                   |
+| Login other than Google                                                                          | README configuration                                                                                    |
+| Two supervisors: a second `runsvdir` starts a second copy of each service                        | `docs/cli/android.md` section 7                                                                         |
+| Extra deploy files beside the binary                                                             | no upload path in `src/server/deploy` (not verified in the UI)                                          |
+| Several previous versions: only `app.prev`                                                       | `swap.ts:11-17`                                                                                         |
 
 Other limits: one site job runs at a time (`jobs.assertIdle()`, `site.service.ts:154,180`); the panel restart on upgrade
 waits up to 2 minutes for a running site change (README); site names are 2-31 chars `a-z`, `0-9`, `-`, starting with a
@@ -351,24 +349,24 @@ to flash (README "Deploying binaries").
 Start with `panel doctor` (add `--json` for a parseable report). Each row has a `key`, a `state` (`ok`, `warning`,
 `error`, `info`), a label and a hint. Exit 1 means at least one `error`.
 
-| Symptom                                                               | Look at                                                                                                                                                      |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Panel not answering                                                   | `panel service status`, `panel service logs panel -f`, doctor row `panel_health`                                                                             |
-| Site not answering                                                    | `panel service status` (state `run`?), `panel service logs site-<name> -n 100`                                                                               |
-| Deploy rolled back                                                    | Change history job log; `health_timeout`, `app_unstable` or `app_no_pid`: check that the app listens on `PORT`, answers on the health path and does not exit |
-| `invalid_binary` on upload                                            | the `reason` in section 3 and the `--target` hint in the message                                                                                             |
-| 409 `child_process_restrictions_required`                             | `panel docs android` section 6                                                                                                                               |
-| 409 `unsupervised`, `pm2_present`, `foreign_service`, `tools_missing` | Sites > Setup card; README Troubleshooting                                                                                                                   |
-| 409 `no_free_port`                                                    | widen `sites.port_range` (Docker: also the published range)                                                                                                  |
-| `runsvdir NOT running`                                                | `panel init`; on Termux `panel docs android` section 7                                                                                                       |
-| Cloudflare rows red                                                   | `panel docs cloudflare`; or `panel init --skip tunnel` if you do not use it                                                                                  |
-| Login fails (`redirect_uri_mismatch`)                                 | `panel docs google`; the redirect URI must match `APP_BASE_URL`                                                                                              |
-| Docker: init failed or "action needed"                                | container console: `panel init`, `panel doctor`                                                                                                              |
-| Panel will not start after upgrade                                    | `panel rollback` (`--db` also restores the database)                                                                                                         |
+| Symptom                                                | Look at                                                                                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Panel not answering                                    | `panel service status`, `panel service logs panel -f`, doctor row `panel_health`                                                                             |
+| Site not answering                                     | `panel service status` (state `run`?), `panel service logs site-<name> -n 100`                                                                               |
+| Deploy rolled back                                     | Change history job log; `health_timeout`, `app_unstable` or `app_no_pid`: check that the app listens on `PORT`, answers on the health path and does not exit |
+| `invalid_binary` on upload                             | the `reason` in section 3 and the `--target` hint in the message                                                                                             |
+| 409 `child_process_restrictions_required`              | `panel docs android` section 6                                                                                                                               |
+| 409 `unsupervised`, `foreign_service`, `tools_missing` | Sites > Setup card; README Troubleshooting                                                                                                                   |
+| 409 `no_free_port`                                     | widen `sites.port_range` (Docker: also the published range)                                                                                                  |
+| `runsvdir NOT running`                                 | `panel init`; on Termux `panel docs android` section 7                                                                                                       |
+| Cloudflare rows red                                    | `panel docs cloudflare`; or `panel init --skip tunnel` if you do not use it                                                                                  |
+| Login fails (`redirect_uri_mismatch`)                  | `panel docs google`; the redirect URI must match `APP_BASE_URL`                                                                                              |
+| Docker: init failed or "action needed"                 | container console: `panel init`, `panel doctor`                                                                                                              |
+| Panel will not start after upgrade                     | `panel rollback` (`--db` also restores the database)                                                                                                         |
 
 Doctor groups: `termux`, `paket`, `layanan`, `panel`, `situs` (the Setup card rows: `child_process_restrictions`,
 `sites_dir`, `apps_json`, `apps_entries_runnable`, `supervisor`, `tunnel`, `cloudflare_token`), `tunnel`, `boot`,
-`manual` (`src/cli/doctor.command.ts:35-57`, `src/shared/site.types.ts:235-242`). The group ids are a JSON contract.
+`manual` (`src/cli/doctor.command.ts:35-57`, `src/shared/site.types.ts:234-241`). The group ids are a JSON contract.
 
 ## Sources
 

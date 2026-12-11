@@ -1,4 +1,5 @@
 // Reading job rows written by 0.2.x (before migration 0007): free-text errors and English step labels.
+// The `pm2` step keys below are what 0.2.x stored for removing a site's process; kept so those rows still read.
 import type { JobError, JobKind, JobStep, JobStepKey } from "../../shared/site.types";
 
 const SITE_DELETE_KEYS: Record<string, JobStepKey> = {

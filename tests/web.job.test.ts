@@ -104,7 +104,7 @@ describe("in-UI start of postgres instead of manual commands (PLAN/06 §6.1, cri
   test("failed job offers the service its error needs", () => {
     expect(serviceToStart(err("database_failed"))).toBe("postgres");
     expect(serviceToStart(err("app_failed"))).toBeNull();
-    expect(serviceToStart(err("pm2_present"))).toBeNull(); // a refusal is fixed in Setup, not by a Start button
+    expect(serviceToStart(err("tools_missing"))).toBeNull(); // a refusal is fixed in Setup, not by a Start button
     expect(serviceToStart({ error: null })).toBeNull();
   });
 
@@ -121,7 +121,7 @@ describe("in-UI start of postgres instead of manual commands (PLAN/06 §6.1, cri
       JSON.stringify(d, (_k, v) => (typeof v === "function" ? v({}) : v)),
     );
     for (const text of texts) expect(text).not.toContain("sv up");
-    expect(tJob.outcomes.pm2_present()).toBe(tSiteSetup.refused.pm2_present);
+    expect(tJob.outcomes.tools_missing()).toBe(tSiteSetup.refused.tools_missing);
     const site = JSON.stringify(tSiteDetail.header);
     expect(site).not.toContain("ssh");
     expect(detail({ code: "apps_unavailable", target: "apps", params: {} })).not.toMatch(/start the service|sv up/i);

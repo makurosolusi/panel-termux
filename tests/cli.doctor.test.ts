@@ -52,20 +52,6 @@ describe("scenarios (PLAN/07 §3.1, §9)", () => {
     expect(report.ok).toBe(false);
   });
 
-  test("pm2 still supervises (service without down): pm2_present is an error that names move-sites; holds are ok", async () => {
-    const h = host("poco");
-    h.system(); // the fake system seeds its sandbox on creation
-    mkdirSync(join(h.paths.svdir, "pm2"), { recursive: true });
-    writeFileSync(join(h.paths.svdir, "pm2", "run"), "#!/bin/sh\n");
-    const c = get(await doctor(h), "pm2_present");
-    expect(c?.state).toBe("error");
-    expect(c?.hint).toStartWith("run: panel move-sites");
-    writeFileSync(join(h.paths.svdir, "pm2", "down"), ""); // moved: pm2 is stopped for good
-    const after = await doctor(h);
-    expect(get(after, "pm2_present")?.state).toBe("ok");
-    expect(get(after, "pkg_held")?.state).toBe("ok");
-  });
-
   test("sites_supervised: a site-* service without runsv is an error, one with down is not", async () => {
     const h = host("ready");
     h.system();

@@ -3,7 +3,7 @@
 import type { Locale } from "../shared/locale";
 
 /** Commands known to the dispatcher, in help order. */
-export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback", "move-sites", "service"] as const;
+export const COMMAND_NAMES = ["serve", "init", "doctor", "docs", "env", "rollback", "service"] as const;
 /** One dispatcher command name. */
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
@@ -17,10 +17,9 @@ Commands:
   panel serve             Run the panel server (runit runs ./panel without arguments).
   panel init [options]    Install, update or repair the panel on this phone. Try first: panel init --dry-run
   panel doctor [--json]   Check the phone: packages, services, .env, sites, tunnel. Changes nothing.
-  panel docs [topic]      Short guides: google, cloudflare, android, linux, docker, packages, pm2.
+  panel docs [topic]      Short guides: google, cloudflare, android, linux, docker, packages.
   panel env [--full]      Print an empty .env template. Example: panel env > .env.new
   panel rollback [--db]   Go back to the previous binary (panel.prev).
-  panel move-sites        Move the sites from pm2 to runit, once (plan only; --apply, --rollback).
   panel service <action>  status, start, stop, restart, logs, install: the services, without raw sv.
 
 Options:
@@ -41,7 +40,6 @@ Perintah:
   panel docs [topik]      Panduan singkat: google, cloudflare, android, linux, docker, packages.
   panel env [--full]      Cetak template .env kosong. Contoh: panel env > .env.new
   panel rollback [--db]   Kembali ke binary sebelumnya (panel.prev).
-  panel move-sites        Pindahkan situs dari pm2 ke runit, sekali (hanya rencana; --apply, --rollback).
   panel service <aksi>    status, start, stop, restart, logs, install: kelola layanan tanpa sv mentah.
 
 Opsi:
@@ -103,7 +101,7 @@ Options:
 Exit codes: 0 no errors (warnings allowed), 1 at least one error.`,
     docs: `Usage: panel docs [topic]
 
-Without a topic: the list of topics. Topics: google, cloudflare, android, linux, docker, packages, pm2.`,
+Without a topic: the list of topics. Topics: google, cloudflare, android, linux, docker, packages.`,
     env: `Usage: panel env [--full]   (same as: panel --env)
 
 Prints a .env template with empty values to stdout; notes go to stderr. Your .env is never read.
@@ -112,13 +110,6 @@ Do not overwrite a .env that has values: write to a new file, then copy the valu
 
 Options:
   --full   Include the optional variables (commented out, with their defaults).`,
-    "move-sites": `Usage: panel move-sites [--apply | --rollback]
-
-Moves the sites from pm2 to runit, once. Without a flag it only prints the plan and changes nothing.
-  --apply      Back up, convert ecosystem.config.js strictly, stop pm2, write apps.json, start and check every site.
-               Any failure rolls everything back by itself.
-  --rollback   Put pm2 back (also after a move that was cut off).
-Guide: panel docs pm2`,
     service: `Usage: panel service <action> [name]
 
 Manages the runit services (panel, site-<name>, cloudflared, postgres, sshd) without raw sv commands.
@@ -182,13 +173,6 @@ Jangan menimpa .env yang sudah berisi: tulis ke file baru, lalu salin nilainya.
 
 Opsi:
   --full   Sertakan variabel opsional (dikomentari, dengan nilai bawaan).`,
-    "move-sites": `Pemakaian: panel move-sites [--apply | --rollback]
-
-Memindahkan situs dari pm2 ke runit, sekali. Tanpa opsi hanya mencetak rencana dan tidak mengubah apa pun.
-  --apply      Cadangkan, ubah ecosystem.config.js secara ketat, hentikan pm2, tulis apps.json, nyalakan dan periksa tiap situs.
-               Kegagalan apa pun mengembalikan semuanya sendiri.
-  --rollback   Kembalikan pm2 (juga setelah pemindahan yang terputus).
-Panduan: panel docs pm2`,
     service: `Pemakaian: panel service <aksi> [nama]
 
 Mengelola layanan runit (panel, site-<nama>, cloudflared, postgres, sshd) tanpa perintah sv mentah.

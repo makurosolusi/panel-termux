@@ -299,9 +299,6 @@ function fakeSystem(scenario: FakeScenarioName, root: string, paths: CliPaths): 
     listeningPorts: f.services ? [PANEL_PORT] : [],
     panelPid: FAKE_PANEL_PID,
   });
-  // test-only: the fake phones are already off pm2 (the server fake may still seed its service); a test that wants the
-  // old setup writes $SVDIR/pm2 itself
-  rmSync(join(paths.svdir, "pm2"), { recursive: true, force: true });
   if (f.services) return system;
   return {
     ...system,
