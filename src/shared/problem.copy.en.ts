@@ -145,6 +145,19 @@ export const tProblem = msg("problem", {
       detail: (_target: string, params: ProblemParams) =>
         DRIVE_DETAIL[str(params.code)] ?? "Open Settings → Backup and press Test to see what Google says.",
     },
+    backup_space_low: {
+      title: () => "Google Drive is filling up",
+      detail: (_target: string, params: ProblemParams) => {
+        const days = num(params.days);
+        return `Drive is ${n0(params.percent)}% full. Backups use ${n0(params.backupPercent)}% of it; the rest is other Google data (Gmail, Photos). ${
+          days === null
+            ? "Free up space before it gets in the way of backups."
+            : days === 0
+              ? "Backups have reached the limit now. Free up space or keep fewer days of backups."
+              : `At this pace backups hit the limit in about ${n0(days)} days. Free up space or keep fewer days of backups.`
+        }`;
+      },
+    },
     backup_secrets_included: {
       title: () => "Backups include secrets",
       detail: () =>

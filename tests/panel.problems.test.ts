@@ -312,6 +312,31 @@ describe("computeProblems", () => {
         }),
       ).toEqual(["backup_target_error:gdrive:danger", "backup_not_configured:backup:info"]);
     });
+    test("backup_space_low: gdrive forecast warns → warning with params; hidden while drive_quota_low shows", () => {
+      const q = (warn: boolean) => ({
+        limit: 100 * GB,
+        usage: 75 * GB,
+        panelUsage: 3 * GB,
+        at: "",
+        forecast: { steadyBytes: 0, daysToGuard: 12, warn },
+      });
+      const d = (
+        warn: boolean,
+        error: BackupStatus["drive"]["error"] = null,
+        target: BackupStatus["target"] = "gdrive",
+      ) =>
+        computeProblems(
+          snap({ backup: ok(backup({ target, drive: { ...DRIVE, connected: true, error, quota: q(warn) } })) }),
+          freshState(),
+          ctx(),
+          NOW,
+        ).problems.filter((p) => p.code === "backup_space_low");
+      expect(d(true).map((p) => `${p.id}:${p.severity}`)).toEqual(["backup_space_low:gdrive:warning"]);
+      expect(d(true)[0]?.params).toEqual({ percent: 75, backupPercent: 3, days: 12 });
+      expect(d(false)).toEqual([]);
+      expect(d(true, "drive_quota_low")).toEqual([]);
+      expect(d(true, null, "s3")).toEqual([]);
+    });
     test("failed → danger, partial → warning, stale/never → warning, running → none", () => {
       const b = (over: Partial<BackupStatus>) => ids({ backup: ok(backup(over)) });
       expect(b({ lastRun: run("failed") })).toEqual(["backup_failed:backup:danger"]);

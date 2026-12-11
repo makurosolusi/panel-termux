@@ -104,6 +104,8 @@ export type ItemCtx = {
   tmpDir: string;
   maxItemBytes: number;
   freeBytes: (dir: string) => number;
+  /** Frees target space (retention with no age limit); resolves to the bytes freed. Called when the quota guard trips. */
+  makeRoom?: () => Promise<number>;
 };
 
 class ItemError extends Error {
@@ -120,6 +122,17 @@ async function step<T>(code: BackupItemErrorCode, fn: () => T | Promise<T>, targ
     return await fn();
   } catch (e) {
     throw new ItemError(e instanceof TargetError ? e.itemCode : code, target.describe(e));
+  }
+}
+
+/** Uploads; on `quota_low` asks `ctx.makeRoom` and retries once when it freed something. */
+async function putWithRoom(ctx: ItemCtx, key: string, file: string) {
+  const attempt = () => step("upload_failed", () => ctx.target.put(key, file), ctx.target);
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!(e instanceof ItemError) || e.code !== "quota_low" || !ctx.makeRoom || (await ctx.makeRoom()) <= 0) throw e;
+    return attempt();
   }
 }
 
@@ -146,7 +159,7 @@ export async function runItem(ctx: ItemCtx, spec: ItemSpec): Promise<BackupItemR
     await step("check_failed", () => spec.check(file), target);
     checked = true;
     const sha256 = await sha256File(file);
-    const put = await step("upload_failed", () => target.put(key, file), target);
+    const put = await putWithRoom(ctx, key, file);
     const ref = { key, remoteId: put.remoteId, folderId: put.folderId, accountId: put.accountId };
     if (put.size !== sizeBytes || (put.sha256 !== null && put.sha256 !== sha256)) {
       await target.remove(ref).catch((e) => log.warn(`[backup] delete mismatched ${key}: ${target.describe(e)}`));

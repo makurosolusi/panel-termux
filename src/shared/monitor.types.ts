@@ -44,6 +44,7 @@ export type ProblemCode =
   | "backup_secrets_included"
   // Google Drive target needs attention (PLAN/10 §5); params { code: DriveErrorCode }
   | "backup_target_error"
+  | "backup_space_low"
   | "key_mismatch"
   | "access_not_seen"
   | "disk_low"

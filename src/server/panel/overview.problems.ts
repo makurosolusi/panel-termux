@@ -76,6 +76,16 @@ function backupProblems(b: BackupStatus, now: number, out: Problem[]): void {
     out.push(problem("backup_not_configured", "backup", "info"));
     return;
   }
+  const q = b.target === "gdrive" ? b.drive?.quota : null;
+  // drive_quota_low already says the space ran out; the early warning would only repeat it.
+  if (q?.limit && q.forecast?.warn && driveErr !== "drive_quota_low")
+    out.push(
+      problem("backup_space_low", "gdrive", "warning", {
+        percent: Math.round((q.usage / q.limit) * 100),
+        backupPercent: Math.round((q.panelUsage / q.limit) * 100),
+        days: q.forecast.daysToGuard,
+      }),
+    );
   if (b.running || b.restoring) return;
   const run = b.lastRun;
   if (run?.status === "failed") out.push(problem("backup_failed", "backup", "danger"));

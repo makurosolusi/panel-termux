@@ -102,6 +102,10 @@ export type BackupLastGood = {
   checked: boolean | null;
   /** Same as the item's BackupItem.restoreHint. */
   restoreHint: string;
+  /** The source (a database) no longer exists: it is missing from the newest run whose listing worked. */
+  orphan?: boolean;
+  /** When an orphan loses its protection; null = not an orphan, or kept forever. */
+  orphanDeleteAt?: string | null;
 };
 
 /** Plain-words reason something is never backed up. */
@@ -119,6 +123,8 @@ export type BackupStatus = {
   hourLocal: number | null;
   nextRunAt: string | null;
   retentionDays: number;
+  /** Days an orphan is kept; 0 = forever. */
+  orphanDays?: number;
   /** 0.3.0 */
   keepMinRuns?: number;
   /** 0.3.0 */

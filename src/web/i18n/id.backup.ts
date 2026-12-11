@@ -108,6 +108,8 @@ export const idBackup: Messages<typeof tBackup> = {
     empty: "Belum ada cadangan yang berhasil. Klik Cadangkan sekarang untuk membuat cadangan pertama.",
     stale: "Lebih dari 36 jam lalu",
     never: "Belum pernah berhasil",
+    orphanUntil: (date: string) => `Sumber dihapus, disimpan sampai ${date}`,
+    orphanForever: "Sumber dihapus, disimpan selamanya",
     checked: "Diperiksa",
     checkedTitle:
       "Struktur file dicek sebelum diunggah. Bukti bahwa cadangan bisa dipulihkan hanya dari latihan pemulihan.",

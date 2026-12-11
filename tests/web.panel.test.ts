@@ -196,6 +196,7 @@ test("every ProblemCode has a title and a detail", () => {
     backup_status_error: true,
     backup_secrets_included: true,
     backup_target_error: true,
+    backup_space_low: true,
     key_mismatch: true,
     access_not_seen: true,
     disk_low: true,

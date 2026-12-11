@@ -112,6 +112,12 @@ export const tSettings = msg("settings", {
       placeholder: "3",
       invalid: "Enter a number from 1 to 50.",
     },
+    "backup.orphan_days": {
+      label: "Keep backups of deleted sources (days)",
+      help: "How long the last backup of a deleted database is kept. 0 keeps it forever.",
+      placeholder: "90",
+      invalid: "Enter a number from 0 to 3650.",
+    },
     "backup.max_item_mb": {
       label: "Size limit per file (MB)",
       help: "Backup files larger than this aren't uploaded and are flagged in the backup history.",

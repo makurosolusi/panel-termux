@@ -32,6 +32,7 @@ export function driveTarget(o: DriveTargetOpts): BackupTarget {
   let folder: Promise<string> | null = null;
   let quota: TargetQuota | null | undefined;
   let fresh = true;
+  const skipped = new Set<string>(); // keys that hit drive_quota_low; the error clears once all of them uploaded
 
   const record = <T>(p: Promise<T>): Promise<T> =>
     p.catch((e: unknown) => {
@@ -93,7 +94,19 @@ export function driveTarget(o: DriveTargetOpts): BackupTarget {
 
   return {
     kind: "gdrive",
-    put: (key, file) => record(put(key, file)),
+    put: (key, file) =>
+      record(
+        put(key, file).then(
+          (r) => {
+            if (skipped.delete(key) && !skipped.size) patchDriveState(db, { error: null });
+            return r;
+          },
+          (e: unknown) => {
+            if (e instanceof DriveError && e.code === "drive_quota_low") skipped.add(key);
+            throw e;
+          },
+        ),
+      ),
     remove: (ref) =>
       record(
         client.remove(need(ref.remoteId, ref.key)).then((deleted) => {
@@ -101,6 +114,7 @@ export function driveTarget(o: DriveTargetOpts): BackupTarget {
           // still exist (security review P3), so the item must not be marked pruned.
           if (!deleted && ref.accountId && ref.accountId !== o.accountId)
             throw new DriveError("drive_error", `${ref.key.split("/").pop()} is not visible to the connected account`);
+          if (quota && ref.sizeBytes) quota.usage = Math.max(0, quota.usage - ref.sizeBytes);
         }),
       ),
     removeFolder: (id) => record(client.trash(id)),

@@ -32,6 +32,7 @@ const RULES: Record<ProblemCode, Rule> = {
   backup_status_error: rule("backup", "/dev/health", 0),
   backup_secrets_included: rule("security", "/panel/backups", 0),
   backup_target_error: rule("backup", "/dev/settings#backup", 0),
+  backup_space_low: rule("backup", "/dev/settings#backup", 0),
   key_mismatch: rule("security", "/dev/health#data-key", 0),
   access_not_seen: rule("security", "/dev/health#access", null),
   disk_low: rule("disk", "/panel", 0),

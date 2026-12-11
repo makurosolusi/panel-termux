@@ -13,6 +13,8 @@ export type RemoteRef = {
   folderId?: string | null;
   /** Better Auth account that wrote the Drive file (0.8.0); a 404 under another account is not "already gone". */
   accountId?: string | null;
+  /** Stored size, a hint for the quota bookkeeping after a delete. */
+  sizeBytes?: number | null;
 };
 
 /** The RemoteRef of a stored item. */

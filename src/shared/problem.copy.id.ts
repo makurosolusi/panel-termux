@@ -140,6 +140,19 @@ export const idProblem: ProblemCopy = {
       detail: (_target: string, params: ProblemParams) =>
         DRIVE_DETAIL[str(params.code)] ?? "Buka Pengaturan → Cadangan lalu tekan Uji untuk melihat jawaban Google.",
     },
+    backup_space_low: {
+      title: () => "Google Drive mulai penuh",
+      detail: (_target: string, params: ProblemParams) => {
+        const days = num(params.days);
+        return `Drive terisi ${n0(params.percent)}%. Cadangan memakai ${n0(params.backupPercent)}% darinya; sisanya data Google lain (Gmail, Foto). ${
+          days === null
+            ? "Kosongkan ruang sebelum mengganggu cadangan."
+            : days === 0
+              ? "Cadangan sudah mencapai batas sekarang. Kosongkan ruang atau simpan cadangan lebih sedikit hari."
+              : `Dengan laju ini cadangan mencapai batas dalam sekitar ${n0(days)} hari. Kosongkan ruang atau simpan cadangan lebih sedikit hari.`
+        }`;
+      },
+    },
     backup_secrets_included: {
       title: () => "Cadangan menyertakan rahasia",
       detail: () => "Token dan kunci ikut tersimpan di bucket. Jaga akses ke bucket, atau matikan di Pengaturan.",
