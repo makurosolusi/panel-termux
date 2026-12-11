@@ -56,7 +56,7 @@ export type SiteLink = { name: string; app: string | null; port: number };
 
 /**
  * Apps as the UI sees them, each with its site. A panel site's
- * entry has no env PORT (`.env` is read by its run script, E6b), so its port falls back to the site's: Aplikasi shows
+ * entry has no env PORT (`.env` is exported by its run script, E6b), so its port falls back to the site's: Aplikasi shows
  * it and its domains link to the site instead of "Layanan lain" (QA N8).
  */
 export function siteApps(procs: readonly AppProc[], sites: readonly SiteLink[]): App[] {

@@ -91,9 +91,10 @@ describe("coded reasons (API invalid_binary.reason) from a buffer", () => {
 
 describe("run script and the fixed entry (D6)", () => {
   test("run text from the runtime", () => {
-    expect(runScriptText("native", "/p")).toBe(
-      '#!/p/bin/sh\n# Panel Termux: written from the ELF header of ./app (native) on every deploy.\nexec ./app "$@"\n',
-    );
+    const native = runScriptText("native", "/p");
+    expect(native.startsWith("#!/p/bin/sh\n# Panel Termux: written from the ELF header of ./app (native)")).toBe(true);
+    expect(native).toContain("done < ./.env");
+    expect(native.endsWith('exec ./app "$@"\n')).toBe(true);
     expect(runScriptText("grun", "/p")).toContain('exec /p/bin/grun ./app "$@"');
   });
 
