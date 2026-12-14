@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-14
+
 ### Added
 
 - Backups keep Google Drive from filling up. The Drive card forecasts where backups level off, or how many days until Drive reaches 90%. The Overview warns early, when usage passes 70% or 90% is less than 30 days away, and says whether the space is used by backups or by other Google data.
