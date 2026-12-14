@@ -62,6 +62,7 @@ export function domainVerdict(h: DomainHealth, ctx: DomainContext = {}): Verdict
   if (ctx.heldBy) return { key, reason: r.heldBy(problemTitle(ctx.heldBy)) };
   if (status === 530) return { key, reason: r.tunnelDown };
   const local = h.local ?? null;
+  if (h.dns && local !== null && local < 500) return { key: "unstable", reason: r.dnsLocal };
   if (local !== null) return { key, reason: r.localAnswers(local) };
   return { key, reason: ctx.port != null ? r.portSilent(ctx.port) : r.noAnswer };
 }

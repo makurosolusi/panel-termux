@@ -24,6 +24,8 @@ export type TickCheck = {
   status: number | null;
   ms: number | null;
   localStatus: number | null;
+  /** The phone could not resolve the hostname (stored as check_result.dns). */
+  dns?: boolean;
 };
 
 /** What one tick produced; `commit` stores it and runs the alert engine. */
@@ -85,7 +87,7 @@ export function createSampler(deps: SamplerDeps) {
     const probeable = rules.filter((r) => !r.hostname.includes("*"));
     return Promise.all(
       probeable.map(async (r): Promise<TickCheck> => {
-        const res = await timeout(
+        const res = await timeout<ProbeResult>(
           deps.probe(r.hostname).catch((e: unknown) => {
             log.warn(`[monitor] probe ${r.hostname} failed: ${(e as Error).message}`);
             return { status: null, ms: null };
@@ -100,7 +102,7 @@ export function createSampler(deps: SamplerDeps) {
                 return null;
               })
             : null;
-        return { hostname: r.hostname, at: now(), status: res.status, ms: res.ms, localStatus: local };
+        return { hostname: r.hostname, at: now(), status: res.status, ms: res.ms, localStatus: local, dns: res.dns };
       }),
     );
   }
@@ -116,6 +118,7 @@ export function createSampler(deps: SamplerDeps) {
         ms: c.ms,
         checkedAt: new Date(c.at).toISOString(),
         local: c.localStatus,
+        dns: c.dns,
       };
       recordProbe(deps.state, c.hostname, last);
     }

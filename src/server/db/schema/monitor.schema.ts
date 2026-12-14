@@ -54,6 +54,7 @@ export const checkResult = sqliteTable(
     status: integer("status"),
     ms: integer("ms"),
     localStatus: integer("local_status"),
+    dns: integer("dns", { mode: "boolean" }),
   },
   (t) => [primaryKey({ columns: [t.hostname, t.at] })],
 );

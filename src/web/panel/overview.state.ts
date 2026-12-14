@@ -71,7 +71,9 @@ export function countBadge(
 ): { tone: StatusTone; text: string } {
   const mine = problems.filter((p) => p.severity !== "info" && kinds.includes(p.kind));
   if (mine.length === 0 && held === 0 && quietDown === 0) return { tone: "success", text: t.counts.allRunning };
-  const down = mine.filter((p) => DOWN_CODES.has(p.code)).length + held + quietDown;
+  // A phone-DNS-only warning is "to check", not "down" (it matches the unstable badge).
+  const phoneDns = (p: Problem) => p.severity === "warning" && p.params.dns === true;
+  const down = mine.filter((p) => DOWN_CODES.has(p.code) && !phoneDns(p)).length + held + quietDown;
   const tone: StatusTone = held > 0 || mine.some((p) => p.severity === "danger") ? "danger" : "warning";
   return { tone, text: down > 0 ? t.counts.down(down) : t.counts.attention(mine.length) };
 }

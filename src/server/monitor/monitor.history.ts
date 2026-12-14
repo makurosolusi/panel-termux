@@ -98,12 +98,19 @@ export function lastChecksPerHost(db: Db, n: number) {
          SELECT min(hostname) FROM check_result
          UNION ALL SELECT (SELECT min(hostname) FROM check_result WHERE hostname > h.name) FROM h WHERE h.name IS NOT NULL
        )
-       SELECT c.hostname, c.at, c.status, c.ms, c.local_status AS localStatus
+       SELECT c.hostname, c.at, c.status, c.ms, c.local_status AS localStatus, c.dns AS dns
        FROM h JOIN check_result c ON c.hostname = h.name
         AND c.at >= coalesce((SELECT at FROM check_result WHERE hostname = h.name ORDER BY at DESC LIMIT 1 OFFSET ?1 - 1), 0)
        ORDER BY c.at`,
     )
-    .all(n) as { hostname: string; at: number; status: number | null; ms: number | null; localStatus: number | null }[];
+    .all(n) as {
+    hostname: string;
+    at: number;
+    status: number | null;
+    ms: number | null;
+    localStatus: number | null;
+    dns: number | null;
+  }[];
 }
 
 /** Bucket averages of the range ending at `now`, oldest first, ≤ 100 points. */

@@ -93,7 +93,9 @@ function fakeClock() {
   };
 }
 
-function samplerHarness(o: { probeStatus?: number | null; online?: boolean } = {}) {
+function samplerHarness(
+  o: { probeStatus?: number | null; online?: boolean; dns?: boolean; local?: number | null } = {},
+) {
   const clock = fakeClock();
   const state = newState();
   let apps: AppProc[] = [{ name: "blog", status: "online", restarts: 0, port: 3001 } as AppProc];
@@ -126,11 +128,11 @@ function samplerHarness(o: { probeStatus?: number | null; online?: boolean } = {
     probe: async (h) => {
       calls.probe++;
       expect(h.includes("*")).toBe(false);
-      return { status: o.probeStatus === undefined ? 200 : o.probeStatus, ms: 5 };
+      return { status: o.probeStatus === undefined ? 200 : o.probeStatus, ms: 5, dns: o.dns };
     },
     localStatus: async () => {
       calls.local++;
-      return 502;
+      return o.local === undefined ? 502 : o.local;
     },
     connectivity: async () => {
       calls.connectivity++;
@@ -220,6 +222,26 @@ describe("sampler", () => {
       { hostname: "blog.example.test", at: expect.any(Number), status: null, ms: 5, localStatus: 502 },
     ]);
     expect(ids(last)).toEqual(["domain_unreachable:blog.example.test"]);
+  });
+
+  test("a phone DNS failure with the app answering is kept on the check and only a warning", async () => {
+    const h = samplerHarness({ probeStatus: null, online: true, dns: true, local: 200 });
+    for (let i = 0; i < 3; i++) {
+      await h.sampler.tick();
+      h.clock.advance(60_000);
+    }
+    expect(h.state.domains.get("blog.example.test")?.last).toMatchObject({ local: 200, dns: true });
+    expect(h.ticks.at(-1)?.checks[0]).toMatchObject({ dns: true });
+    expect(h.ticks.at(-1)?.result.problems[0]).toMatchObject({ code: "domain_unreachable", severity: "warning" });
+  });
+
+  test.each([502, null])("a DNS failure stays danger when the app itself does not answer (local %p)", async (local) => {
+    const h = samplerHarness({ probeStatus: null, online: true, dns: true, local });
+    for (let i = 0; i < 3; i++) {
+      await h.sampler.tick();
+      h.clock.advance(60_000);
+    }
+    expect(h.ticks.at(-1)?.result.problems[0]).toMatchObject({ code: "domain_unreachable", severity: "danger" });
   });
 
   test("no answer anywhere and connectivity down → internet_down holds back the domain problem", async () => {

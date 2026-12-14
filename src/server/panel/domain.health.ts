@@ -13,6 +13,8 @@ export type StoredCheck = {
   status: number | null;
   ms: number | null;
   localStatus: number | null;
+  /** SQLite 0/1 or boolean. */
+  dns?: number | boolean | null;
 };
 
 /**
@@ -45,6 +47,7 @@ export function buildDomains(
         checkedAt: last ? new Date(last.at).toISOString() : null,
         failures,
         local: last?.localStatus ?? null,
+        dns: Boolean(last?.dns),
       },
       recent: list.map((c) => ({ at: new Date(c.at).toISOString(), status: c.status })),
     };

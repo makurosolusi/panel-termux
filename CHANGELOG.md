@@ -7,6 +7,10 @@
 - Backups keep Google Drive from filling up. The Drive card forecasts where backups level off, or how many days until Drive reaches 90%. The Overview warns early, when usage passes 70% or 90% is less than 30 days away, and says whether the space is used by backups or by other Google data.
 - Backups of deleted sites (their last database dumps) now expire after `backup.orphan_days` (default 90; 0 keeps them forever). The Backups page shows "Source deleted, kept until <date>".
 
+### Fixed
+
+- When your phone cannot look up a domain name (DNS) but the app on it answers, the panel no longer says "the problem is in the tunnel". It shows a warning that the phone's DNS failed, that visitors may not be affected, and suggests Private DNS `one.one.one.one`.
+
 ### Changed
 
 - When an upload would push Drive past 90%, the panel first deletes older runs (still keeping `backup.keep_min_runs` runs and the newest good copy of every item) and retries once; it skips the item only when that frees nothing. The "Drive almost full" error stays visible until the skipped item uploads.
