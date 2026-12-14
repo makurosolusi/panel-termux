@@ -85,6 +85,13 @@
       "when": 1796550838407,
       "tag": "0011_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797232054836,
+      "tag": "0012_check_dns",
+      "breakpoints": true
     }
   ]
 }

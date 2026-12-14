@@ -146,6 +146,8 @@ export const tPanel = msg("panel", {
       authRequired: "The domain answers but asks for a login (probably Cloudflare Access).",
       clientError: (status: number) => `The app is running, but the home page answers ${status}.`,
       unstable: (n: number) => `Failed ${n}× in a row. Marked as a problem after 3×.`,
+      dnsLocal:
+        "The phone can't look up this domain name (DNS), though the app answers locally. If the site opens from another network, only the phone's DNS is failing. Try Private DNS one.one.one.one in Android settings.",
       localAnswers: (local: number) => `The app on the phone answers ${local}, so the problem is in the tunnel.`,
       portSilent: (port: number) => `The app on port ${port} isn't answering.`,
       noAnswer: "The domain isn't answering from the internet.",

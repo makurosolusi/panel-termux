@@ -15,7 +15,7 @@ const freshDb = (): Db => {
   const dir = join(root, String(n++));
   mkdirSync(dir);
   const db = openDb(dir);
-  expect(runMigrations(db)).toBe("0011_metrics");
+  expect(runMigrations(db)).toBe("0012_check_dns");
   return db;
 };
 

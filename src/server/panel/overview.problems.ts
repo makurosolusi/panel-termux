@@ -187,8 +187,17 @@ export function computeProblems(
         slowProblem(r.hostname, d.ms ?? [], ctx, out);
         continue;
       }
-      const params = { failures: d.failures, local: d.last.local ?? null, port: r.port, status: d.last.status };
-      if (d.last.status === null) out.push(problem("domain_unreachable", r.hostname, "danger", params));
+      const params = {
+        failures: d.failures,
+        local: d.last.local ?? null,
+        port: r.port,
+        status: d.last.status,
+        dns: d.last.dns === true,
+      };
+      // Only the phone's DNS failed and the app answers: visitors are probably fine, so a warning, not an outage.
+      const phoneDnsOnly = params.dns && params.local !== null && params.local < HTTP_SERVER_ERROR;
+      if (d.last.status === null)
+        out.push(problem("domain_unreachable", r.hostname, phoneDnsOnly ? "warning" : "danger", params));
       else if (d.last.status >= HTTP_SERVER_ERROR) out.push(problem("domain_http_error", r.hostname, "danger", params));
     }
   } else unknown("domain", "network");

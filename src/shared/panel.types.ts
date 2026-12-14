@@ -72,6 +72,8 @@ export type DomainHealth = {
   failures?: number;
   /** 0.3.0 */
   local?: number | null;
+  /** The phone could not resolve the hostname (DNS), whatever the internet sees. */
+  dns?: boolean;
 };
 
 /** Item of GET /domains: one cloudflared ingress rule. `app` = the app whose port matches. */

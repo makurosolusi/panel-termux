@@ -29,8 +29,11 @@ export type RunitControlOptions = { removeDown?: boolean };
 /** One cloudflared ingress rule with a hostname (the catch-all rule is dropped). */
 export type IngressRule = { hostname: string; service: string; port: number | null };
 
-/** Result of one HTTPS GET to a hostname; status null = network error/timeout. */
-export type ProbeResult = { status: number | null; ms: number | null };
+/**
+ * Result of one HTTPS GET to a hostname; status null = network error/timeout.
+ * `dns` = the phone could not resolve the hostname (not a timeout or a refused connection).
+ */
+export type ProbeResult = { status: number | null; ms: number | null; dns?: boolean };
 
 /** Thrown by adapters when a system command fails; message names the operation, never secrets. */
 export class SystemError extends Error {}

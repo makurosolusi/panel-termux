@@ -217,6 +217,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
           ms: c.ms,
           checkedAt: new Date(c.at).toISOString(),
           local: c.localStatus,
+          dns: c.dns === 1,
         });
     } catch (e) {
       log.error(`[monitor] boot seed failed: ${(e as Error).message}`);
@@ -244,7 +245,7 @@ export function createMonitor(deps: MonitorDeps): MonitorService {
       const t = now();
       const health = { ...res, checkedAt: new Date(t).toISOString(), local };
       recordProbe(state, hostname, health);
-      history.insertCheck(db, { hostname, at: t, status: res.status, ms: res.ms, localStatus: local });
+      history.insertCheck(db, { hostname, at: t, status: res.status, ms: res.ms, localStatus: local, dns: res.dns });
       const procs = await snapshot.appProcs().catch(() => []); // apps unreadable: the domain still reports its own health
       // Same join as GET /domains: a panel site's entry has no PORT, so match it through its site's port.
       const sites = db.select({ name: site.name, app: site.app, port: site.port }).from(site).all();

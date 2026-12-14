@@ -145,6 +145,8 @@ export const idPanel: Messages<typeof tPanel> = {
       authRequired: "Domain menjawab, tapi meminta login (mungkin Cloudflare Access).",
       clientError: (status: number) => `Aplikasi berjalan, tetapi halaman utama menjawab ${status}.`,
       unstable: (n: number) => `Gagal ${n}× berturut-turut. Ditandai bermasalah setelah 3×.`,
+      dnsLocal:
+        "HP tidak bisa mencari nama domain ini (DNS), padahal aplikasi menjawab di HP. Jika situs terbuka dari jaringan lain, yang gagal hanya DNS di HP. Coba Private DNS one.one.one.one di pengaturan Android.",
       localAnswers: (local: number) => `Aplikasi di HP menjawab ${local}, jadi masalahnya di tunnel.`,
       portSilent: (port: number) => `Aplikasi di port ${port} tidak menjawab.`,
       noAnswer: "Domain tidak menjawab dari internet.",

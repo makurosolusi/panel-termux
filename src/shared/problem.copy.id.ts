@@ -40,6 +40,8 @@ function domainReason(_target: string, params: ProblemParams): string {
   const local = num(params.local);
   const port = num(params.port);
   if (num(params.status) === 530) return "Cloudflare tidak terhubung ke tunnel cloudflared di HP.";
+  if (params.dns === true && local !== null && local < 500)
+    return "HP tidak bisa mencari nama domain ini (DNS), padahal aplikasi menjawab di HP. Jika situs terbuka dari jaringan lain, yang gagal hanya DNS di HP. Coba Private DNS one.one.one.one di pengaturan Android.";
   if (local !== null) return `Aplikasi di HP menjawab ${local}, jadi masalahnya di tunnel.`;
   return port !== null ? `Aplikasi di port ${port} tidak menjawab.` : "Domain tidak menjawab dari internet.";
 }

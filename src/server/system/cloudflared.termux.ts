@@ -47,16 +47,24 @@ export function parseIngress(yamlText: string): IngressRule[] {
   );
 }
 
-/** One HTTPS GET (redirects not followed) with timeout; network errors give status null. */
-export async function probeHttps(hostname: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<ProbeResult> {
+/** Resolver failure codes of Bun's fetch (verified: a nonexistent name gives `TypeError` with code ENOTFOUND). */
+const DNS_ERROR_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
+
+/** One HTTPS GET (redirects not followed) with timeout; network errors give status null, `dns` when the name did not resolve. */
+export async function probeHttps(
+  hostname: string,
+  timeoutMs = PROBE_TIMEOUT_MS,
+  fetchFn: typeof fetch = fetch,
+): Promise<ProbeResult> {
   const t = performance.now();
   try {
-    const res = await fetch(`https://${hostname}/`, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchFn(`https://${hostname}/`, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
     await res.body?.cancel();
     return { status: res.status, ms: Math.round(performance.now() - t) };
   } catch (e) {
     log.warn(`[panel] health check ${hostname} failed: ${(e as Error).name}`);
-    return { status: null, ms: null };
+    const dns = DNS_ERROR_CODES.has((e as NodeJS.ErrnoException).code ?? "");
+    return dns ? { status: null, ms: null, dns } : { status: null, ms: null };
   }
 }
 

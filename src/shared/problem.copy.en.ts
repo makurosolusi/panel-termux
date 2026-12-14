@@ -45,6 +45,8 @@ function domainReason(_target: string, params: ProblemParams): string {
   const local = num(params.local);
   const port = num(params.port);
   if (num(params.status) === 530) return "Cloudflare can't reach the cloudflared tunnel on the phone.";
+  if (params.dns === true && local !== null && local < 500)
+    return "The phone can't look up this domain name (DNS), though the app answers locally. If the site opens from another network, only the phone's DNS is failing. Try Private DNS one.one.one.one in Android settings.";
   if (local !== null) return `The app on the phone answers ${local}, so the problem is in the tunnel.`;
   return port !== null ? `The app on port ${port} isn't answering.` : "The domain isn't answering from the internet.";
 }
