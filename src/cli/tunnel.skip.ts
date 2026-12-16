@@ -4,13 +4,13 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DoctorCheck } from "../shared/doctor.types";
+import { TUNNEL_SKIP_MARKER as MARKER } from "../shared/tunnel.skip";
 import type { CliHost, CliPaths } from "./cli.host";
 import { tr } from "./cli.locale";
 import { CliExit } from "./cli.output";
 import type { DoctorProbe } from "./doctor.probe";
 import { INIT_EXIT } from "./init.types";
 
-const MARKER = ".skip-tunnel";
 /**
  * Doctor rows that only exist because of the Cloudflare tunnel. `pkg_cloudflared`: skipping the tunnel skips the
  * package too. `tunnel` is the Setup card row (group situs, IntegrationCheckKey), not a bootstrap key.

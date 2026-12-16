@@ -11,6 +11,7 @@ import {
   type SiteIssueCode,
   type SiteNote,
 } from "../../shared/site.types";
+import { TUNNEL_SKIP_MARKER } from "../../shared/tunnel.skip";
 import { DnsZoneNotFoundError, type SiteDnsProvider } from "../cloudflare/dns.provider";
 import { DnsNotConfiguredError } from "../cloudflare/dns.types";
 import type { Db } from "../db/client";
@@ -55,6 +56,10 @@ export const tunnelIdOf = (ctx: SiteCtx) => (): string | null => {
   const t = readTextOrNull(ctx.system.cloudflared.configPath);
   return t === null ? null : readTunnelId(t);
 };
+
+/** The owner skipped the tunnel on purpose (marker in ~/panel) and no tunnel exists: a real tunnel wins, as in applyTunnelSkip. */
+export const noTunnel = (ctx: SiteCtx): boolean =>
+  existsSync(join(ctx.system.home, "panel", TUNNEL_SKIP_MARKER)) && tunnelIdOf(ctx)() === null;
 
 /** `sites.port_range` as [from, to]. */
 export function portRange({ db }: SiteCtx): [number, number] {

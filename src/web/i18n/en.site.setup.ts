@@ -27,6 +27,8 @@ export const tSiteSetup = msg("site.setup", {
   checking: "Checking…",
   checkedAt: (ago: string) => `Checked ${ago}`,
   readyLine: "The panel is ready to run your sites.",
+  readyLineNoTunnel: (from: number, to: number) =>
+    `Running without a Cloudflare tunnel. Sites listen on local ports ${from}-${to}.`,
   stillFailing: (n: number) => (n === 1 ? "1 item still needs fixing." : `${n} items still need fixing.`),
   allOk: "Required checks passed. The panel can run your sites.",
   tokenLink: "Set the token in Settings",

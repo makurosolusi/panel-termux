@@ -155,7 +155,8 @@ export type SiteAdoptRequest = {
 /** Body of POST /sites/check. */
 export type SiteCheckRequest = {
   name?: string;
-  hostname: string;
+  /** Omitted when the panel runs without a tunnel (`Integration.noTunnel`). */
+  hostname?: string;
   /** 0.3.0 */
   extraHostnames?: string[];
   port?: number;
@@ -210,7 +211,8 @@ export type SiteCheckResult = {
 /** Body of POST /sites (→ 202 { jobId }). `port` omitted = suggested port. */
 export type SiteCreateRequest = {
   name: string;
-  hostname: string;
+  /** Omitted when the panel runs without a tunnel (`Integration.noTunnel`). */
+  hostname?: string;
   /** Extra domains added in the same job (one cloudflared restart). Max 4. */
   extraHostnames?: string[];
   port?: number;
@@ -267,6 +269,8 @@ export type Integration = {
    * tunnel route dns` with ~/.cloudflared/cert.pem (only names inside the cert's zone); `manual` = neither.
    */
   dnsMode?: DnsMode;
+  /** Present = the tunnel was deliberately skipped: sites get a local port only, no domain. Range = setting sites.port_range. */
+  noTunnel?: { portRange: [number, number] };
   /** 0.2.x */
   appsJsonExists: boolean;
   /** 0.2.x */

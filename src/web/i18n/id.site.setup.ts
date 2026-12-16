@@ -29,6 +29,8 @@ export const idSiteSetup: Messages<typeof tSiteSetup> = {
   checking: "Memeriksa…",
   checkedAt: (ago: string) => `Diperiksa ${ago}`,
   readyLine: "Panel siap menjalankan situsmu.",
+  readyLineNoTunnel: (from: number, to: number) =>
+    `Berjalan tanpa tunnel Cloudflare. Situs mendengarkan di port lokal ${from}-${to}.`,
   stillFailing: (n: number) => `Masih ada ${n} hal yang perlu diperbaiki.`,
   allOk: "Pemeriksaan wajib lolos. Panel siap menjalankan situsmu.",
   tokenLink: "Isi token di Pengaturan",

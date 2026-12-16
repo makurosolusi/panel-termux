@@ -57,6 +57,9 @@ export function SiteAppBadge({ site }: { site: StatusFacts }) {
   );
 }
 
+/** Where a site without a domain (panel runs without a tunnel) answers: plain text, there is nothing to open. */
+export const localAddress = (port: number): string => `127.0.0.1:${port}`;
+
 /** Hostname as an external link. */
 export function HostLink({ host }: { host: string }) {
   return (
@@ -92,7 +95,11 @@ export const SITE_COLUMNS: readonly DataColumn<Site>[] = [
     header: t.cols.domain,
     cell: (s) => (
       <span className="inline-flex min-w-0 items-center gap-1">
-        {s.hostnames[0] && <HostLink host={s.hostnames[0]} />}
+        {s.hostnames[0] ? (
+          <HostLink host={s.hostnames[0]} />
+        ) : (
+          <span className="truncate font-mono">{localAddress(s.port)}</span>
+        )}
         {s.hostnames.length > 1 && <span className="text-muted-foreground">{t.more(s.hostnames.length - 1)}</span>}
       </span>
     ),

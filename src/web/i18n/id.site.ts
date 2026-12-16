@@ -23,6 +23,7 @@ export const idSite: Messages<typeof tSite> = {
     child_process_restrictions_required: idAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "Panel belum siap menjalankan situs. Selesaikan persiapan di halaman Situs.",
     ...idSiteSetup.refused,
+    no_tunnel: "Panel ini berjalan tanpa tunnel Cloudflare, jadi situs hanya mendapat port lokal tanpa domain.",
     no_free_port: "Semua port di rentang situs sudah dipakai. Isi port lain secara manual.",
     app_not_found: "Aplikasi ini sudah tidak ada di apps.json. Muat ulang daftar, lalu pilih lagi.",
     app_in_use: "Aplikasi ini sudah dipakai situs lain. Pilih aplikasi lain.",
@@ -139,6 +140,9 @@ export const idSite: Messages<typeof tSite> = {
     portInvalid: "Isi port dengan angka 1–65535.",
     checking: "Memeriksa…",
     available: "Nama, domain, dan port bisa dipakai.",
+    availableNoTunnel: "Nama dan port bisa dipakai.",
+    noTunnelHint: (from: number, to: number) =>
+      `Pilih port dari ${from}-${to}. Publikasikan port itu di container, mis. 127.0.0.1:${from}-${to}:${from}-${to}, lalu arahkan sendiri ke sana.`,
     recover: "Pulihkan",
     database: "Buat database PostgreSQL",
     databaseHint: "Membuat database dan role baru khusus situs ini. DATABASE_URL otomatis ditulis ke .env.",

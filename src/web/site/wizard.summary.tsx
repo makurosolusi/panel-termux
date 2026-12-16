@@ -26,10 +26,12 @@ export function WizardSummary({
           </li>
         ))}
       </ol>
-      <p className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning-subtle p-3 text-sm">
-        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-        {t.blip(blipHosts)}
-      </p>
+      {body.hostname && (
+        <p className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning-subtle p-3 text-sm">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          {t.blip(blipHosts)}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">{t.after}</p>
     </div>
   );

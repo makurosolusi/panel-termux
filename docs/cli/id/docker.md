@@ -1,8 +1,7 @@
 # Docker / Portainer
 
 Panel berjalan dalam satu container (Debian, dengan runit, PostgreSQL, dan cloudflared di dalamnya).
-Image: `ghcr.io/makurosolusi/panel-termux` (amd64 dan arm64). File compose:
-`deploy/docker/panel-compose.yml`.
+Image: `ghcr.io/makurosolusi/panel-termux` (amd64, arm64). Compose: `deploy/docker/panel-compose.yml`.
 
 ## Pasang dengan Portainer
 
@@ -41,11 +40,13 @@ Opsional:
 
 ## Tanpa Cloudflare (nginx, frp, Tailscale, LAN)
 
-Dengan `--skip tunnel`, doctor menandai pemeriksaan Cloudflare dilewati. Tiap situs dapat env PORT
-dari `sites.port_range` (bawaan 3001-3999), tapi compose hanya membuka 3200. Publikasikan rentang
-kecil, mis. `127.0.0.1:3001-3010:3001-3010` (0.0.0.0 = LAN), dan set `sites.port_range` sama; situs
-ke-11 gagal. Tambah: lebarkan keduanya, deploy ulang. Aplikasi harus listen di `0.0.0.0`.
-nginx: `proxy_pass http://127.0.0.1:3001;` di `location /`. Tailscale: `tailscale serve --bg 3001`
+Dengan `--skip tunnel`, doctor menandai pemeriksaan Cloudflare dilewati. Wizard buat situs
+tanpa kolom domain: pilih port di `sites.port_range` (bawaan 3001-3999); kartu menampilkan
+`127.0.0.1:<port>`. Compose hanya membuka 3200: publikasikan rentang kecil, mis.
+`127.0.0.1:3001-3010:3001-3010` (0.0.0.0 = LAN), set `sites.port_range` sama; situs ke-11 gagal.
+Tambah: lebarkan keduanya, deploy ulang. Aplikasi harus listen di `0.0.0.0`. Arahkan sendiri:
+nginx `proxy_pass http://127.0.0.1:3001;` di `location /`, atau `tailscale serve --bg 3001`.
+Nanti `cloudflared tunnel login` + `panel init` menjaga situs; "Add domain" menambah hostname.
 
 ## Upgrade dan rollback
 
@@ -66,5 +67,4 @@ dengan cara backup volume yang biasa kamu pakai, atau backup bawaan panel (Admin
 
 ## Situs
 
-Binary yang kamu deploy harus build Linux: `bun build --compile --target=bun-linux-x64`
-(atau `bun-linux-arm64` di host arm64), sesuai arsitektur host.
+Deploy binary Linux: `bun build --compile --target=bun-linux-x64` (`bun-linux-arm64` di arm64).

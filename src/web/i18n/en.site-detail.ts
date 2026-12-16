@@ -81,6 +81,8 @@ export const tSiteDetail = msg("site-detail", {
     description: "Domains that point to this site through Cloudflare Tunnel.",
     dnsManaged: "Automatic DNS",
     dnsManual: "Manual DNS",
+    noTunnel:
+      "This panel runs without a Cloudflare tunnel, so there are no domains yet. The site is reachable on its local port.",
     add: "Add domain",
     addTitle: "Add domains",
     addBody: "Enter 1–5 domains. They are all added in one change.",

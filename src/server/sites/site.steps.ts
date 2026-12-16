@@ -51,6 +51,7 @@ export function ingressStep(
   return {
     key: "ingress",
     async run() {
+      if (hostnames.length === 0) return { code: "ingress_unchanged", skipped: true }; // no domain: no config.yml needed
       prev = readTextOrNull(path);
       if (prev === null) throw new StepError("ingress_config_missing", { path });
       mode = statSync(path).mode & 0o777;

@@ -1,6 +1,6 @@
 import { CircleCheckIcon, InfoIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { Link } from "react-router";
-import type { SiteCheckResult } from "@/shared/site.types";
+import type { Integration, SiteCheckResult } from "@/shared/site.types";
 import { Button } from "@/web/components/ui/button";
 import { Input } from "@/web/components/ui/input";
 import { tSite } from "@/web/i18n/en.site";
@@ -68,10 +68,13 @@ export function WizardTarget({
   form,
   onChange,
   check,
+  noTunnel,
 }: {
   form: SiteForm;
   onChange: (patch: Partial<SiteForm>) => void;
   check: Check;
+  /** `Integration.noTunnel`: no domain rows, a local port only. */
+  noTunnel?: Integration["noTunnel"];
 }) {
   const issues = targetIssues(check.result);
   const notes = notesByHost(check.result);
@@ -96,33 +99,40 @@ export function WizardTarget({
           </Link>
         )}
       </FormField>
-      <div className="flex flex-col gap-3">
-        {form.hostnames.map((h, i) => (
-          <HostnameRow
-            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional (primary + extras), edited in place
-            key={i}
-            index={i}
-            value={h}
-            errors={issues.hostnames[cleanHost(h)] ?? []}
-            notes={notes[cleanHost(h)] ?? []}
-            onChange={(v) => setHost(i, v)}
-            onRemove={i === 0 ? undefined : () => onChange({ hostnames: form.hostnames.filter((_, j) => j !== i) })}
-          />
-        ))}
-        {form.hostnames.length < MAX_HOSTNAMES && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-fit"
-            onClick={() => onChange({ hostnames: [...form.hostnames, ""] })}
-          >
-            <PlusIcon aria-hidden />
-            {t.addHostname}
-          </Button>
-        )}
-      </div>
-      <FormField id="site-port" label={t.port} hint={t.portHint} errors={portErrors}>
+      {!noTunnel && (
+        <div className="flex flex-col gap-3">
+          {form.hostnames.map((h, i) => (
+            <HostnameRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional (primary + extras), edited in place
+              key={i}
+              index={i}
+              value={h}
+              errors={issues.hostnames[cleanHost(h)] ?? []}
+              notes={notes[cleanHost(h)] ?? []}
+              onChange={(v) => setHost(i, v)}
+              onRemove={i === 0 ? undefined : () => onChange({ hostnames: form.hostnames.filter((_, j) => j !== i) })}
+            />
+          ))}
+          {form.hostnames.length < MAX_HOSTNAMES && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-fit"
+              onClick={() => onChange({ hostnames: [...form.hostnames, ""] })}
+            >
+              <PlusIcon aria-hidden />
+              {t.addHostname}
+            </Button>
+          )}
+        </div>
+      )}
+      <FormField
+        id="site-port"
+        label={t.port}
+        hint={noTunnel ? t.noTunnelHint(...noTunnel.portRange) : t.portHint}
+        errors={portErrors}
+      >
         <Input
           id="site-port"
           inputMode="numeric"
@@ -142,7 +152,7 @@ export function WizardTarget({
         {check.result?.ok && (
           <>
             <CircleCheckIcon className="size-4 text-success" aria-hidden />
-            {t.available}
+            {noTunnel ? t.availableNoTunnel : t.available}
           </>
         )}
         {check.error && <span className="text-danger">{check.error}</span>}

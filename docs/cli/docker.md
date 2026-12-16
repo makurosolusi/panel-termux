@@ -1,8 +1,7 @@
 # Docker / Portainer
 
 The panel runs in one container (Debian, with runit, PostgreSQL and cloudflared inside).
-Image: `ghcr.io/makurosolusi/panel-termux` (amd64 and arm64). Compose file:
-`deploy/docker/panel-compose.yml`.
+Image: `ghcr.io/makurosolusi/panel-termux` (amd64, arm64). Compose: `deploy/docker/panel-compose.yml`.
 
 ## Install with Portainer
 
@@ -41,11 +40,13 @@ Optional:
 
 ## Without Cloudflare (nginx, frp, Tailscale, LAN)
 
-With `--skip tunnel`, doctor lists the Cloudflare checks as skipped. Each site gets env PORT from
-the setting `sites.port_range` (default 3001-3999), but compose publishes only 3200. Publish a small
-range, e.g. `127.0.0.1:3001-3010:3001-3010` (0.0.0.0 = LAN), and set `sites.port_range` to match;
-the 11th site then fails. To grow, widen both and redeploy. Apps must listen on `0.0.0.0`.
-nginx: `proxy_pass http://127.0.0.1:3001;` in `location /`. Tailscale: `tailscale serve --bg 3001`
+With `--skip tunnel`, doctor lists the Cloudflare checks as skipped. The create wizard has no
+domain field: pick a port in `sites.port_range` (default 3001-3999); cards show `127.0.0.1:<port>`.
+Compose publishes only 3200: publish a small range, e.g. `127.0.0.1:3001-3010:3001-3010` (0.0.0.0
+= LAN), and set `sites.port_range` to match; the 11th site then fails. To grow, widen both and
+redeploy. Apps must listen on `0.0.0.0`. Route yourself: nginx `proxy_pass http://127.0.0.1:3001;`
+in `location /`, or `tailscale serve --bg 3001`. Later `cloudflared tunnel login` + `panel init`
+keep sites; "Add domain" adds a hostname.
 
 ## Upgrade and rollback
 
@@ -66,5 +67,4 @@ volume `<stack>_panel-data` (delete it under Volumes to wipe data); Stop and Sta
 
 ## Sites
 
-Binaries you deploy must be Linux builds: `bun build --compile --target=bun-linux-x64`
-(or `bun-linux-arm64` on an arm64 host), matching the host architecture.
+Deploy Linux binaries: `bun build --compile --target=bun-linux-x64` (`bun-linux-arm64` on arm64).

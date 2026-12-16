@@ -58,14 +58,17 @@ export function normalizeTarget(f: Pick<SiteForm, "name" | "hostnames">) {
   return { name: f.name.trim(), hostname: hostnames[0] ?? "", extraHostnames: hostnames.slice(1) };
 }
 
-/** Check request for the current step-1 values, or null while name/domain are empty or the port is invalid. */
-export function checkRequest(f: SiteForm): SiteCheckRequest | null {
-  const { name, hostname, extraHostnames } = normalizeTarget(f);
+/**
+ * Check request for the current step-1 values, or null while name/domain are empty or the port is invalid.
+ * `noTunnel` (Integration.noTunnel): the site gets a local port only, so no domain is needed or sent.
+ */
+export function checkRequest(f: SiteForm, noTunnel = false): SiteCheckRequest | null {
+  const { name, hostname, extraHostnames } = normalizeTarget(noTunnel ? { ...f, hostnames: [] } : f);
   const port = parsePort(f.port);
-  if (!name || !hostname || port === "invalid") return null;
+  if (!name || (!hostname && !noTunnel) || port === "invalid") return null;
   return {
     name,
-    hostname,
+    ...(hostname ? { hostname } : {}),
     ...(extraHostnames.length ? { extraHostnames } : {}),
     ...(port === undefined ? {} : { port }),
     database: f.database,
@@ -102,21 +105,26 @@ export function notesByHost(result: SiteCheckResult | undefined): Record<string,
 }
 
 /** Step 1 may proceed: name and domain filled, port valid, and the latest check (for these values) passed. */
-export function targetReady(f: SiteForm, check: SiteCheckResult | undefined, checking: boolean): boolean {
-  return checkRequest(f) !== null && !checking && check?.ok === true;
+export function targetReady(
+  f: SiteForm,
+  check: SiteCheckResult | undefined,
+  checking: boolean,
+  noTunnel = false,
+): boolean {
+  return checkRequest(f, noTunnel) !== null && !checking && check?.ok === true;
 }
 
 /** Step 2 may proceed: every env row valid. */
 export const optionsReady = (f: SiteForm): boolean => envRowsValid(f.env);
 
-/** Body of POST /sites; empty port, extra domains and env are omitted. */
-export function createBody(f: SiteForm): SiteCreateRequest {
-  const { name, hostname, extraHostnames } = normalizeTarget(f);
+/** Body of POST /sites; domains are dropped when `noTunnel` (the server refuses them); empty domain (no tunnel), port, extra domains and env are omitted. */
+export function createBody(f: SiteForm, noTunnel = false): SiteCreateRequest {
+  const { name, hostname, extraHostnames } = normalizeTarget(noTunnel ? { ...f, hostnames: [] } : f);
   const port = parsePort(f.port);
   const env = envRecord(f.env);
   return {
     name,
-    hostname,
+    ...(hostname ? { hostname } : {}),
     ...(extraHostnames.length ? { extraHostnames } : {}),
     ...(typeof port === "number" ? { port } : {}),
     database: f.database,
@@ -141,7 +149,8 @@ export function wizardDns(i: Integration | null | undefined): WizardDns {
 /** What creating `body` will do, step by step (mirrors the server's site.create steps). */
 export function createPlan(body: SiteCreateRequest, dns: WizardDns): string[] {
   const p = tSite.wizard.plan;
-  const hosts = [body.hostname, ...(body.extraHostnames ?? [])].join(", ");
+  const hostList = [body.hostname, ...(body.extraHostnames ?? [])].filter(Boolean);
+  const hosts = hostList.join(", ");
   const params: JobParams = {
     name: body.name,
     database: body.database,
@@ -150,9 +159,9 @@ export function createPlan(body: SiteCreateRequest, dns: WizardDns): string[] {
     port: body.port ?? null,
     dns,
   };
-  return [p.validate, p.folder, p.database, p.env_write, p.ingress, p.dns, p.tunnel_restart, p.domain_probe].map((c) =>
-    renderCopy(c, params),
-  );
+  // without a domain (no tunnel) the job stops after the .env: no route, DNS, restart or probe
+  const domainSteps = hostList.length > 0 ? [p.ingress, p.dns, p.tunnel_restart, p.domain_probe] : [];
+  return [p.validate, p.folder, p.database, p.env_write, ...domainSteps].map((c) => renderCopy(c, params));
 }
 
 /** Other domains on this phone that the cloudflared restart interrupts (named in the blip warning), max 3. */
