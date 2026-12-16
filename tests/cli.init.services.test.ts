@@ -279,6 +279,41 @@ describe("start (step 10, K9, K21, C22)", () => {
     expect(declined.state.manual[0]).toContain("panel service restart panel");
   });
 
+  test("repair + running + .env rewritten by init → one `sv -w 130 restart panel`; .env unchanged → none", async () => {
+    const h = host("poco");
+    const ctx = ctxOf(healthy(h), "repair");
+    ctx.state.envSynced = true;
+    await run(start, ctx);
+    expect(argvs(h)).toEqual(["sv -w 130 restart panel"]);
+    const same = host("poco");
+    expect((await planOf(start, ctxOf(healthy(same), "repair"))).lines).toEqual([]);
+    expect(argvs(same)).toEqual([]);
+  });
+
+  test(".env rewritten + restart declined → no restart, env-specific manual note", async () => {
+    const h = host("poco");
+    const ctx = ctxOf(healthy(h), "repair", false);
+    ctx.state.envSynced = true;
+    await run(start, ctx);
+    expect(argvs(h)).toEqual([]);
+    expect(ctx.state.manual[0]).toContain("reads the updated .env");
+    expect(ctx.state.manual[0]).not.toContain("new version");
+  });
+
+  test(".env rewritten in upgrade → still exactly one restart; panel not running → only `sv up`", async () => {
+    const h = host("poco");
+    const ctx = ctxOf(healthy(h), "upgrade");
+    ctx.state.envSynced = true;
+    await run(start, ctx);
+    expect(argvs(h)).toEqual(["sv -w 130 restart panel"]);
+    const fresh = host("fresh-resume"); // first install: the panel service has `down`
+    const first = ctxOf(healthy(fresh), "fresh");
+    first.state.envSynced = true;
+    await run(start, first);
+    expect(argvs(fresh)).toEqual(["sv up panel"]);
+    expect(first.risky).toEqual([]);
+  });
+
   test("repair + running healthy → nothing; running unhealthy → warning, never a restart", async () => {
     expect((await planOf(start, ctxOf(healthy(host("poco")), "repair"))).lines).toEqual([]);
     const { lines } = await planOf(start, ctxOf({ ...host("poco"), health: async () => null }, "repair"));

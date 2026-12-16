@@ -77,6 +77,8 @@ export type InitRunState = {
   changed: string[];
   /** Manual steps left for the user (Access, Android settings, OAuth when skipped …), one line each. */
   manual: string[];
+  /** Container mode: init rewrote .env values, so a panel that is already running holds stale ones (step 10 restarts it). */
+  envSynced?: boolean;
 };
 
 /** What every step gets. Built once per run by init.command.ts. */

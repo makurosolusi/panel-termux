@@ -31,6 +31,25 @@ describe("confirmRisky: one restart rule (K9, C22)", () => {
     expect(await risky("ready", "restart-panel", {}, { selfPath: self })).toBe(false);
   });
 
+  test("restart-panel: init rewrote .env (envSynced) → yes in repair with --yes or a TTY yes; no flag → declined", async () => {
+    const ask = async (envSynced: boolean, flags = {}, opts: FakeHostOptions = {}) => {
+      let answer: boolean | undefined;
+      const s = stubs(new Set(["binary"]), async (id, ctx) => {
+        if (id !== "binary") return;
+        ctx.state.envSynced = envSynced;
+        answer = await ctx.confirmRisky("restart-panel", "Restart?", "sv restart x");
+      });
+      const self = join(fresh(), "panel-self");
+      writeFileSync(self, "\x7fELF fake panel\n"); // test-only
+      await init(host("ready", { selfPath: self, ...opts }), { yes: true, ...flags }, s.steps);
+      return answer;
+    };
+    expect(await ask(true)).toBe(true);
+    expect(await ask(false)).toBe(false);
+    expect(await ask(true, { yes: false }, { tty: true, answers: [true, true] })).toBe(true);
+    expect(await ask(true, { yes: false }, { tty: true, answers: [true, false] })).toBe(false);
+  });
+
   test("restart-panel without --yes: the TTY asks", async () => {
     // answers: the plan question, then the restart question
     expect(await risky("upgrade", "restart-panel", { yes: false }, { tty: true, answers: [true, false] })).toBe(false);

@@ -242,7 +242,8 @@ export async function runInit(parsed: ParsedArgs, io: CliIo, opts: InitOpts = {}
         // --yes never waits for an answer (0.9.1: a TTY question under --yes hung POCO's `ssh -tt … init --yes`)
         const ask = tty && !args.yes ? (defaultYes: boolean) => host.tty.confirm(question, defaultYes) : null;
         if (action === "restart-panel") {
-          if (mode !== "upgrade") return false; // K9: repair/fresh never restart a running panel
+          // K9: repair/fresh never restart a running panel, unless init rewrote its .env (the panel holds stale values)
+          if (mode !== "upgrade" && !ctx.state.envSynced) return false;
           if (args.yes) return true;
           if (ask) return ask(true);
         } else if (action === "restart-cloudflared") {

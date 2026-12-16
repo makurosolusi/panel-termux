@@ -89,6 +89,16 @@ export const createStartStep = (timing: InitTiming = INIT_TIMING) =>
       };
     },
     plan(ctx, s): PlanLine[] {
+      if (ctx.state.envSynced && running(s) && ctx.mode !== "upgrade")
+        return [
+          {
+            kind: "action",
+            text: tr(
+              "Restarting the panel service so it reads the updated .env (sites are not touched)",
+              "Memulai ulang layanan panel agar membaca .env yang baru (situs tidak disentuh)",
+            ),
+          },
+        ];
       if (ctx.mode === "upgrade" && running(s))
         return [
           {
@@ -129,7 +139,7 @@ export const createStartStep = (timing: InitTiming = INIT_TIMING) =>
     async apply(ctx, s) {
       removeDown(ctx, "panel");
       if (!running(s)) await sv(ctx, ["up", "panel"], timing);
-      else if (ctx.mode === "upgrade") {
+      else if (ctx.mode === "upgrade" || ctx.state.envSynced) {
         const manual = "panel service restart panel";
         const go = await ctx.confirmRisky(
           "restart-panel",
@@ -138,10 +148,15 @@ export const createStartStep = (timing: InitTiming = INIT_TIMING) =>
         );
         if (!go) {
           ctx.state.manual.push(
-            tr(
-              `Restart the panel so the new version is used: ${manual}`,
-              `Mulai ulang panel agar versi baru dipakai: ${manual}`,
-            ),
+            ctx.mode === "upgrade"
+              ? tr(
+                  `Restart the panel so the new version is used: ${manual}`,
+                  `Mulai ulang panel agar versi baru dipakai: ${manual}`,
+                )
+              : tr(
+                  `Restart the panel so it reads the updated .env: ${manual}`,
+                  `Mulai ulang panel agar membaca .env yang baru: ${manual}`,
+                ),
           );
           return;
         }
