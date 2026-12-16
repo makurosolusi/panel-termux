@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Docker: with the tunnel skipped (`--skip tunnel`), you can now create sites on local ports (`sites.port_range`) with no domain. Publish the ports on the container (for example `127.0.0.1:3001-3010:3001-3010`) and route to them yourself. After `cloudflared tunnel login` and `panel init`, existing sites stay and "Add domain" adds a hostname. See `docs/cli/docker.md`.
+
 ### Fixed
 
 - Docker: when `panel init` rewrites `.env` from the container environment (for example a changed `APP_BASE_URL`) while the panel is already running from a saved volume, init now restarts the panel so it uses the new values. Before, Google sign-in kept failing with "Invalid origin" until you ran `panel service restart panel`.
