@@ -22,6 +22,7 @@ export const tSite = msg("site", {
     child_process_restrictions_required: tAndroid.errorCodes.child_process_restrictions_required,
     integration_required: "The panel isn't ready to run sites yet. Finish setup on the Sites page.",
     ...tSiteSetup.refused,
+    no_tunnel: "This panel runs without a Cloudflare tunnel, so sites get a local port and no domain.",
     no_free_port: "Every port in the site range is taken. Enter another port by hand.",
     app_not_found: "This app is no longer in apps.json. Reload the list, then pick again.",
     app_in_use: "Another site already uses this app. Pick a different app.",
@@ -135,6 +136,9 @@ export const tSite = msg("site", {
     portInvalid: "Enter a port from 1 to 65535.",
     checking: "Checking…",
     available: "The name, domain and port are available.",
+    availableNoTunnel: "The name and port are available.",
+    noTunnelHint: (from: number, to: number) =>
+      `Pick a port from ${from}-${to}. Publish it on the container, e.g. 127.0.0.1:${from}-${to}:${from}-${to}, and route to it yourself.`,
     recover: "Recover",
     database: "Create a PostgreSQL database",
     databaseHint: "Creates a new database and role just for this site. DATABASE_URL is written to .env for you.",

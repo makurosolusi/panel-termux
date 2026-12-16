@@ -19,6 +19,7 @@ const dir = mkdtempSync(join(tmpdir(), "panel-setup-"));
 let db: Db;
 let backupConfigured = false;
 let appsJson = false;
+let tunnelSkipped = false;
 
 const deps = (over: Partial<SetupDeps> = {}): SetupDeps => ({
   db,
@@ -26,7 +27,7 @@ const deps = (over: Partial<SetupDeps> = {}): SetupDeps => ({
   appBaseUrl: "https://panel.example.test",
   createdThisBoot: false,
   backup: { status: () => ({ configured: backupConfigured }) as never },
-  integration: { appsJsonOk: () => appsJson },
+  integration: { appsJsonOk: () => appsJson, tunnelSkipped: () => tunnelSkipped },
   ...over,
 });
 const items = (d = deps()) => Object.fromEntries(getSetup(d).items.map((i) => [i.key, i])) as Record<string, SetupItem>;
@@ -105,6 +106,16 @@ describe("GET /dev/setup checklist", () => {
     expect(s.complete).toBe(true);
     db.insert(user).values({ id: "a1", email: "a@x.io", name: "A", role: "admin" }).run();
     expect(items().admins?.done).toBe(true);
+  });
+
+  test("cloudflare_token is not applicable once the tunnel is skipped, and then never blocks complete", () => {
+    expect(items().cloudflare_token).toMatchObject({ applicable: true });
+    tunnelSkipped = true;
+    try {
+      expect(items().cloudflare_token).toMatchObject({ applicable: false });
+    } finally {
+      tunnelSkipped = false;
+    }
   });
 
   test("dismiss round-trip", () => {

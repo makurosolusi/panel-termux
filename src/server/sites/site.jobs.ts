@@ -124,12 +124,17 @@ export function createSiteJob(ctx: JobCtx, actorId: string, input: CreateInput):
         rmSync(join(dir, ".env"), { force: true });
       },
     },
-    ingressStep(ctx, tunnel, hostnames, false, (t) =>
-      hostnames.reduce((acc, h) => insertIngressRule(acc, h, serviceOf(port)), t),
-    ),
-    dnsEnsureStep(ctx.dns, hostnames, tunnelIdOf(ctx), owned, actorId, ctx.system.cloudflared),
-    tunnelRestartStep(ctx, tunnel),
-    domainProbeStep(ctx, hostnames),
+    // No domain (the panel runs without a tunnel): the site only gets its local port.
+    ...(hostnames.length === 0
+      ? []
+      : [
+          ingressStep(ctx, tunnel, hostnames, false, (t) =>
+            hostnames.reduce((acc, h) => insertIngressRule(acc, h, serviceOf(port)), t),
+          ),
+          dnsEnsureStep(ctx.dns, hostnames, tunnelIdOf(ctx), owned, actorId, ctx.system.cloudflared),
+          tunnelRestartStep(ctx, tunnel),
+          domainProbeStep(ctx, hostnames),
+        ]),
   ];
   return {
     kind: "site.create",

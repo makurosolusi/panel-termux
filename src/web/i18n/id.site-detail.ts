@@ -83,6 +83,8 @@ export const idSiteDetail: Messages<typeof tSiteDetail> = {
     description: "Domain yang mengarah ke situs ini lewat Cloudflare Tunnel.",
     dnsManaged: "DNS otomatis",
     dnsManual: "DNS manual",
+    noTunnel:
+      "Panel ini berjalan tanpa tunnel Cloudflare, jadi belum ada domain. Situs dapat dijangkau lewat port lokalnya.",
     add: "Tambah domain",
     addTitle: "Tambah domain",
     addBody: "Isi 1–5 domain. Semuanya ditambahkan dalam satu perubahan.",

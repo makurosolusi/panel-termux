@@ -28,7 +28,7 @@ import { apiErrorMessage, apiFetch, type ErrorCodes } from "@/web/shared/api.cli
 import { toast } from "@/web/shared/toast.lazy";
 import { deployOutcomeSuffix } from "./job.status-key";
 import { jobPath, siteUrl } from "./site.api";
-import { canRestart, HostLink, SiteAppBadge } from "./site.card";
+import { canRestart, HostLink, localAddress, SiteAppBadge } from "./site.card";
 import { healthToast, siteBusy } from "./site-detail.state";
 
 const t = tSiteDetail.header;
@@ -96,7 +96,7 @@ export function SiteHeader(props: { site: SiteDetail; meta: PageMeta; codes: Err
       meta={props.meta}
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {primary && <HostLink host={primary} />}
+          {primary ? <HostLink host={primary} /> : <span className="font-mono">{localAddress(site.port)}</span>}
           <span>
             {last ? (
               <RelativeTime

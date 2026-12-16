@@ -26,6 +26,7 @@ import { checkSite, type PanelSelf, parseHealthSettings, SITE_NAME_RE, type Site
 import { deleteSiteJob } from "./site.delete.job";
 import { envInput, lockedEnvKeys, restartPending, saveEnv } from "./site.env.service";
 import { readTextOrNull } from "./site.files";
+import { hostsFor, hostsIn, refuseWithoutTunnel } from "./site.hosts";
 import { addHostnamesJob, createSiteJob, type JobCtx, removeHostnameJob, restartSiteJob } from "./site.jobs";
 import { reconcileSites } from "./site.reconcile";
 import { siteSecretsFor } from "./site.secrets";
@@ -47,11 +48,6 @@ const MAX_HOSTNAMES = 5;
 const obj = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const bad = (code: string, message: string, extra?: Record<string, unknown>) => new ApiError(400, code, message, extra);
-const lower = (h: unknown) => (typeof h === "string" ? h.trim().toLowerCase() : h);
-const hostsIn = (b: Record<string, unknown>): unknown[] =>
-  Array.isArray(b.hostnames)
-    ? b.hostnames.map(lower)
-    : [lower(b.hostname), ...(Array.isArray(b.extraHostnames) ? b.extraHostnames.map(lower) : [])];
 
 /** Panel host/port from the process env (the boot wiring may pass them explicitly). */
 function panelFromEnv(): PanelSelf {
@@ -142,7 +138,7 @@ export function createSiteService(deps: SiteDeps) {
       const scope = b.scope === "hostname" ? "hostname" : "site";
       const r = await checkSite(ctx, {
         ...b,
-        hostnames: hostsIn(b),
+        hostnames: scope === "hostname" ? hostsIn(b) : hostsFor(ctx, b),
         scope,
         dns: deps.dns,
         database: b.database === true,
@@ -158,7 +154,7 @@ export function createSiteService(deps: SiteDeps) {
       const env = envInput(b.env);
       const reserved = Object.keys(env).find((k) => k === "PORT" || k === "DATABASE_URL");
       if (reserved) throw bad("invalid_env", `${reserved} is set by the panel`, { key: reserved, reason: "key" });
-      const hostnames = hostsIn(b);
+      const hostnames = hostsFor(ctx, b);
       if (hostnames.length > MAX_HOSTNAMES) throw bad("invalid_hostname", `at most ${MAX_HOSTNAMES} domains`);
       const { issues } = await checkSite(ctx, { name: b.name, hostnames, port: b.port, database: b.database });
       if (issues.length) throw bad("invalid_site", issues.map((i) => `${i.field}: ${i.code}`).join("; "), { issues });
@@ -172,7 +168,9 @@ export function createSiteService(deps: SiteDeps) {
         target: name,
         meta: { jobId, hostnames: hs, port, database: b.database, envKeys: Object.keys(env) },
       });
-      log.info(`[sites] create ${name} (${hs.join(", ")}:${port}) by ${actorId}, job ${jobId}`);
+      log.info(
+        `[sites] create ${name} (${hs.length ? `${hs.join(", ")}:` : "port "}${port}) by ${actorId}, job ${jobId}`,
+      );
       return { jobId };
     },
 
@@ -208,6 +206,7 @@ export function createSiteService(deps: SiteDeps) {
     addHostnames(actorId: string, name: string, body: unknown): { jobId: string } {
       jobs.assertIdle();
       const s = siteRow(name);
+      refuseWithoutTunnel(ctx);
       const hostnames = hostsIn(obj(body));
       if (
         hostnames.length < 1 ||

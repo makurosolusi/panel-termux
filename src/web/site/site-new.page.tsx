@@ -61,7 +61,8 @@ export function SiteNewPage() {
   const suggested = useApiQuery<{ port: number }>(panelUrl("/sites/suggest-port"));
   const integration = useApiQuery<Integration>(panelUrl("/integration"));
   const sites = useApiQuery<Site[]>(panelUrl("/sites"));
-  const check = useSiteCheck(checkRequest(form));
+  const noTunnel = integration.data?.noTunnel;
+  const check = useSiteCheck(checkRequest(form, noTunnel !== undefined));
 
   // Move focus to the step heading when the step changes (not on first render), so screen readers hear the new step.
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -83,14 +84,18 @@ export function SiteNewPage() {
   };
   const ready = integration.data ? integrationReady(integration.data) : false;
   const dns = wizardDns(integration.data);
-  const body = createBody(form);
+  const body = createBody(form, noTunnel !== undefined);
   const hosts = blipHosts(
     (sites.data ?? []).flatMap((s) => s.hostnames),
     globalThis.location?.hostname ?? "",
-    [body.hostname, ...(body.extraHostnames ?? [])],
+    [body.hostname ?? "", ...(body.extraHostnames ?? [])],
   );
   const blocked = useChildProcess().required; // Android would kill the new site (server refuses it too)
-  const canGo = [targetReady(form, check.result, check.checking), optionsReady(form), ready && !blocked && !submitting];
+  const canGo = [
+    targetReady(form, check.result, check.checking, noTunnel !== undefined),
+    optionsReady(form),
+    ready && !blocked && !submitting,
+  ];
 
   const submit = async () => {
     setSubmitting(true);
@@ -121,7 +126,7 @@ export function SiteNewPage() {
           else void submit();
         }}
       >
-        {step === 0 && <WizardTarget form={form} onChange={patch} check={check} />}
+        {step === 0 && <WizardTarget form={form} onChange={patch} check={check} noTunnel={noTunnel} />}
         {step === 1 && <WizardOptions form={form} onChange={patch} />}
         {step === 2 && <WizardSummary body={body} dns={dns} blipHosts={hosts} />}
         <ActionBar>

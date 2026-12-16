@@ -27,7 +27,7 @@ export type SetupDeps = {
   appBaseUrl: string;
   createdThisBoot: boolean;
   backup: Pick<BackupService, "status">;
-  integration: Pick<IntegrationService, "appsJsonOk">;
+  integration: Pick<IntegrationService, "appsJsonOk" | "tunnelSkipped">;
 };
 
 /**
@@ -78,7 +78,9 @@ export function getSetup(deps: SetupDeps): DevSetup {
     }),
     item("secret_saved", sec.dataKey.exportedAt !== null, secretTicked),
     item("backup", configured && hasGoodRun, false, { needsFirstRun: configured && !hasGoodRun }),
-    item("cloudflare_token", describeSetting(db, "cloudflare.api_token").isSet),
+    item("cloudflare_token", describeSetting(db, "cloudflare.api_token").isSet, false, {
+      applicable: !deps.integration.tunnelSkipped(),
+    }),
     item("apps_json", deps.integration.appsJsonOk()),
     item("first_site", n(db.select({ n: count() }).from(site).get()) > 0),
     item("admins", n(db.select({ n: count() }).from(user).where(eq(user.role, "admin")).get()) > 0),

@@ -8,7 +8,7 @@ import { parseSiteEntries } from "../system/service.script";
 import { ensureAppsJson, parseApps } from "./apps.file";
 import { type FixCtx, fixAvailability, lastFixesOf, runnablePanelApps } from "./fix.plan";
 import { readTunnelId } from "./ingress.editor";
-import { sitePaths } from "./site.checks";
+import { noTunnel, portRange, sitePaths } from "./site.checks";
 import { readTextOrNull } from "./site.files";
 
 const CACHE_MS = 30_000;
@@ -49,6 +49,7 @@ async function compute(ctx: FixCtx, freshAndroid = false): Promise<Integration> 
   const runnable = runnablePanelApps(ctx).length;
   const tokenSet = describeSetting(ctx.db, "cloudflare.api_token").isSet;
   const supervisor = ctx.system.apps.supervisor();
+  const skipped = noTunnel(ctx);
   const checks: IntegrationCheck[] = [
     ...(await androidChecks(ctx, freshAndroid)),
     check("sites_dir", existsSync(p.sitesDir), "error", { path: p.sitesDir }),
@@ -63,12 +64,19 @@ async function compute(ctx: FixCtx, freshAndroid = false): Promise<Integration> 
       ? []
       : [check("apps_entries_runnable", runnable === total, "warning", { count: total - runnable })]),
     check("supervisor", supervisor === null, "error", supervisor === null ? {} : { reason: supervisor }),
-    { ...check("tunnel", tunnelId !== null, "error"), detail: tunnelDetail },
-    check("cloudflare_token", tokenSet, "warning"),
+    ...(skipped
+      ? []
+      : [
+          { ...check("tunnel", tunnelId !== null, "error"), detail: tunnelDetail },
+          check("cloudflare_token", tokenSet, "warning"),
+        ]),
   ];
   const failing = checks.filter((c) => c.state !== "ok");
   return {
-    ready: READY_KEYS.every((k) => checks.find((c) => c.key === k)?.state === "ok"),
+    ready: READY_KEYS.filter((k) => !skipped || k !== "tunnel").every(
+      (k) => checks.find((c) => c.key === k)?.state === "ok",
+    ),
+    ...(skipped ? { noTunnel: { portRange: portRange(ctx) } } : {}),
     checks,
     appsJsonPath: p.appsJson,
     checkedAt: new Date().toISOString(),
@@ -114,6 +122,8 @@ export function createIntegration(ctx: FixCtx) {
         return []; // apps_json check shows the parse error
       }
     },
+    /** Sync view for /dev/setup: the owner skipped the Cloudflare tunnel, so its token row does not apply. */
+    tunnelSkipped: (): boolean => noTunnel(ctx),
     /** Sync view for /dev/setup: the list of sites exists and is valid (files only). */
     appsJsonOk(): boolean {
       try {

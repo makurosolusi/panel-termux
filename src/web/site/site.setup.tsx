@@ -24,13 +24,21 @@ const t = tSite.setup;
 const SETUP_ANCHOR = "setup";
 
 /** One line once the panel is ready, plus "Check again" and the undo details. */
-function ReadyLine({ verify, actions }: { verify: ReactNode; actions: ReactNode }) {
+function ReadyLine({
+  verify,
+  actions,
+  noTunnel,
+}: {
+  verify: ReactNode;
+  actions: ReactNode;
+  noTunnel: Integration["noTunnel"];
+}) {
   return (
     <div className="flex flex-col gap-1.5 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="flex items-center gap-2">
           <CircleCheckIcon className="size-4 text-success" aria-hidden />
-          {t.readyLine}
+          {noTunnel ? t.readyLineNoTunnel(...noTunnel.portRange) : t.readyLine}
         </p>
         {verify}
       </div>
@@ -110,7 +118,7 @@ export function SiteSetup({
       <LegacyAnchor of="setup" scrollMargin="scroll-mt-20" />
       {ready ? (
         <>
-          <ReadyLine verify={verifyButton} actions={actions} />
+          <ReadyLine verify={verifyButton} actions={actions} noTunnel={integration.noTunnel} />
           {resultLine}
         </>
       ) : (
