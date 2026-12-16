@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Docker: when `panel init` rewrites `.env` from the container environment (for example a changed `APP_BASE_URL`) while the panel is already running from a saved volume, init now restarts the panel so it uses the new values. Before, Google sign-in kept failing with "Invalid origin" until you ran `panel service restart panel`.
+
 ## [0.13.0] - 2026-12-14
 
 ### Added

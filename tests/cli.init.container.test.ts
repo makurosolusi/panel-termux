@@ -147,6 +147,19 @@ describe("container env step", () => {
     expect(text).toContain("PORT=3300");
   });
 
+  test("envSynced is set only when the container values differ from .env", async () => {
+    const { ctx } = setup();
+    captureContainerEnv(CONTAINER_ENV);
+    await envStep.apply(ctx, await envStep.detect(ctx));
+    expect(ctx.state.envSynced).toBe(true);
+    ctx.state.envSynced = undefined; // a later run: .env already matches the container
+    await envStep.detect(ctx);
+    expect(ctx.state.envSynced).toBeUndefined();
+    const { ctx: plain } = setup({ container: false });
+    await envStep.detect(plain);
+    expect(plain.state.envSynced).toBeUndefined();
+  });
+
   test("empty container values are ignored", () => {
     captureContainerEnv({ ...CONTAINER_ENV, GOOGLE_CLIENT_ID: "", PORT: "  " });
     expect(containerEnvValues().GOOGLE_CLIENT_ID).toBeUndefined();

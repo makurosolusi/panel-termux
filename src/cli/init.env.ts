@@ -144,6 +144,7 @@ async function detect(ctx: InitContext): Promise<EnvStepState> {
   const sync = containerSync(ctx, onDisk);
   // missing/invalid are judged on the file as it will be once the container values are written
   const synced = Object.entries(sync);
+  if (synced.length > 0) ctx.state.envSynced = true; // never reset: the re-detect after apply sees no difference
   const text = synced.length === 0 ? onDisk : synced.reduce((t, [k, v]) => setEnvLine(t, k, v), onDisk ?? "");
   const missing = REQUIRED.filter((v) => isEnvValueMissing(v, envValue(text, v.name))).map((v) => v.name as EnvVarName);
   return {
