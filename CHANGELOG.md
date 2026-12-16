@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-16
+
 ### Added
 
 - Docker: with the tunnel skipped (`--skip tunnel`), you can now create sites on local ports (`sites.port_range`) with no domain. Publish the ports on the container (for example `127.0.0.1:3001-3010:3001-3010`) and route to them yourself. After `cloudflared tunnel login` and `panel init`, existing sites stay and "Add domain" adds a hostname. See `docs/cli/docker.md`.
