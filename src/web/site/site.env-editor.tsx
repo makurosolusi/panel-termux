@@ -12,7 +12,9 @@ import { useTaskMode } from "@/web/layout/task.mode";
 import { ERROR_TOAST_MS } from "@/web/shared/api.action";
 import { apiErrorMessage, apiFetch, type ErrorCodes } from "@/web/shared/api.client";
 import { toast } from "@/web/shared/toast.lazy";
-import { EnvPasteDialog, EnvRowsEditor } from "./env.editor";
+import { EnvRowsEditor } from "./env.editor";
+import { applyPaste } from "./env.paste";
+import { EnvPasteDialog } from "./env.paste-dialog";
 import {
   type EnvDraft,
   type EnvKeyBadge,
@@ -140,7 +142,7 @@ export function SiteEnvEditor({ site, busy, codes, onSaved }: EditorProps) {
           existing={site.envKeys}
           locked={locked}
           entry={entry}
-          onApply={setDraft}
+          onApply={(entries) => setDraft((d) => applyPaste(d, entries))}
           trigger={
             <Button type="button" variant="outline" size="sm" disabled={busy}>
               <ClipboardPasteIcon aria-hidden />
@@ -173,6 +175,8 @@ export function SiteEnvEditor({ site, busy, codes, onSaved }: EditorProps) {
         existing={site.envKeys}
         locked={locked}
         onChange={(rows) => setDraft({ ...draft, rows })}
+        draft={draft}
+        onDraft={setDraft}
       />
       {dirty && (
         <>
