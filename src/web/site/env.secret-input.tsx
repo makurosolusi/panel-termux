@@ -1,5 +1,5 @@
 import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { useState } from "react";
+import { type ClipboardEventHandler, useState } from "react";
 import { Button } from "@/web/components/ui/button";
 import { Input } from "@/web/components/ui/input";
 import { tSiteDetail } from "@/web/i18n/en.site-detail";
@@ -12,10 +12,11 @@ type SecretInputProps = {
   placeholder?: string;
   label: string;
   onChange: (v: string) => void;
+  onPaste?: ClipboardEventHandler<HTMLInputElement>;
 };
 
 /** Password input with a show/hide toggle (`aria-pressed`). */
-export function SecretInput({ id: inputId, value, placeholder, label, onChange }: SecretInputProps) {
+export function SecretInput({ id: inputId, value, placeholder, label, onChange, onPaste }: SecretInputProps) {
   const [shown, setShown] = useState(false);
   return (
     <div className="relative flex-1">
@@ -28,6 +29,7 @@ export function SecretInput({ id: inputId, value, placeholder, label, onChange }
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={onPaste}
       />
       <Button
         type="button"
