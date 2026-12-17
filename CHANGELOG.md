@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-17
+
 ### Added
 
 - Create site: paste a whole `.env` instead of typing variables one by one. Use the new "Paste .env" button, or paste several lines (or `KEY=VALUE`) into any variable field. JSON objects, `KEY: value` and `docker -e` lines work too. `PORT` and `DATABASE_URL` are skipped, a summary shows what was added, replaced or skipped, and "Undo" reverts it. The site page's env editor gets the same smart paste.
